@@ -222,6 +222,17 @@ const dir = await du.dialog.folder({ title: "Choose a Project" });
 const listing = await du.fs.list(dir);
 ```
 
+`directory` sets the folder the picker starts in (by default, the last one
+used, or home). It grants nothing by itself: the user still chooses. For
+instance, to save the file the app was opened with, without asking for
+`fs.write`:
+
+```js
+const { file } = await du.app.args();
+const slash = file.lastIndexOf("/");
+const dest = await du.dialog.save({ directory: file.slice(0, slash) || "/", name: file.slice(slash + 1) });
+```
+
 Paths given to `du.fs` must be plain absolute paths (no `.` or `..`).
 
 ### Theme

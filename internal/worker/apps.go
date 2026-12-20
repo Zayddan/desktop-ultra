@@ -607,9 +607,9 @@ const appSDK = `// Desktop Ultra app SDK: talks to the desktop through postMessa
       prompt: (title, value, message) => call("dialog.prompt", { title, value, message }),
       confirm: (title, message, ok) => call("dialog.confirm", { title, message, ok }),
       // the file picker: the app may then use what the user picked
-      open: (opts = {}) => call("dialog.open", opts),     // { title, extensions, multiple } -> path | null (paths with multiple)
-      save: (opts = {}) => call("dialog.save", opts),     // { title, name } -> path | null
-      folder: (opts = {}) => call("dialog.folder", opts), // { title } -> path | null
+      open: (opts = {}) => call("dialog.open", opts),     // { title, directory, extensions, multiple } -> path | null (paths with multiple)
+      save: (opts = {}) => call("dialog.save", opts),     // { title, directory, name } -> path | null
+      folder: (opts = {}) => call("dialog.folder", opts), // { title, directory } -> path | null
     },
     clipboard: { write: (text) => call("clipboard.write", { text }) },
     backend: {

@@ -74,6 +74,7 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
   };
   const title = (fallback: string) => (typeof p.title === "string" && p.title ? str(p.title, 200) : fallback);
   const file = () => ctx.win?.file?.();
+  const startDir = () => (typeof p.directory === "string" && p.directory ? absPath(p.directory) : undefined);
   const inWindow = () => {
     if (!ctx.win) throw new Error(`${method} is only available in the app's window`);
     return ctx.win;
@@ -137,20 +138,21 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
       await allowed(path, true);
       return api.mkdir(path);
     }
-    // the file picker: no permission needed, the user chooses
+    // the file picker: no permission needed, the user chooses (where it
+    // starts grants nothing)
     case "dialog.open": {
-      const paths = await pickFiles({ title: title("Open"), message: pl.name, extensions: extList(p.extensions), multiple: p.multiple === true });
+      const paths = await pickFiles({ title: title("Open"), message: pl.name, directory: startDir(), extensions: extList(p.extensions), multiple: p.multiple === true });
       if (!paths) return p.multiple === true ? [] : null;
       for (const path of paths) grant(pl.id, { path, write: false, tree: false });
       return p.multiple === true ? paths : paths[0];
     }
     case "dialog.save": {
-      const path = await pickSavePath({ title: title("Save"), message: pl.name, name: typeof p.name === "string" ? str(p.name, 255) : "" });
+      const path = await pickSavePath({ title: title("Save"), message: pl.name, directory: startDir(), name: typeof p.name === "string" ? str(p.name, 255) : "" });
       if (path) grant(pl.id, { path, write: true, tree: false });
       return path;
     }
     case "dialog.folder": {
-      const path = await pickFolder({ title: title("Choose a Folder"), message: pl.name });
+      const path = await pickFolder({ title: title("Choose a Folder"), message: pl.name, directory: startDir() });
       if (path) grant(pl.id, { path, write: true, tree: true });
       return path;
     }
