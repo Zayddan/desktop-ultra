@@ -14,7 +14,7 @@ export function InstalledAppIcon(props: { app?: Pick<AppManifest, "id" | "versio
         width={props.size ?? 48}
         height={props.size ?? 48}
         alt=""
-        draggable={false}
+        draggable="false"
         onError={() => setFailed(true)}
       />
     </Show>

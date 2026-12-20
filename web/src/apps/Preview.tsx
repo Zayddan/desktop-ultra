@@ -214,7 +214,7 @@ export default function Preview(props: { win: WinState }) {
                 ref={img}
                 src={url()}
                 alt={baseName(path())}
-                draggable={false}
+                draggable="false"
                 style={zoom() !== null && dims() ? { width: `${dims()!.w * zoom()!}px`, "max-width": "none", "max-height": "none" } : {}}
                 onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
                 onError={() => setFailed(true)}

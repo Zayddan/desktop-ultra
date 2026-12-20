@@ -18,7 +18,7 @@ export function EntryIcon(props: { entry: Entry; size: number }) {
       }
     >
       <span class="thumb" style={{ width: `${props.size}px`, height: `${props.size}px` }}>
-        <img src={api.thumbUrl(props.entry)} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
+        <img src={api.thumbUrl(props.entry)} alt="" loading="lazy" draggable="false" onError={() => setFailed(true)} />
       </span>
     </Show>
   );
