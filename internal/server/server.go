@@ -82,6 +82,7 @@ type server struct {
 	passkeys *passkeyStore
 	pending  pendingState
 	frames   *appFrames
+	build    string // the page's entry script, see buildInfo
 }
 
 // Run starts the daemon and blocks until SIGINT/SIGTERM.
@@ -136,6 +137,7 @@ func Run(cfg Config) error {
 		return err
 	}
 	s.static = staticHandler(dist)
+	s.build = entryScript(dist)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/login", s.login)
@@ -152,6 +154,7 @@ func Run(cfg Config) error {
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/session", s.sessionInfo)
 	mux.HandleFunc("GET /api/hello", s.hello)
+	mux.HandleFunc("GET /api/build", s.buildInfo)
 	mux.HandleFunc("/api/", s.proxy)
 	mux.HandleFunc("POST /api/du/app-frame", s.appFrameURL)
 	mux.HandleFunc("/a/", s.appFiles)
@@ -341,6 +344,34 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 func (s *server) hello(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{"dev": s.cfg.Dev})
+}
+
+// buildInfo names the page this server serves, so an open desktop can see
+// that it is out of date after an update. It doesn't touch the session:
+// asking every few minutes must not keep an idle session alive.
+func (s *server) buildInfo(w http.ResponseWriter, r *http.Request) {
+	if s.current(r) == nil {
+		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(map[string]string{"build": s.build})
+}
+
+var entryRe = regexp.MustCompile(`<script type="module"[^>]* src="(/assets/[^"]+\.js)"`)
+
+// entryScript returns the hashed name of the page's script, which changes
+// with every build: "" when the page isn't built.
+func entryScript(dist fs.FS) string {
+	b, err := fs.ReadFile(dist, "index.html")
+	if err != nil {
+		return ""
+	}
+	if m := entryRe.FindSubmatch(b); m != nil {
+		return string(m[1])
+	}
+	return ""
 }
 
 func (s *server) sessionInfo(w http.ResponseWriter, r *http.Request) {

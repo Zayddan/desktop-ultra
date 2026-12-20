@@ -6,6 +6,7 @@ import { windows } from "./wm/store";
 import Window from "./wm/Window";
 import { DialogHost, MenuHost, ToastHost } from "./ui/overlays";
 import { AboutAppHost } from "./ui/aboutapp";
+import { ReloadPrompt } from "./ui/reload";
 import { FilePickerHost } from "./ui/filepicker";
 import DesktopIcons from "./shell/DesktopIcons";
 import MenuBar from "./shell/MenuBar";
@@ -87,6 +88,7 @@ export default function Desktop() {
       <AdminDialogHost />
       <MenuHost />
       <ToastHost />
+      <ReloadPrompt />
       <Show when={session()?.dev}>
         <div class="dev-banner">DEV MODE — no authentication</div>
       </Show>
