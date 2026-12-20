@@ -28,12 +28,13 @@ KEYLINE="$(grep -v -e '^untrusted comment:' -e '^#' -e '^$' "$PUB" | tail -n 1)"
 [ "$(printf '%s' "$KEYLINE" | base64 -d 2>/dev/null | head -c 2)" = Ed ] ||
   die "$PUB isn't an Ed25519 key: servers couldn't check it. Make the pair with minisign -G -E"
 
-[ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = true ] || die "$TAG isn't a draft release (already published?)"
+REPO="$(cd "$ROOT" && gh repo view --json nameWithOwner -q .nameWithOwner)" || die "run it from a clone of the repository"
+[ "$(gh release view "$TAG" -R "$REPO" --json isDraft -q .isDraft)" = true ] || die "$TAG isn't a draft release (already published?)"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT INT TERM
 step "Downloading the draft $TAG"
-gh release download "$TAG" --dir "$WORK" --pattern 'desktop-ultra-linux-*.tar.gz' --pattern SHA256SUMS --pattern install.sh
+gh release download "$TAG" -R "$REPO" --dir "$WORK" --pattern 'desktop-ultra-linux-*.tar.gz' --pattern SHA256SUMS --pattern install.sh
 cd "$WORK"
 
 # sign only what is really in the release: every file listed, and matching
@@ -63,6 +64,6 @@ minisign -Vq -p "$PUB" -m SHA256SUMS -x SHA256SUMS.minisig ||
   die "this key doesn't match $PUB: nothing was published"
 
 step "Publishing $TAG"
-gh release upload "$TAG" SHA256SUMS.minisig --clobber
-gh release edit "$TAG" --draft=false
+gh release upload "$TAG" -R "$REPO" SHA256SUMS.minisig --clobber
+gh release edit "$TAG" -R "$REPO" --draft=false
 step "Done: servers will be offered desktop-ultra $VERSION"
