@@ -5,7 +5,7 @@ import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-j
 import type { JSX } from "@solidjs/web";
 import { api, formatSize, type Container, type ContainerStats, type Filesystem, type ProcSnapshot, type Service } from "../../api";
 import { launch } from "../../apps/registry";
-import { session, uiPrefs } from "../../state";
+import { session, uiPrefs, weekStartDay } from "../../state";
 import type { MenuItem } from "../../ui/overlays";
 import type { WidgetInst, WidgetSize } from "../../widgets";
 
@@ -244,15 +244,20 @@ function Month(props: { now: Date; big?: boolean }) {
   const days = () => {
     const y = props.now.getFullYear();
     const m = props.now.getMonth();
-    const first = new Date(y, m, 1).getDay();
+    const lead = (new Date(y, m, 1).getDay() - weekStartDay() + 7) % 7;
     const count = new Date(y, m + 1, 0).getDate();
-    return [...Array.from({ length: first }, () => 0), ...Array.from({ length: count }, (_, i) => i + 1)];
+    return [...Array.from({ length: lead }, () => 0), ...Array.from({ length: count }, (_, i) => i + 1)];
+  };
+  const names = () => {
+    const all = ["S", "M", "T", "W", "T", "F", "S"];
+    const start = weekStartDay();
+    return [...all.slice(start), ...all.slice(0, start)];
   };
   return (
     <div class={["wg-month", { big: props.big }]}>
       <div class="wg-month-name">{props.now.toLocaleDateString("en", { month: "long" }).toUpperCase()}</div>
       <div class="wg-month-grid">
-        <For each={["S", "M", "T", "W", "T", "F", "S"]}>{(d) => <span class="wg-month-dow">{d}</span>}</For>
+        <For each={names()}>{(d) => <span class="wg-month-dow">{d}</span>}</For>
         <For each={days()}>{(d) => <span class={["wg-month-day", { today: d === props.now.getDate() }]}>{d || ""}</span>}</For>
       </div>
     </div>

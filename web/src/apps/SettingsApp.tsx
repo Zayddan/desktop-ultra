@@ -5,7 +5,7 @@ import type { JSX } from "@solidjs/web";
 import { api, isImage } from "../api";
 import { resetDock } from "../applist";
 import { upload } from "../fileops";
-import { ACCENTS, homeDir, setTheme, setUiPref, setWallpaper, uiPrefs, type Theme } from "../state";
+import { ACCENTS, homeDir, regionWeekStart, setTheme, setUiPref, setWallpaper, uiPrefs, type Theme, type WeekStart } from "../state";
 import { customId, isCustomWallpaper, wallpaperClass, wallpaperDir, wallpaperName, wallpaperStyle, WALLPAPERS } from "../shell/wallpapers";
 import { Group, Row, Switch } from "../ui/form";
 import { IconAuto, IconMoon, IconSun } from "../ui/icons";
@@ -265,6 +265,8 @@ function DockPane() {
   );
 }
 
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
 function ClockPane() {
   const [now, setNow] = createSignal(new Date());
   onSettled(() => {
@@ -296,6 +298,16 @@ function ClockPane() {
         </Row>
       </Group>
       <p class="muted wp-hint">The menu bar clock shows your device's time.</p>
+      <Group title="Calendar">
+        <Row label="First day of the week">
+          <select class="select" value={uiPrefs.weekStart} onChange={(e) => setUiPref("weekStart", e.currentTarget.value as WeekStart)}>
+            <option value="auto">Automatic ({DAY_NAMES[regionWeekStart()]})</option>
+            <option value="monday">Monday</option>
+            <option value="sunday">Sunday</option>
+            <option value="saturday">Saturday</option>
+          </select>
+        </Row>
+      </Group>
       <ServerTime />
     </PaneScroll>
   );

@@ -48,7 +48,11 @@ export interface UiPrefs {
   clock24: boolean;
   clockSeconds: boolean;
   clockDate: boolean;
+  /** "auto": the custom of the browser's language and region */
+  weekStart: WeekStart;
 }
+
+export type WeekStart = "auto" | "sunday" | "monday" | "saturday";
 
 export interface DesktopPrefs {
   /** icon positions by key: file name in home, or "app:<id>" */
@@ -67,6 +71,7 @@ const defaultUi: UiPrefs = {
   clock24: false,
   clockSeconds: false,
   clockDate: true,
+  weekStart: "auto",
 };
 const defaultDesktop: DesktopPrefs = { positions: {}, apps: [] };
 
@@ -195,3 +200,24 @@ createRoot(() => {
     }
   );
 });
+
+/** The week's first day the region of this browser uses: 0 Sunday … 6 Saturday. */
+export function regionWeekStart(): number {
+  try {
+    const loc = new Intl.Locale(navigator.language) as Intl.Locale & {
+      getWeekInfo?: () => { firstDay: number };
+      weekInfo?: { firstDay: number };
+    };
+    const first = (loc.getWeekInfo?.() ?? loc.weekInfo)?.firstDay; // 1 Monday … 7 Sunday
+    if (first) return first % 7;
+  } catch {
+    /* an unknown language tag */
+  }
+  return /-(US|CA|MX|BR|JP|KR|IL|PH)$/i.test(navigator.language) ? 0 : 1;
+}
+
+/** The first day of the week, 0 Sunday … 6 Saturday. */
+export function weekStartDay(): number {
+  const w = uiPrefs.weekStart;
+  return w === "sunday" ? 0 : w === "monday" ? 1 : w === "saturday" ? 6 : regionWeekStart();
+}
