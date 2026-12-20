@@ -404,8 +404,8 @@ To publish:
 2. Create a release (e.g. tag `v1.0.0`) and attach the `.tar.gz` to it.
 3. Users can already install it: **Apps → Install From… → An address**, with
    the archive's URL and, to be safe, its SHA-256.
-4. To appear in the community catalog, open a pull request adding your entry to
-   its `index.json` (see its CONTRIBUTING guide).
+4. To appear in the community catalog, open a pull request adding your entry
+   as its own file, `apps/<id>.json` (see its CONTRIBUTING guide).
 
 For an update, bump `version`, pack it again, publish a new release, and update
 `version`, `source.tag`, `download`, `icon` and `sha256` in your catalog entry. Never replace the files

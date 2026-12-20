@@ -380,6 +380,6 @@ The full guide is in [docs/apps.md](apps.md).
 
 The community catalog lives in a **separate repository**,
 [desktop-ultra-apps](https://github.com/Zayddan/desktop-ultra-apps), the
-default catalog. It holds an `index.json`, and each author adds their app with
-a pull request. Its CI checks that each archive matches its entry and the
+default catalog. Each app has its own file there, added by its author with a
+pull request; the `index.json` servers read is built from them. Its CI checks that each archive matches its entry and the
 app's public source code, and that only the app's maintainers can change it.
