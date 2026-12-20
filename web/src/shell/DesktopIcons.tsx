@@ -2,7 +2,7 @@
 // folder is an icon that can be moved around (positions are saved), renamed,
 // dragged into folders or windows, and receives drops from anywhere.
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { api, baseName, dirName, extOf, isImage, type Entry } from "../api";
+import { api, baseName, dirName, entryTitle, extOf, isImage, type Entry } from "../api";
 import { launch } from "../apps/registry";
 import { appMenuItems, builtinVisible, findApp, isHidden, onDesktop, setOnDesktop, visibleApps, type AppItem } from "../applist";
 import { launchApp } from "../installed";
@@ -242,6 +242,8 @@ export default function DesktopIcons() {
     const items: MenuItem[] = [
       { label: "Open", icon: () => <IconOpen />, action: () => files.forEach((f) => openEntry(f)) },
     ];
+    if (single && it.entry.link)
+      items.push({ label: "Show Original", disabled: !!it.entry.broken, action: () => launch("files", { path: dirName(it.entry.target!), select: it.entry.target }) });
     if (single && it.entry.dir) items.push({ label: "Open in Terminal", icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: it.entry.path }) });
     if (single && it.entry.dir && builtinVisible("code")) items.push({ label: "Open in Code", action: () => launch("code", { path: it.entry.path }) });
     if (single && it.entry.dir) items.push(...appOpeners(it.entry));
@@ -483,7 +485,7 @@ export default function DesktopIcons() {
               const cur = it();
               if ((isDropFolder(cur) && !selected().has(cur.key)) || (cur.kind === "app" && isInternal(e))) dropOnItem(e, cur);
             }}
-            title={it().kind === "file" ? (it() as Extract<Item, { kind: "file" }>).entry.name : (it() as Extract<Item, { kind: "app" }>).app.name}
+            title={it().kind === "file" ? entryTitle((it() as Extract<Item, { kind: "file" }>).entry) : (it() as Extract<Item, { kind: "app" }>).app.name}
           >
             <div class="desk-icon" data-hit>
               <Show when={it().kind === "app"} fallback={<EntryIcon entry={(it() as Extract<Item, { kind: "file" }>).entry} size={58} />}>

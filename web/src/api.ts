@@ -23,6 +23,7 @@ export interface Entry {
   path: string;
   dir: boolean;
   link: boolean;
+  target?: string;
   broken?: boolean;
   size: number;
   mode: string;
@@ -849,6 +850,7 @@ PREVIEW.pdf = "pdf";
 export const previewKind = (name: string) => PREVIEW[extOf(name)] ?? null;
 
 export function kindOf(e: Entry): string {
+  if (e.link) return "Alias";
   if (e.dir) return "Folder";
   const ext = extOf(e.name);
   const kinds: Record<string, string> = {
@@ -861,4 +863,10 @@ export function kindOf(e: Entry): string {
     deb: "Debian Package", rpm: "RPM Package", iso: "Disk Image", mp3: "MP3 Audio", mp4: "MPEG-4 Video",
   };
   return kinds[ext] ?? (ext ? `${ext.toUpperCase()} File` : "Document");
+}
+
+/** the name, and for an alias what it points to */
+export function entryTitle(e: Entry) {
+  if (!e.link) return e.name;
+  return `${e.name} → ${e.target ?? "?"}${e.broken ? " (can't be found)" : ""}`;
 }

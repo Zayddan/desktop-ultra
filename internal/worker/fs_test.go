@@ -126,3 +126,22 @@ func TestWriteIfMatch(t *testing.T) {
 		t.Fatalf("file = %q", b)
 	}
 }
+
+func TestLinkEntry(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, "photos"), 0o755)
+	os.Symlink("photos", filepath.Join(dir, "alias"))
+	os.Symlink(filepath.Join(dir, "gone"), filepath.Join(dir, "broken"))
+
+	e := makeEntry(dir, "alias")
+	if !e.Link || !e.Dir || e.Broken || e.Target != filepath.Join(dir, "photos") {
+		t.Errorf("alias: %+v", e)
+	}
+	e = makeEntry(dir, "broken")
+	if !e.Link || !e.Broken || e.Target != filepath.Join(dir, "gone") {
+		t.Errorf("broken: %+v", e)
+	}
+}

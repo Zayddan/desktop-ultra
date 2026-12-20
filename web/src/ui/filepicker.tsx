@@ -4,7 +4,7 @@
 // du.dialog.open / save / folder (appbridge.ts).
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { api, baseName, dirName, extOf, formatDate, formatSize, joinPath, kindOf, type Entry } from "../api";
+import { api, baseName, dirName, extOf, formatDate, formatSize, entryTitle, joinPath, kindOf, type Entry } from "../api";
 import { sidebarSections } from "../folders";
 import { homeDir, session } from "../state";
 import { EntryIcon } from "./fileicon";
@@ -389,6 +389,7 @@ function Picker(props: { req: PickerReq }) {
                     <div
                       class={["picker-row", { selected: selected().has(e().path), disabled: !e().dir && !pickable(e()), dir: e().dir }]}
                       data-path={e().path}
+                      title={entryTitle(e())}
                       onClick={(ev) => click(e(), ev)}
                       onDblClick={() => activate(e())}
                     >

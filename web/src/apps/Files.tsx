@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { api, isImage, baseName, dirName, formatDate, formatSize, kindOf, type Entry, type Listing } from "../api";
+import { api, isImage, baseName, dirName, entryTitle, formatDate, formatSize, kindOf, type Entry, type Listing } from "../api";
 import { clipboard, homeDir, onFsChange, session, trashDir } from "../state";
 import { launch } from "./registry";
 import { Sidebar } from "../ui/frame";
@@ -80,7 +80,7 @@ export default function Files(props: { win: WinState }) {
   const selectedEntries = () => entries().filter((e) => selected().has(e.path));
   const selectedPaths = () => selectedEntries().map((e) => e.path);
 
-  async function load(path: string, opts: { history?: boolean; keep?: boolean } = {}) {
+  async function load(path: string, opts: { history?: boolean; keep?: boolean; select?: string } = {}) {
     setLoading(true);
     try {
       const l = await api.list(path);
@@ -99,6 +99,11 @@ export default function Files(props: { win: WinState }) {
       }
       setListing(l);
       setError(null);
+      if (opts.select) {
+        const sel = opts.select;
+        select([sel], sel);
+        requestAnimationFrame(() => contentEl?.querySelector(`[data-key="${CSS.escape(sel)}"]`)?.scrollIntoView({ block: "nearest" }));
+      }
     } catch (e) {
       if (!listing()) setError(e instanceof Error ? e.message : String(e));
       else toastError(e);
@@ -130,11 +135,16 @@ export default function Files(props: { win: WinState }) {
   }
 
   createEffect(
-    () => props.win.props.path ?? homeDir(),
-    (path) => {
-      load(path, { history: false });
+    () => ({ path: props.win.props.path ?? homeDir(), select: props.win.props.select as string | undefined }),
+    ({ path, select }) => {
+      load(path, { history: false, select });
     }
   );
+
+  /** go to an alias's original, selected */
+  function showOriginal(e: Entry) {
+    if (e.target) load(dirName(e.target), { select: e.target });
+  }
 
   createEffect(
     () => props.win.id,
@@ -251,6 +261,7 @@ export default function Files(props: { win: WinState }) {
       return openMenu(e, items);
     }
     items.push({ label: "Open", icon: () => <IconOpen />, action: () => sel.forEach(open) });
+    if (single && entry.link) items.push({ label: "Show Original", disabled: !!entry.broken, action: () => showOriginal(entry) });
     if (single && entry.dir) {
       items.push(
         { label: "Open in New Window", action: () => launch("files", { path: entry.path }) },
@@ -787,7 +798,7 @@ export default function Files(props: { win: WinState }) {
                   <div
                     class={["tile", { selected: selected().has(entry().path), cut: isCut(entry().path), droptarget: dropTarget() === entry().path, hidden: entry().name.startsWith(".") }]}
                     {...itemProps(entry)}
-                    title={entry().name}
+                    title={entryTitle(entry())}
                   >
                     <div class="tile-icon" data-hit>
                       <EntryIcon entry={entry()} size={64} />
@@ -815,17 +826,14 @@ export default function Files(props: { win: WinState }) {
                     class={["list-row", { selected: selected().has(entry().path), cut: isCut(entry().path), droptarget: dropTarget() === entry().path, hidden: entry().name.startsWith(".") }]}
                     {...itemProps(entry)}
                   >
-                    <span class="list-name" data-hit>
+                    <span class="list-name" data-hit title={entryTitle(entry())}>
                       <EntryIcon entry={entry()} size={18} />
                       <Show when={renaming() === entry().path} fallback={<span class="name">{entry().name}</span>}>
                         <InlineRename name={entry().name} onDone={(n) => finishRename(entry(), n)} />
                       </Show>
-                      <Show when={entry().link}>
-                        <span class="badge">alias</span>
-                      </Show>
                     </span>
                     <span class="muted">{formatDate(entry().mtime)}</span>
-                    <span class="muted num">{entry().dir ? "--" : formatSize(entry().size)}</span>
+                    <span class="muted num">{entry().dir || entry().broken ? "--" : formatSize(entry().size)}</span>
                     <span class="muted">{kindOf(entry())}</span>
                   </div>
                 )}

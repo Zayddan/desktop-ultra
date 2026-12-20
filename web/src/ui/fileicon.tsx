@@ -3,8 +3,22 @@ import { api, isImage, type Entry } from "../api";
 import { DocIcon, FolderIcon } from "./icons";
 import { lookOf } from "../folders";
 
-/** Icon for a file or folder; images get a real thumbnail. */
+/** Icon for a file or folder; images get a real thumbnail, aliases an arrow. */
 export function EntryIcon(props: { entry: Entry; size: number }) {
+  return (
+    <Show when={props.entry.link} fallback={<PlainIcon entry={props.entry} size={props.size} />}>
+      <span class={["alias-icon", { broken: props.entry.broken }]} style={{ width: `${props.size}px`, height: `${props.size}px` }}>
+        <PlainIcon entry={props.entry} size={props.size} />
+        <svg class="alias-arrow" viewBox="0 0 16 16" style={{ width: `${Math.max(8, Math.round(props.size * 0.34))}px` }} aria-hidden="true">
+          <rect x="0.5" y="0.5" width="15" height="15" rx="3.5" />
+          <path d="M5 11 L11 5 M6.5 5 H11 V9.5" />
+        </svg>
+      </span>
+    </Show>
+  );
+}
+
+function PlainIcon(props: { entry: Entry; size: number }) {
   const [failed, setFailed] = createSignal(false);
   return (
     <Show

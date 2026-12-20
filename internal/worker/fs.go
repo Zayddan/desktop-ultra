@@ -30,6 +30,7 @@ type entry struct {
 	Path   string `json:"path"`
 	Dir    bool   `json:"dir"`
 	Link   bool   `json:"link"`
+	Target string `json:"target,omitempty"` // what a link points to, absolute
 	Broken bool   `json:"broken,omitempty"`
 	Size   int64  `json:"size"`
 	Mode   string `json:"mode"`
@@ -63,6 +64,12 @@ func makeEntry(dir, name string) entry {
 	e.Dir = li.IsDir()
 	if li.Mode()&fs.ModeSymlink != 0 {
 		e.Link = true
+		if t, err := os.Readlink(p); err == nil {
+			if !filepath.IsAbs(t) {
+				t = filepath.Join(dir, t)
+			}
+			e.Target = filepath.Clean(t)
+		}
 		if ti, err := os.Stat(p); err == nil {
 			e.Dir = ti.IsDir()
 			if !e.Dir {
