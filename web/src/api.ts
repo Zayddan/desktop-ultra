@@ -536,6 +536,7 @@ export interface CatalogEntry {
   id: string;
   name: string;
   version: string;
+  requires?: string;
   description?: string;
   author?: string;
   homepage?: string;
@@ -869,4 +870,13 @@ export function kindOf(e: Entry): string {
 export function entryTitle(e: Entry) {
   if (!e.link) return e.name;
   return `${e.name} → ${e.target ?? "?"}${e.broken ? " (can't be found)" : ""}`;
+}
+
+/** development builds run everything */
+export function tooOld(requires: string | undefined, have: string | undefined) {
+  if (!requires || !have || have === "dev" || have.endsWith("-dev")) return false;
+  const num = (v: string) => v.split(/[-+]/)[0].split(".").map(Number);
+  const [a, b] = [num(requires), num(have)];
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
 }

@@ -1204,6 +1204,7 @@ body.dragging iframe { pointer-events: none; }
 .apps-title strong { font-size: 14px; }
 .apps-meta { font-size: 11px !important; }
 .apps-meta a { color: var(--accent); }
+.apps-needs { font-size: 11.5px; text-align: right; max-width: 150px; }
 .apps-actions { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .apps-perms { display: flex; flex-wrap: wrap; gap: 5px; }
 .apps-perms .chip { height: 20px; padding: 0 8px; font-size: 11px; }

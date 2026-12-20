@@ -9,6 +9,7 @@ package apps
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"errors"
@@ -23,7 +24,11 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"desktop-ultra/internal/selfupdate"
 )
+
+var Version = "dev"
 
 const SystemDir = "/usr/local/share/desktop-ultra/apps"
 
@@ -63,6 +68,7 @@ type Manifest struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
 	Version     string   `json:"version"`
+	Requires    string   `json:"requires,omitempty"` // oldest Desktop Ultra it runs on
 	Description string   `json:"description,omitempty"`
 	Author      string   `json:"author,omitempty"`
 	Homepage    string   `json:"homepage,omitempty"`
@@ -131,6 +137,9 @@ func (m *Manifest) Validate(dir string) error {
 	}
 	if !versionRE.MatchString(m.Version) {
 		return errors.New("version: use semantic versioning, like 1.0.0")
+	}
+	if m.Requires != "" && !versionRE.MatchString(m.Requires) {
+		return errors.New("requires: the oldest Desktop Ultra version the app runs on, like 0.2.0")
 	}
 	if len(m.Description) > 300 || len(m.Author) > 100 || len(m.License) > 60 {
 		return errors.New("description, author or license too long")
@@ -225,14 +234,28 @@ func (m *Manifest) Validate(dir string) error {
 	return nil
 }
 
+// development builds run everything
+func TooOld(requires string) bool {
+	return requires != "" && !selfupdate.IsDev(Version) && versionRE.MatchString(requires) && selfupdate.Newer(requires, Version)
+}
+
 func Load(dir string) (*Manifest, error) {
 	f, err := os.Open(filepath.Join(dir, "manifest.json"))
 	if err != nil {
 		return nil, errors.New("no manifest.json")
 	}
 	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, 64<<10))
+	if err != nil {
+		return nil, err
+	}
+	// before the strict decoding: a newer app's unknown fields would hide why
+	var req struct{ Requires string }
+	if json.Unmarshal(data, &req) == nil && TooOld(req.Requires) {
+		return nil, fmt.Errorf("this app needs Desktop Ultra %s or later; this server runs %s", req.Requires, Version)
+	}
 	var m Manifest
-	dec := json.NewDecoder(io.LimitReader(f, 64<<10))
+	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&m); err != nil {
 		return nil, fmt.Errorf("manifest.json: %v", err)

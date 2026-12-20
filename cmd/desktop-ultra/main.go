@@ -30,6 +30,7 @@ var version = "0.1.0-dev"
 
 func main() {
 	worker.Version = version
+	apps.Version = version
 	if len(os.Args) > 1 && os.Args[1] == "worker" {
 		worker.Main()
 		return

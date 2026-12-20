@@ -5,8 +5,9 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { appMenuItems, everyApp, hideApp, isHidden, resetDock, setHidden, setOnDesktop, type AppItem } from "../applist";
 import { consumeDragClick, startAppDrag } from "../shell/appdrag";
-import { api, type CatalogEntry, type AppInfo, type DockerInfo, type StagedApp } from "../api";
-import { apps } from "./registry";
+import { api, tooOld, type CatalogEntry, type AppInfo, type DockerInfo, type StagedApp } from "../api";
+import { apps, launch } from "./registry";
+import { session } from "../state";
 import { adminStatus, withAdmin } from "../admin";
 import { installedApps, isAppEnabled, launchApp, loadInstalledApps, appInstalled, appWindows, setAppEnabled } from "../installed";
 import { Field, Sheet, Switch, TextInput, errText } from "../ui/form";
@@ -355,13 +356,25 @@ export default function AppsApp(props: { win: WinState }) {
                         </p>
                       </div>
                       <div class="apps-actions">
-                        <button
-                          class="btn btn-small btn-primary"
-                          disabled={!!busy() || installedVersion(c().id) === c().version}
-                          onClick={() => stage({ url: c().download, sha256: c().sha256, id: c().id }, c().id)}
+                        <Show
+                          when={!tooOld(c().requires, session()?.version)}
+                          fallback={
+                            <>
+                              <span class="apps-needs muted">Needs Desktop Ultra {c().requires} or later</span>
+                              <button class="btn btn-small" onClick={() => launch("updates")}>
+                                Update Desktop Ultra…
+                              </button>
+                            </>
+                          }
                         >
-                          {busy() === c().id ? "Downloading…" : installedVersion(c().id) === c().version ? "Installed" : installedVersion(c().id) ? "Update…" : "Install…"}
-                        </button>
+                          <button
+                            class="btn btn-small btn-primary"
+                            disabled={!!busy() || installedVersion(c().id) === c().version}
+                            onClick={() => stage({ url: c().download, sha256: c().sha256, id: c().id }, c().id)}
+                          >
+                            {busy() === c().id ? "Downloading…" : installedVersion(c().id) === c().version ? "Installed" : installedVersion(c().id) ? "Update…" : "Install…"}
+                          </button>
+                        </Show>
                       </div>
                     </article>
                   )}

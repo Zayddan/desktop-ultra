@@ -18,6 +18,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"desktop-ultra/internal/selfupdate"
 )
 
 // Tools for app developers: desktop-ultra app new | check | pack.
@@ -73,6 +75,9 @@ server. Guide: docs/apps.md
 		for _, p := range m.Permissions {
 			fmt.Printf("  permission %-10s %s\n", p, Permissions[p])
 		}
+		for _, w := range RequiresWarnings(args[1], m.Requires) {
+			fmt.Println("  !", w)
+		}
 		return 0
 	case "pack":
 		fl := flag.NewFlagSet("pack", flag.ContinueOnError)
@@ -105,6 +110,7 @@ type CatalogEntry struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
 	Version     string   `json:"version"`
+	Requires    string   `json:"requires,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Author      string   `json:"author,omitempty"`
 	Homepage    string   `json:"homepage,omitempty"`
@@ -223,7 +229,7 @@ func Pack(dir, out string) (string, string, CatalogEntry, error) {
 		icon = "https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + tag + "/" + path.Join(sub, m.Icon)
 	}
 	e := CatalogEntry{
-		ID: m.ID, Name: m.Name, Version: m.Version, Description: m.Description, Author: m.Author,
+		ID: m.ID, Name: m.Name, Version: m.Version, Requires: m.Requires, Description: m.Description, Author: m.Author,
 		Homepage: m.Homepage, License: m.License, Icon: icon, Permissions: m.Permissions,
 		Source:      &Source{Repo: "https://github.com/" + owner + "/" + repo, Tag: tag, Path: sub},
 		Maintainers: []string{owner},
@@ -280,7 +286,7 @@ func Scaffold(dir, id, name string, backend bool) error {
 		return fmt.Errorf("%s already exists", dir)
 	}
 	m := Manifest{
-		ID: id, Name: name, Version: "0.1.0",
+		ID: id, Name: name, Version: "0.1.0", Requires: scaffoldRequires(),
 		Description: "What " + name + " does, in one sentence.",
 		Author:      "Your Name", License: "MIT", Icon: "icon.svg",
 		App:         &App{Entry: "index.html", Width: 720, Height: 520},
@@ -463,3 +469,43 @@ with Server(sock, Handler) as server:
     os.chmod(sock, 0o600)
     server.serve_forever()
 `
+
+func scaffoldRequires() string {
+	if selfupdate.IsDev(Version) {
+		return ""
+	}
+	return Version
+}
+
+var sdkSince = []struct{ call, version string }{
+	{"menus.set", "0.2.0"},
+}
+
+func RequiresWarnings(dir, requires string) []string {
+	found := map[string]bool{}
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if e := strings.ToLower(filepath.Ext(p)); e != ".js" && e != ".html" && e != ".mjs" {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		for _, f := range sdkSince {
+			if strings.Contains(string(b), f.call) {
+				found[f.call] = true
+			}
+		}
+		return nil
+	})
+	var out []string
+	for _, f := range sdkSince {
+		if found[f.call] && (requires == "" || selfupdate.Newer(f.version, requires)) {
+			out = append(out, fmt.Sprintf("%s needs Desktop Ultra %s: set \"requires\": \"%s\" or later in manifest.json", f.call, f.version, f.version))
+		}
+	}
+	return out
+}

@@ -43,7 +43,8 @@ Then try it:
 To see your changes, install the folder again. The new version replaces the old
 one, and any open windows of the app keep running until you reopen them.
 
-`desktop-ultra app check <folder>` validates an app without installing it.
+`desktop-ultra app check <folder>` validates an app without installing it. It
+also warns when the app calls a part of the API newer than its `requires`.
 
 ## How an app runs
 
@@ -111,6 +112,7 @@ precedence. Any app can be hidden from the Apps app.
 | `id` | yes | Reverse domain name, lowercase: `com.example.notes`. Unique and never changes. Use a domain or GitHub account you control (`io.github.yourname.notes`). |
 | `name` | yes | 1–60 characters, shown in the Dock and menus. |
 | `version` | yes | Semantic versioning: `1.0.0`, `1.1.0-beta.1`. |
+| `requires` | | The oldest Desktop Ultra version your app runs on: `0.2.0`. Older servers won't install it, and Discover tells their users to update. `app new` sets it to the server's version. |
 | `description` | | One sentence, up to 300 characters. |
 | `author`, `license` | | Shown to users before they install, and in the app's About panel. |
 | `homepage` | | An `https://` address. |
@@ -250,6 +252,8 @@ like this follows the user's appearance setting:
 To react in JavaScript: `du.on("theme", ({ dark }) => …)`.
 
 ### Menus
+
+Since Desktop Ultra 0.2.0: set `"requires": "0.2.0"`.
 
 While your window is in front, the menu bar shows your app's name, then your
 menus, then the desktop's **Window** and **Help**. The menu named after your
@@ -473,7 +477,7 @@ kept, so this still holds when the catalog can't be reached.
 
 ## Checklist
 
-- [ ] `desktop-ultra app check` passes.
+- [ ] `desktop-ultra app check` passes, with no warning about `requires`.
 - [ ] An icon (`icon.svg`), and a `homepage` pointing to your repository.
 - [ ] Only the permissions you use.
 - [ ] Works in light and dark appearance.
