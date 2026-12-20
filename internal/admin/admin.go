@@ -247,6 +247,13 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		log.Printf("hostname %s", a.Name)
 		return nil, sysmgr.SetHostname(ctx, a.Name)
+	case "timezone":
+		var a struct{ Zone string }
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		log.Printf("timezone %s", a.Zone)
+		return nil, sysmgr.SetTimeZone(ctx, a.Zone)
 	case "firewall":
 		return sysmgr.FirewallStatus(ctx), nil
 	case "ports":

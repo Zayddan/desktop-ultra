@@ -12,6 +12,7 @@ import { IconAuto, IconMoon, IconSun } from "../ui/icons";
 import { toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import ServerSettings from "./Settings";
+import { ServerTime } from "./ServerTime";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
 import { launch } from "./registry";
 import { pickFile } from "../ui/filepicker";
@@ -294,7 +295,8 @@ function ClockPane() {
           <Switch on={uiPrefs.clockDate} onChange={(v) => setUiPref("clockDate", v)} label="Show the date" />
         </Row>
       </Group>
-      <p class="muted wp-hint">The clock shows your device's time.</p>
+      <p class="muted wp-hint">The menu bar clock shows your device's time.</p>
+      <ServerTime />
     </PaneScroll>
   );
 }

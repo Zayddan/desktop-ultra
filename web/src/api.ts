@@ -36,6 +36,17 @@ export interface UploadItem {
   file?: File;
 }
 
+export interface ServerClock {
+  zone: string;
+  abbr: string;
+  /** seconds east of UTC */
+  offset: number;
+  /** Unix milliseconds */
+  now: number;
+  ntp?: boolean;
+  synced?: boolean;
+}
+
 export interface Listing {
   path: string;
   parent: string;
@@ -667,6 +678,9 @@ export const api = {
   setGroupMembers: (name: string, members: string[]) => json<void>("PUT", `/api/sys/groups/${q(name)}/members`, { members }),
   network: () => json<NetworkInfo>("GET", "/api/sys/network"),
   setHostname: (name: string) => json<void>("POST", "/api/sys/hostname", { name }),
+  serverClock: () => json<ServerClock>("GET", "/api/sys/clock"),
+  timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),
+  setTimeZone: (zone: string) => json<void>("POST", "/api/sys/timezone", { zone }),
   disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
   updates: () => json<UpdatesInfo>("GET", "/api/sys/updates"),
   installedPackages: () => json<{ manager: string; packages: Package[] }>("GET", "/api/sys/packages"),

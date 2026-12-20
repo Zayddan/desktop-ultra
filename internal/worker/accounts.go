@@ -148,6 +148,26 @@ func (h *handler) setHostname(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *handler) clock(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, sysmgr.ServerClock(r.Context()))
+}
+
+func (h *handler) timeZones(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"zones": sysmgr.TimeZones(r.Context())})
+}
+
+func (h *handler) setTimeZone(w http.ResponseWriter, r *http.Request) {
+	var a struct{ Zone string }
+	if !decode(w, r, &a) {
+		return
+	}
+	if err := h.adminCall(r.Context(), "timezone", a, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (h *handler) disks(w http.ResponseWriter, r *http.Request) {
 	fs, err := sysmgr.Filesystems()
 	if err != nil {
