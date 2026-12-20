@@ -1,0 +1,88 @@
+# Development environment: identical on macOS, Windows and Linux.
+#
+#   docker compose up --watch
+#
+# then open http://localhost:5173 and log in with demo / demo.
+#  - web:     Vite with hot reload (edits in web/src are synced instantly)
+#  - backend: the real daemon (PAM, per-user workers, terminals) running
+#             from source under systemd; edits in cmd/ or internal/ restart it.
+#             The demo account may use sudo (administrative access), and two
+#             demo services (demo-heartbeat, demo-broken) feed Services/Logs.
+#             A Docker engine of its own runs inside, with a demo Compose
+#             project (demo-shop): your machine's containers are not visible.
+#             systemd in a container needs privileged mode: dev only.
+name: desktop-ultra
+
+services:
+  backend:
+    build:
+      context: .
+      target: dev-backend
+    environment:
+      DU_DEMO_USER: demo
+      DU_DEMO_PASSWORD: demo
+      DU_DEMO_SUDO: "1"
+      DU_DEMO_KEYUSER: keyuser
+    privileged: true
+    cgroup: host
+    tty: true
+    tmpfs:
+      - /run
+      - /run/lock
+    ports:
+      - "127.0.0.1:8443:8443"
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - go-mod:/go/pkg/mod
+      - go-build:/root/.cache/go-build
+      - home:/home
+      - docker-data:/var/lib/docker
+    develop:
+      watch:
+        - action: sync+exec
+          path: ./internal
+          target: /src/internal
+          exec:
+            command: ["systemctl", "restart", "desktop-ultra-dev"]
+        - action: sync+exec
+          path: ./cmd
+          target: /src/cmd
+          exec:
+            command: ["systemctl", "restart", "desktop-ultra-dev"]
+        - action: rebuild
+          path: ./go.mod
+        - action: rebuild
+          path: ./go.sum
+
+  web:
+    build:
+      context: .
+      target: dev-web
+    environment:
+      DU_BACKEND: https://backend:8443
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - backend
+    develop:
+      watch:
+        - action: sync
+          path: ./web/src
+          target: /app/src
+        - action: sync
+          path: ./web/public
+          target: /app/public
+        - action: sync+restart
+          path: ./web/vite.config.ts
+          target: /app/vite.config.ts
+        - action: sync
+          path: ./web/index.html
+          target: /app/index.html
+        - action: rebuild
+          path: ./web/package.json
+
+volumes:
+  go-mod:
+  go-build:
+  home:
+  docker-data:

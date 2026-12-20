@@ -1,0 +1,27 @@
+# Desktop Ultra behind Traefik (file provider, dynamic configuration).
+#
+# Desktop Ultra is installed with:
+#   sudo DU_PUBLIC_URL=https://desktop.example.com DU_PROXY=docker ./install.sh
+# (or without DU_PROXY when Traefik runs on the host: use 127.0.0.1:8443).
+#
+# Load this file with Traefik's file provider, e.g. in its static config:
+#   providers:
+#     file:
+#       filename: /etc/traefik/dynamic/desktop-ultra.yml
+# Traefik passes Host, X-Forwarded-For and WebSockets on by itself.
+# Adapt the entry point and certificate resolver names to your setup.
+
+http:
+  routers:
+    desktop-ultra:
+      rule: Host(`desktop.example.com`)
+      entryPoints: [websecure]
+      service: desktop-ultra
+      tls:
+        certResolver: letsencrypt
+  services:
+    desktop-ultra:
+      loadBalancer:
+        servers:
+          # the docker0 address shown by install.sh (usually 172.17.0.1)
+          - url: http://172.17.0.1:8443

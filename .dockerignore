@@ -1,0 +1,8 @@
+.git
+bin
+release
+.dev
+**/*.exe
+web/node_modules
+web/dist/*
+!web/dist/.gitkeep

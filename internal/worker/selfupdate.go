@@ -1,0 +1,71 @@
+package worker
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"desktop-ultra/internal/selfupdate"
+	"desktop-ultra/internal/sysmgr"
+)
+
+// Version is this binary's version, set by main.
+var Version = "dev"
+
+var latest struct {
+	sync.Mutex
+	rel     *selfupdate.Release
+	err     string
+	checked time.Time
+}
+
+// duUpdate: GET /api/sys/du-update[?refresh=1] -> the installed version, the
+// latest release (asked from GitHub at most every 6 hours) and the last update job.
+func (h *handler) duUpdate(w http.ResponseWriter, r *http.Request) {
+	out := map[string]any{"current": Version, "dev": selfupdate.IsDev(Version)}
+	if !selfupdate.IsDev(Version) {
+		latest.Lock()
+		if latest.checked.IsZero() || time.Since(latest.checked) > 6*time.Hour || r.URL.Query().Get("refresh") == "1" {
+			rel, err := selfupdate.Latest(r.Context())
+			latest.rel, latest.err, latest.checked = rel, "", time.Now()
+			if err != nil {
+				latest.err = err.Error()
+			}
+		}
+		if latest.rel != nil {
+			out["latest"] = latest.rel
+			out["newer"] = selfupdate.Newer(latest.rel.Version, Version)
+		}
+		if latest.err != "" {
+			out["error"] = latest.err
+		}
+		out["checked"] = latest.checked.UnixMilli()
+		latest.Unlock()
+	}
+	var job *sysmgr.UnitJob
+	since, _ := strconv.Atoi(r.URL.Query().Get("since"))
+	if !r.URL.Query().Has("since") {
+		since = -1
+	}
+	if err := h.adminCall(r.Context(), "du-update-status", map[string]int{"Since": since}, &job); err == nil && job != nil {
+		out["job"] = job
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// startDuUpdate: POST /api/sys/du-update {"version": "1.2.0"} -> installs it as
+// root, in its own systemd unit: the service restarts at the end.
+func (h *handler) startDuUpdate(w http.ResponseWriter, r *http.Request) {
+	var b struct{ Version string }
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || !selfupdate.ValidVersion(b.Version) {
+		writeErr(w, badRequest("version expected"))
+		return
+	}
+	if err := h.adminCall(r.Context(), "du-update", map[string]string{"Version": b.Version}, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

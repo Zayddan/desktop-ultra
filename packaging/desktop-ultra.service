@@ -1,0 +1,26 @@
+[Unit]
+Description=Desktop Ultra - web desktop for this server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Runs as root: it must authenticate users via PAM and start each session's
+# worker under that user's uid/gid. Workers never run as root unless
+# allowed in the settings.
+# Settings live in /etc/desktop-ultra/config.json (edited by the Settings
+# app). A flag added here overrides the file and locks that setting.
+ExecStart=/usr/local/bin/desktop-ultra -data-dir /var/lib/desktop-ultra -run-dir /run/desktop-ultra
+Restart=on-failure
+RestartSec=2
+RuntimeDirectory=desktop-ultra
+RuntimeDirectoryMode=0700
+StateDirectory=desktop-ultra
+StateDirectoryMode=0700
+# Do not add NoNewPrivileges=, ProtectSystem= or similar sandboxing: sessions
+# run real shells and use sudo for administrative access (Services, Logs…).
+# Killing the daemon also ends every session (workers and their shells).
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

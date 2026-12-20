@@ -1,0 +1,108 @@
+<div align="center" width="100%">
+    <img src="docs/logo.svg" width="128" alt="Desktop Ultra logo" />
+</div>
+
+# Desktop Ultra
+
+Desktop Ultra is a desktop in your browser for running a Linux server: files,
+terminal, services, containers and updates, in windows you already know how
+to use.
+
+<a target="_blank" href="https://github.com/Zayddan/desktop-ultra/releases/latest"><img src="https://img.shields.io/github/v/release/Zayddan/desktop-ultra?label=release" /></a> <a target="_blank" href="https://github.com/Zayddan/desktop-ultra"><img src="https://img.shields.io/github/stars/Zayddan/desktop-ultra?style=flat" /></a> <a target="_blank" href="https://github.com/Zayddan/desktop-ultra/commits/main"><img src="https://img.shields.io/github/last-commit/Zayddan/desktop-ultra" /></a> <a target="_blank" href="LICENSE"><img src="https://img.shields.io/github/license/Zayddan/desktop-ultra" /></a>
+
+<img src="docs/screenshots/desktop.webp" width="800" alt="The Desktop Ultra desktop: Files, Activity and widgets" />
+
+## Features
+
+- Sign in with your **Linux account**: you see exactly what you could see over SSH
+- **Files** with drag and drop, uploads and a Trash; your home folder is the desktop
+- **Terminal**, **text editor**, and a full code editor if you want one
+- **Services** and **Logs**: start, stop and follow systemd services and the journal
+- **Containers**: Docker containers, images, volumes and **Compose** projects, with a live-checked editor
+- **Software Update** and **Packages** with apt or dnf, no command to type
+- **Activity**, **Disks**, **Network**, **Users & Groups**, and desktop widgets for them
+- **Administrative access** through `sudo`, only when you unlock it
+- Sign in with a password, a **passkey**, or a one-time link from SSH
+- Community **apps**, each in its own sandbox
+- Light and dark themes, your own accent color and wallpapers
+
+## How to Install
+
+```bash
+curl -fsSL https://github.com/Zayddan/desktop-ultra/releases/latest/download/install.sh | sudo sh
+```
+
+The installer asks how you will reach Desktop Ultra (directly, or through a
+reverse proxy), then prints its address, `https://your-server:8443` by
+default. Open it and sign in with your Linux account. Everything can be
+changed later in the Settings app.
+
+Requirements:
+
+- Platform
+  - ✅ Major Linux distros with systemd: Debian 10+, Ubuntu 20.04+, Fedora, RHEL, AlmaLinux, Rocky 8+ etc.
+  - ❌ Windows / macOS
+  - ❌ Inside a container (it manages the host itself)
+- Architecture
+  - ✅ amd64 (x86_64)
+  - ✅ arm64 (aarch64)
+
+> [!TIP]
+> Keep the sign-in page off the open Internet: reach it through a **VPN**
+> (WireGuard, Tailscale…), or at least a reverse proxy with a real certificate.
+
+### Advanced Installation
+
+Reverse proxies, VPN, certificates and every setting:
+[docs/install.md](docs/install.md).
+
+## How to Update
+
+When a new version is available, the Software Update app lets you install it
+in one click. You can also update from the command line:
+
+```bash
+sudo desktop-ultra update
+```
+
+To uninstall, run `sudo /usr/local/share/desktop-ultra/uninstall.sh` (your
+settings and data are kept; see [docs/install.md](docs/install.md#uninstall)).
+
+## More Screenshots
+
+Light mode, with a Compose project:
+
+<img src="docs/screenshots/containers.webp" width="512" alt="The Containers app editing a compose.yaml" />
+
+Services and their live logs:
+
+<img src="docs/screenshots/services.webp" width="512" alt="The Services app with a service's status and journal" />
+
+Sign-in:
+
+<img src="docs/screenshots/login.webp" width="400" alt="The sign-in screen" />
+
+## Motivation
+
+- A server shouldn't need a terminal for everything, nor a control panel that
+  hides what it does.
+- Cockpit and Webmin are great, but they don't feel like a computer.
+- Everything should run as the person signed in, with Linux's own permissions,
+  not as an all-powerful web user.
+
+If you like the project, a star helps a lot.
+
+## Help and Discussion
+
+Found a bug or have an idea? Open an
+[issue](https://github.com/Zayddan/desktop-ultra/issues).
+
+## Contributions
+
+- [Contributing guide](CONTRIBUTING.md): development setup, architecture, releases
+- [Writing an app](docs/apps.md) and the
+  [community catalog](https://github.com/Zayddan/desktop-ultra-apps)
+
+## License
+
+[GPL-3.0](LICENSE). Apps are separate works: their authors choose their own license.

@@ -1,0 +1,10 @@
+# Demo service for the dev container: fails at start, to show a failed unit.
+[Unit]
+Description=Demo service that fails to start
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo "<3>could not bind 0.0.0.0:9999: address already in use"; exit 1'
+
+[Install]
+WantedBy=multi-user.target

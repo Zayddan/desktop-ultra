@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Release key
+        run: |
+          key="$(grep -v -e '^untrusted comment:' -e '^#' -e '^$' internal/selfupdate/minisign.pub | tail -n 1)"
+          if [ -z "$key" ]; then
+            echo "::error::internal/selfupdate/minisign.pub has no key: servers could never update. See CONTRIBUTING.md (Publish a version)."
+            exit 1
+          fi
+          if [ "$(printf '%s' "$key" | base64 -d 2>/dev/null | head -c 2)" != Ed ]; then
+            echo "::error::internal/selfupdate/minisign.pub isn't an Ed25519 key: make it with minisign -G -E. See CONTRIBUTING.md (Publish a version)."
+            exit 1
+          fi
+          echo "PUBKEY=$key" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" --build-arg "VERSION=$version" \
+              --target release --output "out/$arch" .
+            chmod 0755 "out/$arch/desktop-ultra"
+            tar -C "out/$arch" -czf "desktop-ultra-linux-$arch.tar.gz" .
+          done
+          sed "s|^PUBKEY=\"\"$|PUBKEY=\"$PUBKEY\"|" scripts/install.sh > install.sh
+          grep -q "^PUBKEY=\"$PUBKEY\"$" install.sh
+          sha256sum desktop-ultra-linux-*.tar.gz install.sh > SHA256SUMS
+
+      - name: Check the binary
+        run: |
+          mkdir check && tar -xzf desktop-ultra-linux-amd64.tar.gz -C check
+          docker run --rm -v "$PWD/check:/r:ro" almalinux:8 /r/desktop-ultra -version
+
+      # A draft: it is signed and published from the maintainer's machine
+      # (scripts/sign-release.sh), so the signing key never reaches GitHub.
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft $prerelease --title "Desktop Ultra ${GITHUB_REF_NAME#v}" --generate-notes \
+            desktop-ultra-linux-amd64.tar.gz desktop-ultra-linux-arm64.tar.gz SHA256SUMS install.sh

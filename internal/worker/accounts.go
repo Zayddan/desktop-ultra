@@ -1,0 +1,181 @@
+package worker
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+
+	"desktop-ultra/internal/config"
+	"desktop-ultra/internal/sysmgr"
+)
+
+// Users & Groups, Network, Disks and Desktop Ultra's own settings.
+// Reading works for everyone; changes go through the admin helper.
+
+func (h *handler) isAdmin() bool { return os.Geteuid() == 0 || h.admin.current() != nil }
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
+		writeErr(w, badRequest("invalid request"))
+		return false
+	}
+	return true
+}
+
+func (h *handler) accounts(w http.ResponseWriter, r *http.Request) {
+	users, groups, err := sysmgr.Accounts()
+	if err != nil {
+		sysErr(w, err)
+		return
+	}
+	if h.isAdmin() {
+		var shadow map[string]sysmgr.ShadowInfo
+		if h.adminCall(r.Context(), "accounts-shadow", nil, &shadow) == nil {
+			for i := range users {
+				if s, ok := shadow[users[i].Name]; ok {
+					users[i].Shadow = &s
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"users": users, "groups": groups, "shells": sysmgr.Shells(),
+		"adminGroup": sysmgr.AdminGroup(), "me": h.env.User,
+	})
+}
+
+func (h *handler) userCreate(w http.ResponseWriter, r *http.Request) {
+	var u sysmgr.UserSpec
+	if !decode(w, r, &u) {
+		return
+	}
+	if err := h.adminCall(r.Context(), "user-create", u, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) userChange(w http.ResponseWriter, r *http.Request) {
+	var c sysmgr.UserChange
+	if !decode(w, r, &c) {
+		return
+	}
+	c.Name = r.PathValue("name")
+	if err := h.adminCall(r.Context(), "user-change", c, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) userDelete(w http.ResponseWriter, r *http.Request) {
+	args := map[string]any{"name": r.PathValue("name"), "removeHome": r.URL.Query().Get("removeHome") == "1"}
+	if err := h.adminCall(r.Context(), "user-delete", args, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) groupCreate(w http.ResponseWriter, r *http.Request) {
+	var a struct{ Name string }
+	if !decode(w, r, &a) {
+		return
+	}
+	if err := h.adminCall(r.Context(), "group-create", a, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) groupDelete(w http.ResponseWriter, r *http.Request) {
+	if err := h.adminCall(r.Context(), "group-delete", map[string]string{"name": r.PathValue("name")}, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) groupMembers(w http.ResponseWriter, r *http.Request) {
+	var a struct{ Members []string }
+	if !decode(w, r, &a) {
+		return
+	}
+	if a.Members == nil {
+		a.Members = []string{}
+	}
+	args := map[string]any{"name": r.PathValue("name"), "members": a.Members}
+	if err := h.adminCall(r.Context(), "group-members", args, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) network(w http.ResponseWriter, r *http.Request) {
+	info, err := sysmgr.Network()
+	if err != nil {
+		sysErr(w, err)
+		return
+	}
+	out := map[string]any{"info": info, "admin": h.isAdmin()}
+	var ports []sysmgr.Port
+	if h.isAdmin() && h.adminCall(r.Context(), "ports", nil, &ports) == nil {
+		out["ports"] = ports
+	} else {
+		out["ports"] = sysmgr.ListeningPorts() // owners: own processes only
+	}
+	if h.isAdmin() {
+		var fw sysmgr.Firewall
+		if h.adminCall(r.Context(), "firewall", nil, &fw) == nil {
+			out["firewall"] = fw
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *handler) setHostname(w http.ResponseWriter, r *http.Request) {
+	var a struct{ Name string }
+	if !decode(w, r, &a) {
+		return
+	}
+	if err := h.adminCall(r.Context(), "hostname", a, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) disks(w http.ResponseWriter, r *http.Request) {
+	fs, err := sysmgr.Filesystems()
+	if err != nil {
+		sysErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"filesystems": fs, "devices": sysmgr.BlockDevices(r.Context())})
+}
+
+func (h *handler) duSettings(w http.ResponseWriter, r *http.Request) {
+	var s config.Settings
+	if !decode(w, r, &s) {
+		return
+	}
+	if err := s.Validate(); err != nil {
+		writeErr(w, badRequest(err.Error()))
+		return
+	}
+	path := os.Getenv("DU_CONFIG")
+	if path == "" {
+		writeErr(w, badRequest("settings can't be changed in this mode"))
+		return
+	}
+	var res map[string]any
+	args := map[string]any{"path": path, "unit": os.Getenv("DU_UNIT"), "settings": s}
+	if err := h.adminCall(r.Context(), "du-settings", args, &res); err != nil {
+		sysErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

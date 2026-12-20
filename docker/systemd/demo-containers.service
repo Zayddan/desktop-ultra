@@ -1,0 +1,15 @@
+# Demo containers for the dev container: a Compose project, plus a stopped
+# standalone container, so the Containers app has something to show.
+[Unit]
+Description=Demo containers (Compose project demo-shop)
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/docker compose -f /etc/desktop-ultra-demo/compose.yaml up -d
+ExecStart=/bin/sh -c 'docker inspect hello-once >/dev/null 2>&1 || docker run --name hello-once alpine:latest echo "Hello from a container that ran once"'
+
+[Install]
+WantedBy=multi-user.target

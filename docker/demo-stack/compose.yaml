@@ -1,0 +1,36 @@
+# Demo Compose project for the dev container: something for the Containers
+# app to show (a web server, a cache, a job that logs).
+name: demo-shop
+
+services:
+  web:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    restart: unless-stopped
+  cache:
+    image: redis:alpine
+    restart: unless-stopped
+    volumes:
+      - cache-data:/data
+  worker:
+    image: alpine:latest
+    command: ["/bin/sh", "/demo/worker.sh"]
+    configs:
+      - source: worker
+        target: /demo/worker.sh
+    restart: unless-stopped
+
+configs:
+  worker:
+    content: |
+      i=0
+      while true; do
+        i=$$((i + 1))
+        echo "processed order $$i"
+        if [ $$((i % 5)) -eq 0 ]; then echo "warning: slow payment gateway" >&2; fi
+        sleep 3
+      done
+
+volumes:
+  cache-data:

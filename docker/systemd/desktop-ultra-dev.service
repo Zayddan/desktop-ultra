@@ -1,0 +1,23 @@
+# Development only: the daemon built and run from the synced sources in /src.
+# `docker compose watch` restarts this unit when Go files change.
+[Unit]
+Description=Desktop Ultra (development build)
+After=network.target
+
+[Service]
+WorkingDirectory=/src
+Environment=CGO_ENABLED=1 GOPATH=/go GOMODCACHE=/go/pkg/mod GOCACHE=/root/.cache/go-build HOME=/root
+Environment=PATH=/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Built to /usr/local/bin like a real install, so `desktop-ultra login` works.
+ExecStartPre=/usr/local/go/bin/go build -buildvcs=false -o /usr/local/bin/desktop-ultra ./cmd/desktop-ultra
+# No flags: settings come from /etc/desktop-ultra/config.json (Settings app).
+ExecStart=/usr/local/bin/desktop-ultra
+TimeoutStartSec=600
+KillMode=mixed
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

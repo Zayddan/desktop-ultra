@@ -1,0 +1,712 @@
+package worker
+
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	maxReadSize  = 10 << 20 // text editor limit
+	maxWriteSize = 50 << 20
+)
+
+type entry struct {
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Dir    bool   `json:"dir"`
+	Link   bool   `json:"link"`
+	Broken bool   `json:"broken,omitempty"`
+	Size   int64  `json:"size"`
+	Mode   string `json:"mode"`
+	Mtime  int64  `json:"mtime"` // unix milliseconds
+}
+
+func absPath(p string) (string, error) {
+	if p == "" {
+		return "", badRequest("missing path")
+	}
+	if strings.ContainsRune(p, 0) {
+		return "", badRequest("invalid path")
+	}
+	if !filepath.IsAbs(p) {
+		return "", badRequest("path must be absolute")
+	}
+	return filepath.Clean(p), nil
+}
+
+func makeEntry(dir, name string) entry {
+	p := filepath.Join(dir, name)
+	e := entry{Name: name, Path: p}
+	li, err := os.Lstat(p)
+	if err != nil {
+		e.Broken = true
+		return e
+	}
+	e.Mode = li.Mode().String()
+	e.Size = li.Size()
+	e.Mtime = li.ModTime().UnixMilli()
+	e.Dir = li.IsDir()
+	if li.Mode()&fs.ModeSymlink != 0 {
+		e.Link = true
+		if ti, err := os.Stat(p); err == nil {
+			e.Dir = ti.IsDir()
+			if !e.Dir {
+				e.Size = ti.Size()
+			}
+		} else {
+			e.Broken = true
+		}
+	}
+	return e
+}
+
+func (h *handler) fsList(w http.ResponseWriter, r *http.Request) {
+	dir, err := absPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	des, err := os.ReadDir(dir)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	entries := make([]entry, 0, len(des))
+	for _, de := range des {
+		entries = append(entries, makeEntry(dir, de.Name()))
+	}
+	parent := filepath.Dir(dir)
+	if parent == dir {
+		parent = ""
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"path": dir, "parent": parent, "entries": entries})
+}
+
+func (h *handler) fsStat(w http.ResponseWriter, r *http.Request) {
+	p, err := absPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if _, err := os.Lstat(p); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, makeEntry(filepath.Dir(p), filepath.Base(p)))
+}
+
+// fsDownload streams a file (with Range support) or a directory as a zip.
+// Always served as an attachment so user content never renders as HTML
+// on the desktop's origin.
+func (h *handler) fsDownload(w http.ResponseWriter, r *http.Request) {
+	p, err := absPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if st.IsDir() {
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", attachment(filepath.Base(p)+".zip"))
+		zipDir(w, p)
+		return
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", attachment(filepath.Base(p)))
+	http.ServeContent(w, r, "", st.ModTime(), f)
+}
+
+func attachment(name string) string {
+	return mime.FormatMediaType("attachment", map[string]string{"filename": name}) +
+		"; filename*=UTF-8''" + url.PathEscape(name)
+}
+
+func zipDir(w io.Writer, root string) {
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+	base := filepath.Dir(root)
+	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // skip unreadable entries
+		}
+		rel, _ := filepath.Rel(base, p)
+		rel = filepath.ToSlash(rel)
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		hdr, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return nil
+		}
+		hdr.Name = rel
+		if d.IsDir() {
+			hdr.Name += "/"
+			_, err = zw.CreateHeader(hdr)
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil // skip symlinks, sockets, devices
+		}
+		hdr.Method = zip.Deflate
+		f, err := os.Open(p)
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		fw, err := zw.CreateHeader(hdr)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(fw, f)
+		return err
+	})
+}
+
+func (h *handler) fsRead(w http.ResponseWriter, r *http.Request) {
+	p, err := absPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if st.IsDir() {
+		writeErr(w, badRequest("is a directory"))
+		return
+	}
+	if st.Size() > maxReadSize {
+		writeErr(w, httpError{http.StatusRequestEntityTooLarge, "file too large for the editor"})
+		return
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if !isText(data) {
+		writeErr(w, httpError{http.StatusUnsupportedMediaType, "binary file"})
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("ETag", etag(sha256.Sum256(data)))
+	w.Write(data)
+}
+
+// etag is the version of a file's content. A hash, not the mtime: two saves
+// within the same second, or a tool that restores the mtime, still differ.
+func etag(sum [sha256.Size]byte) string { return `"` + hex.EncodeToString(sum[:16]) + `"` }
+
+func fileETag(p string) (string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	var sum [sha256.Size]byte
+	h.Sum(sum[:0])
+	return etag(sum), nil
+}
+
+// isText reports whether data looks like UTF-8 text. Anything else (binary,
+// Latin-1...) is refused by the editor: saving it back as UTF-8 would
+// silently corrupt the file.
+func isText(data []byte) bool {
+	sample := data
+	if len(sample) > 64<<10 {
+		sample = sample[:64<<10]
+		// don't fail on a rune cut by the sampling
+		for i := 0; i < 3 && len(sample) > 0 && !utf8.RuneStart(sample[len(sample)-1]); i++ {
+			sample = sample[:len(sample)-1]
+		}
+		if len(sample) > 0 && sample[len(sample)-1] >= 0xC0 {
+			sample = sample[:len(sample)-1]
+		}
+	}
+	return bytes.IndexByte(sample, 0) < 0 && utf8.Valid(sample)
+}
+
+func (h *handler) fsWrite(w http.ResponseWriter, r *http.Request) {
+	p, err := absPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	var f *os.File
+	switch {
+	case r.URL.Query().Get("unique") == "1":
+		// new document: "untitled.txt" → "untitled 2.txt"… if taken
+		dir, name := filepath.Dir(p), filepath.Base(p)
+		for i := 1; i < 1000; i++ {
+			p = filepath.Join(dir, spaced(name, i))
+			if f, err = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644); !errors.Is(err, fs.ErrExist) {
+				break
+			}
+		}
+	case r.URL.Query().Get("create") == "1":
+		f, err = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	default:
+		// If-Match: only replace the version the client read, so a save
+		// doesn't silently undo what another session wrote meanwhile.
+		if want := r.Header.Get("If-Match"); want != "" {
+			cur, err := fileETag(p)
+			if errors.Is(err, fs.ErrNotExist) {
+				writeJSON(w, http.StatusPreconditionFailed, map[string]string{"error": "the file was deleted since it was opened", "code": "deleted"})
+				return
+			}
+			if err != nil {
+				writeErr(w, err)
+				return
+			}
+			if cur != want {
+				writeJSON(w, http.StatusPreconditionFailed, map[string]string{"error": "the file was changed since it was opened", "code": "changed"})
+				return
+			}
+		}
+		// Truncate in place (not temp+rename) to keep owner, mode and links.
+		f, err = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	sum := sha256.New()
+	_, err = io.Copy(io.MultiWriter(f, sum), http.MaxBytesReader(w, r.Body, maxWriteSize))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	var digest [sha256.Size]byte
+	sum.Sum(digest[:0])
+	w.Header().Set("ETag", etag(digest))
+	writeJSON(w, http.StatusOK, makeEntry(filepath.Dir(p), filepath.Base(p)))
+}
+
+// fsUpload stores multipart files into ?dir=, renaming on conflict.
+func (h *handler) fsUpload(w http.ResponseWriter, r *http.Request) {
+	dir, err := absPath(r.URL.Query().Get("dir"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	mr, err := r.MultipartReader()
+	if err != nil {
+		writeErr(w, badRequest("expected multipart/form-data"))
+		return
+	}
+	var saved []entry
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			writeErr(w, badRequest("bad multipart body"))
+			return
+		}
+		name := filepath.Base(filepath.FromSlash(part.FileName()))
+		if part.FileName() == "" || name == "." || name == ".." || name == string(filepath.Separator) {
+			part.Close()
+			continue
+		}
+		dst, f, err := createUnique(dir, name)
+		if err != nil {
+			part.Close()
+			writeErr(w, err)
+			return
+		}
+		_, err = io.Copy(f, part)
+		cerr := f.Close()
+		part.Close()
+		if err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(dst)
+			writeErr(w, err)
+			return
+		}
+		saved = append(saved, makeEntry(dir, filepath.Base(dst)))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"saved": saved})
+}
+
+// createUnique creates dir/name, or "name (2).ext"... if it exists.
+func createUnique(dir, name string) (string, *os.File, error) {
+	for i := 1; i < 1000; i++ {
+		p := filepath.Join(dir, numbered(name, i))
+		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		return p, f, err
+	}
+	return "", nil, fs.ErrExist
+}
+
+func uniquePath(dir, name string) string {
+	for i := 1; ; i++ {
+		p := filepath.Join(dir, numbered(name, i))
+		if _, err := os.Lstat(p); errors.Is(err, fs.ErrNotExist) {
+			return p
+		}
+	}
+}
+
+func numbered(name string, i int) string {
+	if i == 1 {
+		return name
+	}
+	ext := filepath.Ext(name)
+	if ext == name || strings.HasPrefix(name, ".") && strings.Count(name, ".") == 1 {
+		ext = "" // ".bashrc" has no extension
+	}
+	return fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), i, ext)
+}
+
+// spaced numbers a name the way desktop file managers do for new items:
+// "untitled folder", "untitled folder 2", "untitled 2.txt".
+func spaced(name string, i int) string {
+	if i == 1 {
+		return name
+	}
+	ext := filepath.Ext(name)
+	if ext == name {
+		ext = ""
+	}
+	return fmt.Sprintf("%s %d%s", strings.TrimSuffix(name, ext), i, ext)
+}
+
+func (h *handler) fsMkdir(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Path    string
+		Unique  bool // "untitled folder" → "untitled folder 2"… if taken
+		Parents bool // like mkdir -p
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	p, err := absPath(req.Path)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	switch {
+	case req.Parents:
+		err = os.MkdirAll(p, 0o755)
+	case req.Unique:
+		dir, name := filepath.Dir(p), filepath.Base(p)
+		for i := 1; i < 1000; i++ {
+			p = filepath.Join(dir, spaced(name, i))
+			if err = os.Mkdir(p, 0o755); !errors.Is(err, fs.ErrExist) {
+				break
+			}
+		}
+	default:
+		err = os.Mkdir(p, 0o755)
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, makeEntry(filepath.Dir(p), filepath.Base(p)))
+}
+
+func (h *handler) fsRename(w http.ResponseWriter, r *http.Request) {
+	var req struct{ From, To string }
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	from, err1 := absPath(req.From)
+	to, err2 := absPath(req.To)
+	if err := errors.Join(err1, err2); err != nil {
+		writeErr(w, err)
+		return
+	}
+	if from == to {
+		writeJSON(w, http.StatusOK, makeEntry(filepath.Dir(to), filepath.Base(to)))
+		return
+	}
+	if err := moveOne(from, to); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, makeEntry(filepath.Dir(to), filepath.Base(to)))
+}
+
+type batchReq struct {
+	Paths []string
+	Dest  string
+}
+
+func (h *handler) fsMove(w http.ResponseWriter, r *http.Request) {
+	h.batch(w, r, func(src, dest string) error {
+		dst := filepath.Join(dest, filepath.Base(src))
+		if dst == src {
+			return nil
+		}
+		if isWithin(dst, src) {
+			return badRequest("cannot move a folder into itself")
+		}
+		return moveOne(src, dst)
+	})
+}
+
+func (h *handler) fsCopy(w http.ResponseWriter, r *http.Request) {
+	h.batch(w, r, func(src, dest string) error {
+		dst := uniquePath(dest, filepath.Base(src))
+		if isWithin(dst, src) {
+			return badRequest("cannot copy a folder into itself")
+		}
+		return copyTree(src, dst)
+	})
+}
+
+func (h *handler) fsDelete(w http.ResponseWriter, r *http.Request) {
+	h.batch(w, r, func(src, _ string) error {
+		if src == "/" {
+			return badRequest("refusing to delete /")
+		}
+		if _, err := os.Lstat(src); err != nil {
+			return err
+		}
+		return os.RemoveAll(src)
+	})
+}
+
+// batch applies op to every path; it keeps going on errors and reports them.
+func (h *handler) batch(w http.ResponseWriter, r *http.Request, op func(src, dest string) error) {
+	var req batchReq
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	dest := ""
+	if req.Dest != "" {
+		d, err := absPath(req.Dest)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		dest = d
+	}
+	var errs []string
+	for _, p := range req.Paths {
+		src, err := absPath(p)
+		if err == nil {
+			err = op(src, dest)
+		}
+		if err != nil {
+			errs = append(errs, cleanErr(err))
+		}
+	}
+	if len(errs) > 0 {
+		writeJSON(w, http.StatusMultiStatus, map[string]any{"error": strings.Join(errs, "\n"), "errors": errs})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func isWithin(p, dir string) bool {
+	return p == dir || strings.HasPrefix(p, dir+string(filepath.Separator))
+}
+
+// moveOne renames src to dst without ever overwriting dst, falling back to
+// copy+delete across filesystems.
+func moveOne(src, dst string) error {
+	if _, err := os.Lstat(dst); err == nil {
+		return &fs.PathError{Op: "move", Path: dst, Err: fs.ErrExist}
+	}
+	err := os.Rename(src, dst)
+	var le *os.LinkError
+	if errors.As(err, &le) && errors.Is(le.Err, syscall.EXDEV) {
+		if err := copyTree(src, dst); err != nil {
+			os.RemoveAll(dst)
+			return err
+		}
+		return os.RemoveAll(src)
+	}
+	return err
+}
+
+func copyTree(src, dst string) error {
+	st, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	switch {
+	case st.Mode()&fs.ModeSymlink != 0:
+		target, err := os.Readlink(src)
+		if err != nil {
+			return err
+		}
+		return os.Symlink(target, dst)
+	case st.IsDir():
+		if err := os.Mkdir(dst, st.Mode().Perm()|0o700); err != nil {
+			return err
+		}
+		des, err := os.ReadDir(src)
+		if err != nil {
+			return err
+		}
+		for _, de := range des {
+			if err := copyTree(filepath.Join(src, de.Name()), filepath.Join(dst, de.Name())); err != nil {
+				return err
+			}
+		}
+		_ = os.Chmod(dst, st.Mode().Perm())
+		return nil
+	case st.Mode().IsRegular():
+		in, err := os.Open(src)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, st.Mode().Perm())
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			out.Close()
+			return err
+		}
+		if err := out.Close(); err != nil {
+			return err
+		}
+		return os.Chtimes(dst, time.Now(), st.ModTime())
+	default:
+		return nil // skip sockets, devices, fifos
+	}
+}
+
+// viewable lists what the Preview app shows, by extension. The browser gets
+// exactly this type (with nosniff), so a disguised file is never rendered
+// as anything else; HTML and other active content are never served inline.
+var viewable = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+	".webp": "image/webp", ".bmp": "image/bmp", ".avif": "image/avif", ".svg": "image/svg+xml",
+	".ico": "image/x-icon",
+	".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".ogv": "video/ogg",
+	".mov": "video/quicktime", ".mkv": "video/x-matroska",
+	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".ogg": "audio/ogg",
+	".oga": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".flac": "audio/flac",
+	".pdf": "application/pdf",
+}
+
+// fsRaw serves a file for viewing (images, video, audio, PDF), with Range
+// support for seeking. Everything but PDF is sandboxed; PDF is framed by
+// the Preview window (same origin only).
+func (h *handler) fsRaw(w http.ResponseWriter, r *http.Request) {
+	p, err := absPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	ctype, ok := viewable[strings.ToLower(filepath.Ext(p))]
+	if !ok {
+		writeErr(w, httpError{http.StatusUnsupportedMediaType, "this kind of file can't be previewed"})
+		return
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if st.IsDir() {
+		writeErr(w, badRequest("is a directory"))
+		return
+	}
+	hd := w.Header()
+	hd.Set("Content-Type", ctype)
+	hd.Set("Cache-Control", "private, no-cache")
+	if ctype == "application/pdf" {
+		hd.Set("Content-Security-Policy", "frame-ancestors 'self'")
+		hd.Set("Content-Disposition", strings.Replace(attachment(filepath.Base(p)), "attachment", "inline", 1))
+	} else {
+		hd.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'; sandbox")
+	}
+	http.ServeContent(w, r, "", st.ModTime(), f)
+}
+
+// realPath: where p really is, links followed. A path that doesn't exist yet
+// (a file about to be written) is placed under its deepest existing folder.
+// A link that leads nowhere is refused: writing through it would create its
+// target, wherever that is.
+func realPath(p string) (string, error) {
+	rest := ""
+	for cur := p; ; {
+		if r, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(r, rest), nil
+		}
+		if _, err := os.Lstat(cur); err == nil {
+			return "", badRequest(cur + " is a link that leads nowhere")
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return "", badRequest("invalid path")
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
+	}
+}
+
+// fsRealPath: GET /api/fs/realpath?path= -> {"path": where it really is}.
+// The app bridge uses it to keep an app inside the files and folders the
+// user chose for it, even through links.
+func (h *handler) fsRealPath(w http.ResponseWriter, r *http.Request) {
+	p, err := absPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	real, err := realPath(p)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"path": real})
+}

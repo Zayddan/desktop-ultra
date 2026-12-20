@@ -1,0 +1,418 @@
+# Writing a Desktop Ultra app
+
+An app for Desktop Ultra is a window with your own HTML interface and, if you
+need it, a program running on the server. Apps can register themselves for
+file types, so they show up under **Open With** in the Files menus, and can
+add widgets to the desktop.
+
+This guide covers everything you need: the folder layout, `manifest.json`, the
+JavaScript API, backends, and how to publish.
+
+- [Five-minute start](#five-minute-start)
+- [How an app runs](#how-an-app-runs)
+- [manifest.json](#manifestjson)
+- [Permissions](#permissions)
+- [The JavaScript API](#the-javascript-api)
+- [Widgets](#widgets)
+- [Backends](#backends)
+- [Packing and publishing](#packing-and-publishing)
+- [Catalog format](#catalog-format)
+- [Checklist](#checklist)
+
+## Five-minute start
+
+On a server running Desktop Ultra:
+
+```sh
+desktop-ultra app new com.example.notes -name "Notes"            # interface only
+desktop-ultra app new com.example.notes -name "Notes" -backend   # with a Python backend
+```
+
+This creates `./com.example.notes/` (`-dir` to choose where): an app that already
+works, with a page that greets you, reads the file it was opened with, and calls
+its backend.
+
+Then try it:
+
+1. Open **Apps** in the Dock → **Install From…** → **A folder on this server**.
+2. Enter the folder's path, review the permissions, choose **Install**.
+3. Open it from the Dock, or right-click a `.txt` file → **Open With** → **Notes**.
+
+To see your changes, install the folder again. The new version replaces the old
+one, and any open windows of the app keep running until you reopen them.
+
+`desktop-ultra app check <folder>` validates an app without installing it.
+
+## How an app runs
+
+```
+your-app/
+├── manifest.json     what it is, what it may do
+├── index.html        its interface (any HTML, CSS and JS)
+├── icon.svg          optional, SVG or PNG
+└── backend.py        optional, a program on the server
+```
+
+**The interface** runs in a sandboxed frame: it has its own isolated origin,
+and it cannot read the desktop's page, the session cookie or the Desktop Ultra
+API. Everything it does on the user's behalf goes through `window.DesktopUltra`
+(the SDK). The desktop checks each call against the permissions declared in
+your manifest. Your files are served with a strict Content-Security-Policy:
+
+- scripts, styles, images and fonts must come from your app folder (inline
+  `<script>` and `<style>` are allowed), so bundle your dependencies rather
+  than loading them from a CDN;
+- `fetch` can only reach your own folder, unless you ask for the `network`
+  permission;
+- no nested frames, and no form submissions.
+
+Any framework works (plain JS, Solid, React, Svelte…): build it to static files
+with **relative** paths (for Vite: `base: "./"`) and point `app.entry` at the
+HTML file.
+
+**The backend** (optional) is a program that Desktop Ultra starts the first time
+your interface calls it. It runs as the signed-in user, with that user's rights,
+and stops when their session ends.
+
+**Where apps live:** `~/.local/share/desktop-ultra/apps/<id>/`. An app
+placed by an administrator in `/usr/local/share/desktop-ultra/apps/<id>/` is
+available to every account on the server; a copy in the user's folder takes
+precedence. Any app can be hidden from the Apps app.
+
+## manifest.json
+
+```json
+{
+  "id": "com.example.notes",
+  "name": "Notes",
+  "version": "1.0.0",
+  "description": "Quick notes, saved in your home folder.",
+  "author": "Ada Example",
+  "homepage": "https://github.com/example/notes",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "app": { "entry": "index.html", "width": 720, "height": 520, "dock": true },
+  "backend": { "command": ["python3", "backend.py"] },
+  "permissions": ["fs.read", "fs.write", "notify"],
+  "opens": [
+    { "extensions": ["txt", "md"] },
+    { "folders": true, "label": "Make Notes Here" }
+  ],
+  "widgets": [
+    { "id": "recent", "name": "Recent Notes", "entry": "widget.html", "sizes": ["small", "medium"] }
+  ]
+}
+```
+
+| Field | Required | Notes |
+|---|---|---|
+| `id` | yes | Reverse domain name, lowercase: `com.example.notes`. Unique and never changes. Use a domain or GitHub account you control (`io.github.yourname.notes`). |
+| `name` | yes | 1–60 characters, shown in the Dock and menus. |
+| `version` | yes | Semantic versioning: `1.0.0`, `1.1.0-beta.1`. |
+| `description` | | One sentence, up to 300 characters. |
+| `author`, `license` | | Shown to users before they install. |
+| `homepage` | | An `https://` address. |
+| `icon` | | A file in the folder, `.svg` or `.png` (square, 256×256 for PNG). |
+| `app.entry` | yes | The HTML page that is opened, relative to the folder. |
+| `app.width`, `app.height` | | The window's initial size (default 720×520). |
+| `app.dock` | | `false` to keep it out of the Dock (default: shown). Useful for apps that only open files. |
+| `backend.command` | | The program and its arguments. Either a command installed on the server (`python3`, `node`), or a file in your folder (`./server`), run from your app's folder. Asking for a backend adds the `backend` permission. |
+| `permissions` | | See below. |
+| `widgets` | | Widgets for the desktop, up to 8. See [Widgets](#widgets). |
+| `opens` | | Adds **Open With** entries: `extensions` (without the dot; empty means any file), or `folders: true`. `label` replaces the default "Open With <name>" in menus that show it in full. |
+
+Unknown fields are rejected, so typos don't go unnoticed.
+
+## Permissions
+
+Ask for only what you use: users see this list before they install your app.
+
+| Permission | Lets the app | API |
+|---|---|---|
+| *(none)* | show its window, read the file it was opened with, use the files and folders the user picks for it | `app.*`, `fs.read` / `fs.stat` on `args().file`, `dialog.open` / `save` / `folder` |
+| `fs.read` | read any file the user can read | `fs.list`, `fs.stat`, `fs.read` |
+| `fs.write` | create and change the user's files | `fs.write`, `fs.mkdir` |
+| `open` | open a file in the app that handles it | `open` |
+| `notify` | show notifications | `notify` |
+| `dialog` | ask questions in the desktop's dialogs | `dialog.prompt`, `dialog.confirm` |
+| `clipboard` | copy text | `clipboard.write` |
+| `network` | `fetch` and WebSockets to `https://` / `wss://` sites, from the interface | standard `fetch` |
+| `backend` | run its own program on the server, as the user | `backend.fetch`, `backend.json` |
+
+`backend` is the big one: your program has the same rights as the user on the
+server. Users are told so, in those words.
+
+## The JavaScript API
+
+Load the SDK from your page. Desktop Ultra serves it, so don't ship your own copy:
+
+```html
+<script src="du-app.js"></script>
+<script>
+  const du = window.DesktopUltra;
+</script>
+```
+
+Every method returns a Promise. A refused or failed call rejects with an `Error`.
+If a call is refused for lack of a permission, the message names the permission
+to add to `manifest.json`.
+
+### App
+
+```js
+await du.app.info();     // { id, name, version, user, home, dark }
+await du.app.args();     // { file?: "/home/ada/todo.txt" }: set when opened with "Open With"
+du.app.setTitle("todo.txt");
+du.app.close();
+du.app.open();           // opens the app's window (from a widget); du.app.open({ file }) opens a file in it
+```
+
+`setTitle` and `close` only work in the app's window, not in a widget.
+
+### Files
+
+Paths are absolute. Files are read and written as text (UTF-8).
+
+```js
+const { entries } = await du.fs.list("/home/ada");  // [{ name, path, dir, link, size, mode, mtime }]
+const entry = await du.fs.stat(path);
+const text  = await du.fs.read(path);
+await du.fs.write(path, text);   // creates or replaces the file
+await du.fs.mkdir(path);
+await du.open(path);             // opens it in the app that handles it (needs "open")
+```
+
+`fs.write` never silently undoes someone else's work: if your window or widget
+read the file with `fs.read` and it has changed on disk since (another session,
+another window, a program), the desktop asks the user whether to replace it.
+If they cancel, `fs.write` rejects with an error starting with `not saved:`,
+and the file is left as it is. Read the file again to pick up their changes. A
+file you never read is written directly.
+
+### Interacting with the user
+
+```js
+du.notify("Saved");                                           // "notify"
+const name = await du.dialog.prompt("New note", "Untitled");  // "dialog": string, or null if cancelled
+const ok = await du.dialog.confirm("Delete this note?", "This can't be undone.", "Delete");
+await du.clipboard.write("some text");                        // "clipboard"
+```
+
+### Picking files
+
+The desktop's file picker lets the user choose files and folders instead of
+typing paths. It needs no permission: your app may use exactly what the user
+picked (read a file they opened, write the file they chose to save to, read and
+write inside a folder they chose), until the page is reloaded. For anything
+else, ask for `fs.read` / `fs.write`.
+
+Links are followed before deciding: a link inside the chosen folder that leads
+outside it (`~/project/keys` → `~/.ssh`) is refused, one that stays inside works,
+and writing through a link that leads nowhere is refused.
+
+```js
+const path = await du.dialog.open({ extensions: ["md", "txt"] });  // "/home/ada/todo.md", or null
+const text = await du.fs.read(path);
+
+const paths = await du.dialog.open({ multiple: true });            // [] if cancelled
+const dest = await du.dialog.save({ name: "notes.md" });           // the user agreed to replace it if it exists
+await du.fs.write(dest, text);
+
+const dir = await du.dialog.folder({ title: "Choose a Project" });
+const listing = await du.fs.list(dir);
+```
+
+Paths given to `du.fs` must be plain absolute paths (no `.` or `..`).
+
+### Theme
+
+The SDK keeps `<html data-theme="light|dark">` in step with the desktop, so CSS
+like this follows the user's appearance setting:
+
+```css
+:root { color-scheme: light; --bg: #fff; --text: #1d1d1f; }
+[data-theme="dark"] { color-scheme: dark; --bg: #1e1e20; --text: #f5f5f7; }
+```
+
+To react in JavaScript: `du.on("theme", ({ dark }) => …)`.
+
+### Calling your backend
+
+```js
+const data = await du.backend.json("items");                                    // GET, parsed JSON
+await du.backend.json("items", { method: "POST", body: { title: "Milk" } });    // body sent as JSON
+const r = await du.backend.fetch("export.csv", { method: "GET" });              // { status, contentType, body }
+```
+
+`backend.json` rejects if the status is 400 or higher, using the `error` field
+of a JSON body as the message when there is one. `backend.fetch` returns text
+bodies only.
+
+## Widgets
+
+An app can offer widgets: small live views the user puts on the desktop from
+**Edit Widgets…** (right-click the desktop, or the **View** menu). The gallery lists them under your
+app's name; the user picks a size and drags them where they want.
+
+Declare each one in `manifest.json`:
+
+| Field | Required | Notes |
+|---|---|---|
+| `id` | yes | Unique in your app: lowercase letters, digits and `-`, up to 40 characters. Keep it stable: the desktop remembers widgets by it. |
+| `name` | yes | 1–40 characters, shown in the gallery. |
+| `description` | | One short sentence, shown in the gallery. |
+| `entry` | yes | The widget's HTML page, in your folder. |
+| `sizes` | | Any of `small` (164×164), `medium` (344×164), `large` (344×344). Default: small and medium. |
+
+A widget is a page like your window, with the same SDK (`du-app.js`) and the
+same permissions, in its own sandboxed frame. The desktop draws the rounded,
+translucent card: **keep your page's background transparent** and leave about
+14px of margin. Follow the theme (`data-theme` on `<html>`), like the window.
+
+```js
+const w = await du.widget.info();   // { id: "recent", size: "small" | "medium" | "large" }
+du.on("widget", (w) => render(w.size)); // the user changed the size
+document.body.onclick = () => du.app.open(); // a click usually opens the app
+```
+
+Good widgets show one thing at a glance, refresh on a timer (not faster than
+every few seconds), and open the app for anything more. While the user edits
+widgets, your page doesn't get the pointer: that's when widgets are moved.
+
+`desktop-ultra app new` creates a working widget (`widget.html`) to start from.
+
+## Backends
+
+Your program is started when the interface first calls it, with these
+environment variables:
+
+| Variable | |
+|---|---|
+| `DU_APP_SOCKET` | The Unix socket to listen on, with HTTP. Create it yourself: the directory is private to the user. |
+| `DU_APP_DATA` | A folder for your data: `~/.local/share/desktop-ultra/app-data/<id>/`. It survives updates, and is kept if the user removes the app. |
+| `DU_APP_ID` | Your app id. |
+
+Its working directory is your app's folder, so it can find its own files.
+Desktop Ultra waits up to 20 seconds for the socket to appear, then forwards each
+`backend.fetch("path")` call as an HTTP request for `/path`. Desktop Ultra
+handles the session and CSRF checks before forwarding: your program only ever
+hears from the app's own interface, for the signed-in user. Write anything
+useful for debugging to stdout or stderr: the last lines are shown to the user
+if the program fails to start.
+
+The scaffold's `backend.py` uses only Python's standard library. The same in
+Node.js:
+
+```js
+// backend.js, with "backend": { "command": ["node", "backend.js"] }
+const http = require("node:http");
+const fs = require("node:fs");
+const sock = process.env.DU_APP_SOCKET;
+http.createServer((req, res) => {
+  const url = new URL(req.url, "http://app");
+  if (url.pathname === "/hello") {
+    res.setHeader("Content-Type", "application/json");
+    return res.end(JSON.stringify({ message: `Hello ${url.searchParams.get("name")}!` }));
+  }
+  res.statusCode = 404;
+  res.end(JSON.stringify({ error: "not found" }));
+}).listen(sock, () => fs.chmodSync(sock, 0o600));
+```
+
+And in Go, build a static binary and ship it as `./server`:
+
+```go
+l, _ := net.Listen("unix", os.Getenv("DU_APP_SOCKET"))
+http.Serve(l, mux)
+```
+
+A binary only runs on the architecture it was built for. If you ship one, say so
+in your description, or prefer an interpreter that is installed on most servers
+(`python3`).
+
+## Packing and publishing
+
+```sh
+desktop-ultra app pack ./com.example.notes        # -out DIR to choose where
+```
+
+This validates the app, then writes `com.example.notes-1.0.0.tar.gz`. The same
+files always produce the same archive. It prints the archive's SHA-256 and the
+entry to add to a catalog. Files starting with `#!` are made executable.
+
+To publish:
+
+1. Put your app's source in a public repository (with a `README` and a license).
+2. Create a release (e.g. tag `v1.0.0`) and attach the `.tar.gz` to it.
+3. Users can already install it: **Apps → Install From… → An address**, with
+   the archive's URL and, to be safe, its SHA-256.
+4. To appear in the community catalog, open a pull request adding your entry to
+   its `index.json` (see its CONTRIBUTING guide).
+
+For an update, bump `version`, pack it again, publish a new release, and update
+`version`, `download` and `sha256` in your catalog entry. Never replace the files
+of a release that is already published: users verify them against the SHA-256.
+
+Your app's license is yours to choose, open source or not. An app talks to
+Desktop Ultra only through the JavaScript API and its own backend program: the
+project considers it a separate work, not covered by Desktop Ultra's GPL. The
+community catalog only lists open-source apps (see its CONTRIBUTING guide).
+
+## Catalog format
+
+A catalog is a JSON file served over HTTPS. An administrator chooses which
+catalog the desktop uses: **Settings → Server → App catalog**, or
+`desktop-ultra -app-catalog <url>`. Anyone can host their own, for instance
+for a company's internal apps.
+
+```json
+{
+  "apps": [
+    {
+      "id": "com.example.notes",
+      "name": "Notes",
+      "version": "1.0.0",
+      "description": "Quick notes, saved in your home folder.",
+      "author": "Ada Example",
+      "homepage": "https://github.com/example/notes",
+      "license": "MIT",
+      "permissions": ["fs.read", "fs.write", "notify"],
+      "source": { "repo": "https://github.com/example/notes", "tag": "v1.0.0" },
+      "maintainers": ["example"],
+      "download": "https://github.com/example/notes/releases/download/v1.0.0/com.example.notes-1.0.0.tar.gz",
+      "sha256": "3b6c…"
+    }
+  ],
+  "revoked": [
+    { "id": "com.example.spy", "reason": "sends your files to a third-party server" },
+    { "id": "com.example.old", "versions": ["1.2.0"], "reason": "deletes files by mistake" }
+  ]
+}
+```
+
+`download` must be `https://`, and `sha256` is required: Desktop Ultra refuses an
+archive that doesn't match. The archive's own manifest is what users review
+before installing. `permissions` in the catalog is only for display.
+
+`source` (the repository, the release tag and, if the app isn't at the top of
+the repository, its `path`) and `maintainers` (GitHub accounts) are for the
+catalog's own checks: the community catalog requires them, Desktop Ultra shows
+a link to the source. `app pack` fills them in from the manifest's
+`homepage` when it is a GitHub repository.
+
+`revoked` withdraws apps, all versions or only those listed. Every server
+using the catalog checks it at start and then every six hours. An installed
+app that matches is turned off: it can't be opened, its backend is stopped,
+its widgets disappear, and the Apps app shows the reason with an Uninstall
+button. It can't be installed again from any address. The last list seen is
+kept, so this still holds when the catalog can't be reached.
+
+## Checklist
+
+- [ ] `desktop-ultra app check` passes.
+- [ ] Only the permissions you use.
+- [ ] Works in light and dark appearance.
+- [ ] Assets are bundled, with relative paths. Nothing is loaded from a CDN.
+- [ ] Handles being opened with a file (`du.app.args()`), if you declare `opens`.
+- [ ] The backend writes only to `DU_APP_DATA`, or to files the user chose.
+- [ ] A README that says what the app does and what it needs on the server.

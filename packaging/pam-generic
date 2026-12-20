@@ -1,0 +1,5 @@
+# PAM configuration for desktop-ultra (generic: Arch, SUSE, ...)
+auth       include      system-auth
+account    include      system-auth
+session    optional     pam_loginuid.so
+session    include      system-auth

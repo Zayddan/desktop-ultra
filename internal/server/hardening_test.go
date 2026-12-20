@@ -1,0 +1,130 @@
+package server
+
+import (
+	"errors"
+	"time"
+
+	"desktop-ultra/internal/sysuser"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestIsPortProxy(t *testing.T) {
+	for p, want := range map[string]bool{
+		"/code/proxy/4000/":        true,
+		"/code/proxy/4000":         true,
+		"/code/absproxy/4000/x.js": true,
+		"/code/PROXY/4000/":        true,
+		"/code/x/../proxy/4000/":   true,
+		"/code//proxy/4000/":       true,
+		"/code/":                   false,
+		"/code/static/proxy.js":    false,
+		"/code/proxyless":          false,
+		"/api/fs/read":             false,
+	} {
+		if got := isPortProxy(p); got != want {
+			t.Errorf("isPortProxy(%q) = %v, want %v", p, got, want)
+		}
+	}
+}
+
+func TestPortProxySandboxed(t *testing.T) {
+	s := &server{}
+	h := s.securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/code/proxy/4000/", nil))
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.HasPrefix(csp, "sandbox ") || strings.Contains(csp, "allow-same-origin") {
+		t.Fatalf("port proxy CSP = %q", csp)
+	}
+}
+
+func TestMainCSPConnect(t *testing.T) {
+	s := &server{}
+	h := s.securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Host = "desk.example.com:8443"
+	h.ServeHTTP(w, r)
+	csp := w.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "connect-src 'self' wss://desk.example.com:8443 ws://desk.example.com:8443;") {
+		t.Fatalf("CSP = %q", csp)
+	}
+	if strings.Contains(w.Header().Get("Strict-Transport-Security"), "max-age") {
+		t.Fatal("HSTS with the self-signed certificate")
+	}
+	if got := wsSources("evil.com; script-src *"); got != "" {
+		t.Fatalf("odd Host kept: %q", got)
+	}
+}
+
+func TestHSTSWithRealCertificate(t *testing.T) {
+	s := &server{cfg: Config{TLSCert: "/etc/ssl/desk.pem"}}
+	h := s.securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	if w.Header().Get("Strict-Transport-Security") == "" {
+		t.Fatal("no HSTS with a real certificate")
+	}
+}
+
+func TestLocalHostOnly(t *testing.T) {
+	h := localHostOnly(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for host, want := range map[string]int{
+		"localhost:8443":     200,
+		"127.0.0.1:8443":     200,
+		"[::1]:8443":         200,
+		"app.localhost:5173": 200,
+		"evil.example.com":   403,
+		"127.0.0.1.evil.com": 403,
+		"localhost.evil.com": 403,
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("GET", "/api/login", nil)
+		r.Host = host
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("Host %s: %d, want %d", host, w.Code, want)
+		}
+	}
+}
+
+type fakeWorker struct {
+	http.Handler
+	done    chan struct{}
+	stopped bool
+}
+
+func (f *fakeWorker) Done() <-chan struct{} { return f.done }
+func (f *fakeWorker) Stop()                 { f.stopped = true }
+
+func TestSessionsRecheck(t *testing.T) {
+	s := &sessions{byID: map[string]*session{}, idle: time.Hour}
+	alice, bob := &fakeWorker{done: make(chan struct{})}, &fakeWorker{done: make(chan struct{})}
+	a := s.add(&sysuser.Info{Name: "alice", UID: "1000"}, alice)
+	s.add(&sysuser.Info{Name: "bob", UID: "1001"}, bob)
+	s.setCheck(func(u *sysuser.Info) error {
+		if u.Name == "alice" {
+			return errors.New("account expired")
+		}
+		return nil
+	})
+
+	now := time.Now()
+	s.sweep(now.Add(time.Minute))
+	if alice.stopped {
+		t.Fatal("checked before the recheck interval")
+	}
+	s.sweep(now.Add(recheck + time.Minute))
+	if !alice.stopped || s.get(a.id) != nil {
+		t.Fatal("a disabled account's session is still open")
+	}
+	if bob.stopped {
+		t.Fatal("bob's session ended")
+	}
+	s.sweep(now.Add(maxAge + time.Minute))
+	if !bob.stopped {
+		t.Fatal("a session older than maxAge is still open")
+	}
+}

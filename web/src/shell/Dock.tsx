@@ -1,0 +1,208 @@
+// The Dock: the apps the user keeps there (in their order), then the open
+// apps that aren't kept, then the Trash. Dragging icons (to move, remove or
+// add them) is handled in appdrag.tsx; the Dock opens a gap where one lands.
+import { createSignal, For, onSettled, Show } from "solid-js";
+import { api, extOf } from "../api";
+import { appMenuItems, dockKeys, findApp, runningOutsideDock, type AppItem } from "../applist";
+import { appDrag, consumeDragClick, startAppDrag } from "./appdrag";
+import { apps, launch } from "../apps/registry";
+import { draggedPaths, endDrag, isInternal } from "../dnd";
+import { emptyTrash, moveToTrash } from "../fileops";
+import { launchApp } from "../installed";
+import { onFsChange, trashDir, uiPrefs } from "../state";
+import { TrashIcon } from "../ui/icons";
+import { openMenu } from "../ui/overlays";
+import { activeId, windows } from "../wm/store";
+
+const MAX_SCALE = 1.55;
+const RANGE = 150;
+
+export default function Dock() {
+  const [trashFull, setTrashFull] = createSignal(false);
+  const [bouncing, setBouncing] = createSignal<string | null>(null);
+  const [dropOn, setDropOn] = createSignal<string | null>(null);
+  let dockEl: HTMLDivElement | undefined;
+  const BASE = () => uiPrefs.dockSize || 50;
+
+  const refreshTrash = () => api.trashInfo().then((t) => setTrashFull(t.count > 0), () => {});
+
+  onSettled(() => {
+    refreshTrash();
+    return onFsChange(refreshTrash);
+  });
+
+  /** kept apps, without the one being dragged out of the Dock */
+  const kept = () => {
+    const d = appDrag();
+    return dockKeys()
+      .filter((k) => !(d && d.source === "dock" && k === d.key))
+      .map(findApp)
+      .filter((a): a is AppItem => !!a);
+  };
+  /** where the gap opens: before kept()[i], or after the last one */
+  const gapAt = () => {
+    const d = appDrag();
+    return d && d.phase !== "poof" && d.phase !== "back" && !d.removing ? d.insert : null;
+  };
+  const running = (a: AppItem) => a.windows().some((w) => w.anim !== "closing");
+  const front = (a: AppItem) => {
+    const w = windows.find((x) => x.id === activeId());
+    return !!w && a.windows().includes(w);
+  };
+
+  // ---------- magnification (direct DOM writes: this runs per pointer move) ----------
+
+  function magnify(e: PointerEvent) {
+    if (appDrag()) return reset();
+    if (!uiPrefs.dockMagnify || !dockEl) return;
+    for (const el of dockEl.querySelectorAll<HTMLElement>(".dock-item")) {
+      const r = el.getBoundingClientRect();
+      const center = r.left + r.width / 2;
+      const d = Math.abs(e.clientX - center);
+      const t = Math.max(0, 1 - d / RANGE);
+      const scale = 1 + (MAX_SCALE - 1) * (Math.cos((1 - t) * Math.PI) + 1) / 2 * (t > 0 ? 1 : 0);
+      el.style.setProperty("--size", `${BASE() * scale}px`);
+    }
+  }
+
+  function reset() {
+    dockEl?.querySelectorAll<HTMLElement>(".dock-item").forEach((el) => el.style.setProperty("--size", `${BASE()}px`));
+  }
+
+  function click(a: AppItem) {
+    if (consumeDragClick()) return;
+    if (!running(a)) {
+      setBouncing(a.key);
+      setTimeout(() => setBouncing((b) => (b === a.key ? null : b)), 700);
+    }
+    a.open();
+  }
+
+  const acceptsFiles = (a: AppItem) => (a.kind === "installed" ? !!a.installed?.opens?.length : a.app !== "about" && a.app !== "apps");
+
+  async function dropFiles(e: DragEvent, a: AppItem) {
+    setDropOn(null);
+    if (!isInternal(e)) return;
+    e.preventDefault();
+    endDrag();
+    for (const p of draggedPaths(e)) {
+      const st = await api.stat(p).catch(() => null);
+      if (!st) continue;
+      if (a.installed) {
+        const ok = a.installed.opens?.some((o) => (st.dir ? o.folders : !o.folders && (!o.extensions?.length || o.extensions.includes(extOf(st.name)))));
+        if (ok) launchApp(a.installed, { file: p });
+        continue;
+      }
+      if (a.app === "editor" && !st.dir) launch("editor", { path: p });
+      if (a.app === "files" && st.dir) launch("files", { path: p });
+      if (a.app === "terminal" && st.dir) launch("terminal", { cwd: p });
+      if (a.app === "code") launch("code", st.dir ? { path: p } : { file: p });
+      if (a.app === "preview" && !st.dir) launch("preview", { path: p });
+    }
+  }
+
+  /** a count on the icon (Software Update), 0: none */
+  const badgeOf = (it: AppItem) => (it.app ? (apps[it.app].badge?.() ?? 0) : 0);
+
+  /** a: read where it is used, so the icon follows its app */
+  const item = (a: () => AppItem, keptItem: boolean, gap: () => "before" | "after" | null = () => null) => (
+    <button
+      class={[
+        "dock-item",
+        {
+          running: running(a()),
+          front: front(a()),
+          bounce: bouncing() === a().key,
+          droptarget: dropOn() === a().key,
+          "gap-before": gap() === "before",
+          "gap-after": gap() === "after",
+        },
+      ]}
+      data-key={a().key}
+      data-kept={keptItem ? "" : undefined}
+      style={{ "--size": `${BASE()}px` }}
+      onClick={() => click(a())}
+      onPointerDown={(e) => {
+        reset();
+        startAppDrag(e, a().key, keptItem ? "dock" : "apps", e.currentTarget.querySelector(".dock-icon") as HTMLElement);
+      }}
+      onContextMenu={(e) => openMenu(e, appMenuItems(a(), { from: "dock" }))}
+      onDragOver={(e) => {
+        if (isInternal(e) && acceptsFiles(a())) {
+          e.preventDefault();
+          setDropOn(a().key);
+        }
+      }}
+      onDragLeave={() => setDropOn(null)}
+      onDrop={(e) => dropFiles(e, a())}
+      aria-label={a().name}
+    >
+      <span class="dock-tip">{a().name}</span>
+      <span class="dock-icon">{a().icon(100, "dock-svg")}</span>
+      <Show when={badgeOf(a())}>
+        {(n) => <span class="dock-badge">{n() > 99 ? "99+" : n()}</span>}
+      </Show>
+      <span class="dock-dot" />
+    </button>
+  );
+
+  return (
+    <div class="dock-wrap">
+      <div
+        ref={dockEl}
+        class="dock"
+        style={{ "--dock-size": `${BASE()}px` }}
+        onPointerMove={magnify}
+        onPointerLeave={reset}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <For each={kept()} keyed={(a) => a.key}>
+          {(a, i) => item(a, true, () => (gapAt() === i() ? "before" : gapAt() === kept().length && i() === kept().length - 1 ? "after" : null))}
+        </For>
+        <Show when={runningOutsideDock().length}>
+          <span class="dock-sep" />
+          <For each={runningOutsideDock()} keyed={(a) => a.key}>
+            {(a) => item(a, false)}
+          </For>
+        </Show>
+        <span class="dock-sep" />
+        <button
+          class={["dock-item", { droptarget: dropOn() === "trash" }]}
+          style={{ "--size": `${BASE()}px` }}
+          onClick={() => launch("files", { path: trashDir() })}
+          onContextMenu={(e) =>
+            openMenu(e, [
+              { label: "Open", action: () => launch("files", { path: trashDir() }) },
+              "separator",
+              { label: "Empty Trash…", action: emptyTrash, disabled: !trashFull(), danger: true },
+            ])
+          }
+          onDragOver={(e) => {
+            if (isInternal(e)) {
+              e.preventDefault();
+              e.dataTransfer!.dropEffect = "move";
+              setDropOn("trash");
+            }
+          }}
+          onDragLeave={() => setDropOn(null)}
+          onDrop={(e) => {
+            setDropOn(null);
+            if (!isInternal(e)) return;
+            e.preventDefault();
+            endDrag();
+            moveToTrash(draggedPaths(e));
+          }}
+          aria-label="Trash"
+        >
+          <span class="dock-tip">Trash</span>
+          <span class="dock-icon">
+            <Show when={trashFull()} fallback={<TrashIcon size={100} class="dock-svg" />}>
+              <TrashIcon size={100} class="dock-svg" full />
+            </Show>
+          </span>
+          <span class="dock-dot" />
+        </button>
+      </div>
+    </div>
+  );
+}

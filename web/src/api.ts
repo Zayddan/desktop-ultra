@@ -1,0 +1,830 @@
+// Thin client for the desktop-ultra API. Every request goes to the daemon,
+// which forwards session requests to the user's worker process.
+
+export interface UserInfo {
+  name: string;
+  uid: string;
+  gid: string;
+  home: string;
+  shell: string;
+  fullName: string;
+}
+
+export interface SessionInfo {
+  user: UserInfo;
+  hostname: string;
+  os: string;
+  version: string;
+  dev: boolean;
+}
+
+export interface Entry {
+  name: string;
+  path: string;
+  dir: boolean;
+  link: boolean;
+  broken?: boolean;
+  size: number;
+  mode: string;
+  mtime: number;
+}
+
+export interface Listing {
+  path: string;
+  parent: string;
+  entries: Entry[];
+}
+
+export interface PackageUpdate {
+  name: string;
+  arch: string;
+  from: string;
+  to: string;
+  origin: string;
+  security: boolean;
+  summary: string;
+}
+
+export interface PackageJob {
+  /** refresh: check for updates; upgrade: update everything; update, install, remove: these packages */
+  kind: "refresh" | "upgrade" | "update" | "install" | "remove";
+  packages?: string[];
+  running: boolean;
+  success: boolean;
+  exitCode: number;
+  started: number;
+  finished: number;
+  phase: string;
+  /** -1: unknown */
+  percent: number;
+  lines?: string[];
+  since: number;
+  total: number;
+}
+
+export interface Package {
+  name: string;
+  arch?: string;
+  version?: string;
+  summary: string;
+  size?: number;
+  installed: boolean;
+  /** installed on purpose, not as a dependency */
+  manual?: boolean;
+}
+
+export interface PackagePlan {
+  install: { name: string; version?: string }[];
+  upgrade: { name: string; version?: string }[];
+  remove: { name: string; version?: string }[];
+  warnings?: string[];
+}
+
+export interface UpdatesInfo {
+  /** "apt", "dnf", or "" when the package manager isn't supported */
+  manager: string;
+  updates: PackageUpdate[];
+  lastCheck: number;
+  rebootRequired: boolean;
+  rebootPackages?: string[];
+  job?: PackageJob | null;
+}
+
+export interface DockerInfo {
+  installed: boolean;
+  /** false: installed, but the daemon isn't running */
+  running?: boolean;
+  /** direct: this account may use Docker; admin: through administrative access */
+  access?: "direct" | "admin";
+  /** administrative access is needed and locked */
+  locked?: boolean;
+  version?: string;
+  error?: string;
+}
+
+export interface ContainerPort {
+  ip?: string;
+  private: number;
+  public?: number;
+  type: string;
+}
+
+export interface Container {
+  id: string;
+  name: string;
+  image: string;
+  imageId: string;
+  command: string;
+  created: number;
+  /** running, exited, paused, restarting, created, dead */
+  state: string;
+  status: string;
+  health?: string;
+  ports: ContainerPort[];
+  project?: string;
+  service?: string;
+  workingDir?: string;
+  /** the project's compose files, comma-separated */
+  configFiles?: string;
+}
+
+export interface ComposeProject {
+  name: string;
+  dir: string;
+  /** absolute, or relative to dir (default compose.yaml) */
+  file?: string;
+}
+
+export interface DuUpdateInfo {
+  current: string;
+  dev: boolean;
+  latest?: { version: string; published: string; url: string; notes?: string };
+  newer?: boolean;
+  error?: string;
+  checked?: number;
+  job?: ComposeJob;
+}
+
+export interface ComposeJob {
+  project: string;
+  action: string;
+  running: boolean;
+  success: boolean;
+  exitCode: number;
+  started: number;
+  finished?: number;
+  lines: string[];
+  since: number;
+  total: number;
+}
+
+export interface RunSpec {
+  image: string;
+  name?: string;
+  ports?: { host: number; container: number; proto?: "tcp" | "udp" }[];
+  mounts?: { source: string; target: string; readOnly?: boolean }[];
+  env?: string[];
+  restart?: "no" | "always" | "unless-stopped" | "on-failure";
+}
+
+export interface ContainerDetails {
+  id: string;
+  name: string;
+  image: string;
+  imageId: string;
+  created: number;
+  startedAt: number;
+  finishedAt: number;
+  state: string;
+  exitCode: number;
+  error: string;
+  restartCount: number;
+  restartPolicy: string;
+  cmd: string[] | null;
+  entrypoint: string[] | null;
+  env: string[] | null;
+  labels: Record<string, string> | null;
+  tty: boolean;
+  workingDir: string;
+  user: string;
+  health?: string;
+  mounts: { type: string; name?: string; source: string; destination: string; readOnly: boolean }[];
+  networks: { name: string; ip?: string }[];
+}
+
+export interface ContainerStats {
+  /** percent of one CPU */
+  cpu: number;
+  mem: number;
+  memLimit: number;
+  rx: number;
+  tx: number;
+}
+
+export interface LogLine {
+  t: number;
+  err?: boolean;
+  text: string;
+}
+
+export interface DockerImage {
+  id: string;
+  tags: string[];
+  size: number;
+  created: number;
+  containers: number;
+}
+
+export interface ImagePull {
+  image: string;
+  running: boolean;
+  error?: string;
+  started: number;
+  finished?: number;
+}
+
+export interface DockerVolume {
+  name: string;
+  driver: string;
+  mountpoint: string;
+  created: number;
+  /** -1: unknown */
+  size: number;
+  containers: number;
+  project?: string;
+  anonymous: boolean;
+}
+
+export interface SysInfo {
+  hostname: string;
+  os: string;
+  kernel: string;
+  arch: string;
+  cpu: string;
+  cpus: number;
+  uptime: number;
+  load: number[] | null;
+  memTotal: number;
+  memAvailable: number;
+  diskTotal: number;
+  diskFree: number;
+}
+
+export interface Service {
+  name: string;
+  description: string;
+  load: string;
+  active: string;
+  sub: string;
+  state: string;
+  preset: string;
+}
+
+/** `systemctl show` properties (plus UnitFile, the unit's text). */
+export type ServiceDetail = Record<string, string | number | undefined> & {
+  Id: string;
+  ActiveState: string;
+  SubState: string;
+  UnitFileState?: string;
+  UnitFile?: string;
+};
+
+export interface JournalEntry {
+  cursor: string;
+  time: number;
+  priority: number;
+  unit?: string;
+  ident?: string;
+  pid?: string;
+  message: string;
+}
+
+export interface JournalResult {
+  entries: JournalEntry[];
+  cursor: string;
+  limited: boolean;
+}
+
+export interface JournalQuery {
+  unit?: string;
+  priority?: number;
+  since?: string;
+  cursor?: string;
+  lines?: number;
+  grep?: string;
+  boot?: boolean;
+}
+
+export interface Process {
+  pid: number;
+  ppid: number;
+  uid: number;
+  user: string;
+  name: string;
+  command: string;
+  state: string;
+  cpu: number;
+  rss: number;
+  threads: number;
+  start: number;
+}
+
+export interface ProcSnapshot {
+  time: number;
+  cpu: number;
+  cpus: number;
+  memTotal: number;
+  memUsed: number;
+  swapTotal: number;
+  swapUsed: number;
+  load: number[] | null;
+  processes: Process[];
+}
+
+export interface AdminStatus {
+  unlocked: boolean;
+  root: boolean;
+  likely: boolean;
+  /** only when probed: sudo works without a password */
+  nopasswd?: boolean;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string) {
+    super(message);
+  }
+}
+
+// Required by the daemon on every state-changing request (CSRF guard).
+const CSRF = { "X-Desktop-Ultra": "1" };
+
+let unauthorized: () => void = () => {};
+export function onUnauthorized(cb: () => void) {
+  unauthorized = cb;
+}
+
+export interface Passkey {
+  id: string;
+  name: string;
+  rpId: string;
+  created: string;
+  lastUsed?: string;
+  /** stored in a password manager or cloud keychain (backup eligible) */
+  synced: boolean;
+}
+
+export interface SysUser {
+  name: string;
+  uid: number;
+  gid: number;
+  fullName: string;
+  home: string;
+  shell: string;
+  group: string;
+  groups: string[];
+  system: boolean;
+  admin: boolean;
+  canLogin: boolean;
+  /** only with administrative access */
+  shadow?: { password: "set" | "none" | "locked"; disabled: boolean; lastChanged?: string };
+}
+
+export interface SysGroup {
+  name: string;
+  gid: number;
+  members: string[];
+  primary: string[];
+  system: boolean;
+}
+
+export interface Accounts {
+  users: SysUser[];
+  groups: SysGroup[];
+  shells: string[];
+  adminGroup: string;
+  me: string;
+}
+
+export interface UserChange {
+  fullName?: string;
+  shell?: string;
+  groups?: string[];
+  password?: string;
+  disabled?: boolean;
+}
+
+export interface NetIface {
+  name: string;
+  kind: string;
+  state: string;
+  mac?: string;
+  mtu: number;
+  speed?: number;
+  addrs: string[];
+  rxBytes: number;
+  txBytes: number;
+}
+
+export interface ListeningPort {
+  proto: string;
+  addr: string;
+  port: number;
+  pid?: number;
+  process?: string;
+  user?: string;
+}
+
+export interface NetworkInfo {
+  info: {
+    hostname: string;
+    interfaces: NetIface[];
+    gateways: { iface: string; gateway: string; family: string }[];
+    dns: string[];
+    search?: string[];
+    resolver?: string;
+  };
+  ports: ListeningPort[];
+  admin: boolean;
+  firewall?: { tool: string; active: boolean; rules: string };
+}
+
+export interface Filesystem {
+  device: string;
+  mount: string;
+  type: string;
+  readOnly: boolean;
+  size: number;
+  used: number;
+  avail: number;
+  inodes: number;
+  inodesFree: number;
+}
+
+export interface BlockDev {
+  name: string;
+  path: string;
+  size: number;
+  type: string;
+  model?: string;
+  vendor?: string;
+  serial?: string;
+  tran?: string;
+  rotational: boolean;
+  removable: boolean;
+  readOnly: boolean;
+  fstype?: string;
+  label?: string;
+  mounts: string[];
+  children?: BlockDev[];
+}
+
+/** Desktop Ultra's own settings (/etc/desktop-ultra/config.json) */
+export interface DuSettings {
+  listen?: string;
+  publicUrl?: string;
+  behindProxy?: boolean;
+  trustedProxies?: string;
+  tlsCert?: string;
+  tlsKey?: string;
+  idleTimeoutMinutes?: number;
+  allowRoot?: boolean;
+  noSignInLinks?: boolean;
+  appCatalog?: string;
+}
+
+export interface DuSettingsState {
+  settings: DuSettings;
+  /** fields set by command-line flags (they override the file) */
+  locked: string[];
+  configPath: string;
+  unit: string;
+  /** seconds left to confirm a change, 0 when none is pending */
+  pendingSeconds: number;
+  /** who made the pending change */
+  pendingBy?: string;
+  dockerBridge: string;
+  version: string;
+  dev: boolean;
+}
+
+export interface AppManifest {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  author?: string;
+  homepage?: string;
+  license?: string;
+  icon?: string;
+  app?: { entry: string; width?: number; height?: number; dock?: boolean };
+  backend?: { command: string[] };
+  permissions?: string[];
+  opens?: { extensions?: string[]; folders?: boolean; label?: string }[];
+  widgets?: { id: string; name: string; description?: string; entry: string; sizes: ("small" | "medium" | "large")[] }[];
+}
+
+export interface AppInfo extends AppManifest {
+  scope: "system" | "user";
+  overrides?: boolean;
+  permissionText: Record<string, string>;
+  /** withdrawn from the catalog: turned off and can't be opened */
+  revoked?: { reason: string };
+}
+
+export interface CatalogEntry {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  author?: string;
+  homepage?: string;
+  license?: string;
+  icon?: string;
+  permissions?: string[];
+  source?: { repo: string; tag: string; path?: string };
+  maintainers?: string[];
+  download: string;
+  sha256: string;
+}
+
+export interface StagedApp {
+  stage: string;
+  manifest: AppManifest;
+  sha256: string;
+  permissionText: Record<string, string>;
+  installed?: { version: string; scope: string };
+}
+
+async function request(method: string, url: string, body?: unknown, extra?: Record<string, string>): Promise<Response> {
+  const headers: Record<string, string> = { ...CSRF, ...extra };
+  let payload: BodyInit | undefined;
+  if (body !== undefined) {
+    if (typeof body === "string") {
+      payload = body;
+      headers["Content-Type"] = "text/plain; charset=utf-8";
+    } else {
+      payload = JSON.stringify(body);
+      headers["Content-Type"] = "application/json";
+    }
+  }
+  const res = await fetch(url, { method, headers, body: payload, credentials: "same-origin" });
+  if (res.status === 401 && !url.startsWith("/api/login")) unauthorized();
+  if (!res.ok || res.status === 207) {
+    let msg = res.statusText;
+    let code: string | undefined;
+    try {
+      const j = await res.json();
+      if (j.error) msg = j.error;
+      code = j.code;
+    } catch {}
+    throw new ApiError(res.status, msg, code);
+  }
+  return res;
+}
+
+async function json<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await request(method, url, body);
+  if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+const q = (path: string) => encodeURIComponent(path);
+
+export const api = {
+  hello: () => json<{ dev: boolean }>("GET", "/api/hello"),
+  session: () => json<SessionInfo>("GET", "/api/session"),
+  login: (username: string, password: string) => json<SessionInfo>("POST", "/api/login", { username, password }),
+  logout: () => request("POST", "/api/logout"),
+  /** sign-in link from `desktop-ultra login`; peek only tells whose link it is */
+  loginLink: <P extends boolean>(token: string, peek: P) =>
+    json<P extends true ? { user: string; fullName: string } : SessionInfo>("POST", "/api/login/link", { token, peek }),
+
+  /** passkeys: begin returns WebAuthn options (JSON encoding), finish sends the browser's answer */
+  passkeyLoginBegin: () => json<{ id: string; options: { publicKey: any } }>("POST", "/api/login/passkey/begin", {}),
+  passkeyLogin: (id: string, credential: unknown) => json<SessionInfo>("POST", "/api/login/passkey", { id, credential }),
+  passkeys: () => json<{ passkeys: Passkey[]; available: boolean }>("GET", "/api/passkeys"),
+  passkeyRegisterBegin: () => json<{ id: string; options: { publicKey: any } }>("POST", "/api/passkeys/begin", {}),
+  passkeyRegister: (id: string, name: string, credential: unknown) => json<Passkey>("POST", "/api/passkeys", { id, name, credential }),
+  passkeyRename: (id: string, name: string) => json<Passkey>("PATCH", `/api/passkeys/${encodeURIComponent(id)}`, { name }),
+  passkeyRemove: (id: string) => json<void>("DELETE", `/api/passkeys/${encodeURIComponent(id)}`),
+
+  list: (path: string) => json<Listing>("GET", `/api/fs/list?path=${q(path)}`),
+  stat: (path: string) => json<Entry>("GET", `/api/fs/stat?path=${q(path)}`),
+  /** where a path really is, links followed */
+  realPath: (path: string) => json<{ path: string }>("GET", `/api/fs/realpath?path=${q(path)}`),
+  read: async (path: string) => (await request("GET", `/api/fs/read?path=${q(path)}`)).text(),
+  /** the text and its version, to save it back with writeVersion */
+  readVersion: async (path: string) => {
+    const res = await request("GET", `/api/fs/read?path=${q(path)}`);
+    return { text: await res.text(), version: res.headers.get("ETag") ?? "" };
+  },
+  write: (path: string, text: string, mode: "overwrite" | "create" | "unique" = "overwrite") =>
+    json<Entry>("PUT", `/api/fs/write?path=${q(path)}${mode === "create" ? "&create=1" : mode === "unique" ? "&unique=1" : ""}`, text),
+  /** replaces the file only if it is still at version (else ApiError 412, code
+   *  "changed" or "deleted"); no version: unconditional. Returns the new version. */
+  writeVersion: async (path: string, text: string, version?: string) => {
+    const res = await request("PUT", `/api/fs/write?path=${q(path)}`, text, version ? { "If-Match": version } : undefined);
+    return { entry: (await res.json()) as Entry, version: res.headers.get("ETag") ?? "" };
+  },
+  mkdir: (path: string, opts: { unique?: boolean; parents?: boolean } = {}) =>
+    json<Entry>("POST", "/api/fs/mkdir", { path, ...opts }),
+  rename: (from: string, to: string) => json<Entry>("POST", "/api/fs/rename", { from, to }),
+  move: (paths: string[], dest: string) => json("POST", "/api/fs/move", { paths, dest }),
+  copy: (paths: string[], dest: string) => json("POST", "/api/fs/copy", { paths, dest }),
+  remove: (paths: string[]) => json("POST", "/api/fs/delete", { paths }),
+  trash: (paths: string[]) => json("POST", "/api/fs/trash", { paths }),
+  restore: (paths: string[]) => json("POST", "/api/fs/restore", { paths }),
+  emptyTrash: () => json("POST", "/api/fs/trash/empty", {}),
+  trashInfo: () => json<{ path: string; count: number }>("GET", "/api/fs/trash"),
+  search: (query: string, root?: string) =>
+    json<{ results: Entry[]; truncated: boolean }>("GET", `/api/fs/search?q=${q(query)}${root ? `&root=${q(root)}` : ""}`),
+  /** inline, for Preview (images, video, audio, PDF) */
+  rawUrl: (path: string) => `/api/fs/raw?path=${q(path)}`,
+  downloadUrl: (path: string) => `/api/fs/download?path=${q(path)}`,
+  thumbUrl: (e: Entry) => `/api/fs/thumb?path=${q(e.path)}&v=${e.mtime}`,
+
+  getPref: <T>(name: string) => json<T>("GET", `/api/prefs/${name}`),
+  putPref: (name: string, value: unknown) => json("PUT", `/api/prefs/${name}`, value),
+
+  sysInfo: () => json<SysInfo>("GET", "/api/sys/info"),
+
+  services: () => json<{ services: Service[] }>("GET", "/api/sys/services"),
+  service: (name: string) => json<ServiceDetail>("GET", `/api/sys/services/${q(name)}`),
+  serviceAction: (name: string, action: string) =>
+    json<ServiceDetail>("POST", `/api/sys/services/${q(name)}/${q(action)}`, {}),
+  journal(query: JournalQuery) {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v === undefined || v === "" || v === false) continue;
+      p.set(k, v === true ? "1" : String(v));
+    }
+    return json<JournalResult>("GET", `/api/sys/journal?${p}`);
+  },
+  processes: (all: boolean) => json<ProcSnapshot>("GET", `/api/sys/processes${all ? "?all=1" : ""}`),
+  signal: (pid: number, signal: string) => json("POST", `/api/sys/processes/${pid}/signal`, { signal }),
+
+  accounts: () => json<Accounts>("GET", "/api/sys/accounts"),
+  createUser: (u: { name: string; fullName: string; shell: string; password: string; admin: boolean }) =>
+    json<void>("POST", "/api/sys/users", u),
+  changeUser: (name: string, c: UserChange) => json<void>("PATCH", `/api/sys/users/${q(name)}`, c),
+  deleteUser: (name: string, removeHome: boolean) =>
+    json<void>("DELETE", `/api/sys/users/${q(name)}${removeHome ? "?removeHome=1" : ""}`),
+  createGroup: (name: string) => json<void>("POST", "/api/sys/groups", { name }),
+  deleteGroup: (name: string) => json<void>("DELETE", `/api/sys/groups/${q(name)}`),
+  setGroupMembers: (name: string, members: string[]) => json<void>("PUT", `/api/sys/groups/${q(name)}/members`, { members }),
+  network: () => json<NetworkInfo>("GET", "/api/sys/network"),
+  setHostname: (name: string) => json<void>("POST", "/api/sys/hostname", { name }),
+  disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
+  updates: () => json<UpdatesInfo>("GET", "/api/sys/updates"),
+  installedPackages: () => json<{ manager: string; packages: Package[] }>("GET", "/api/sys/packages"),
+  searchPackages: (q: string) => json<{ packages: Package[] }>("GET", `/api/sys/packages/search?q=${encodeURIComponent(q)}`),
+  planPackages: (action: "install" | "remove", packages: string[]) => json<PackagePlan>("POST", "/api/sys/packages/plan", { action, packages }),
+  startPackageJob: (kind: PackageJob["kind"], packages?: string[]) => json<PackageJob>("POST", "/api/sys/packages/jobs", { kind, packages }),
+  packageJob: (since: number) => json<{ job: PackageJob | null }>("GET", `/api/sys/packages/job?since=${since}`),
+  reboot: () => json<void>("POST", "/api/sys/reboot", {}),
+  duUpdate: (refresh = false) => json<DuUpdateInfo>("GET", `/api/sys/du-update${refresh ? "?refresh=1" : ""}`),
+  startDuUpdate: (version: string) => json<void>("POST", "/api/sys/du-update", { version }),
+
+  dockerInfo: () => json<DockerInfo>("GET", "/api/docker"),
+  containers: () => json<{ containers: Container[] }>("GET", "/api/docker/containers"),
+  container: (id: string) => json<ContainerDetails>("GET", `/api/docker/containers/${q(id)}`),
+  containerLogs: (id: string, after?: string) =>
+    json<{ lines: LogLine[]; cursor: string }>("GET", `/api/docker/containers/${q(id)}/logs${after ? `?after=${q(after)}` : "?tail=500"}`),
+  containerAction: (id: string, action: "start" | "stop" | "restart" | "kill" | "pause" | "unpause") =>
+    json<void>("POST", `/api/docker/containers/${q(id)}/${action}`, {}),
+  removeContainer: (id: string, volumes = false) => json<void>("DELETE", `/api/docker/containers/${q(id)}${volumes ? "?volumes=1" : ""}`),
+  projectAction: (name: string, action: "start" | "stop" | "restart" | "remove") => json<void>("POST", `/api/docker/projects/${q(name)}/${action}`, {}),
+  containerStats: () => json<{ stats: Record<string, ContainerStats> }>("GET", "/api/docker/stats"),
+  images: () => json<{ images: DockerImage[] }>("GET", "/api/docker/images"),
+  removeImage: (id: string, force = false) => json<void>("DELETE", `/api/docker/images/${q(id)}${force ? "?force=1" : ""}`),
+  pullImage: (image: string) => json<ImagePull>("POST", "/api/docker/images/pull", { image }),
+  pulls: () => json<{ pulls: ImagePull[] }>("GET", "/api/docker/pulls"),
+  volumes: () => json<{ volumes: DockerVolume[] }>("GET", "/api/docker/volumes"),
+  removeVolume: (name: string) => json<void>("DELETE", `/api/docker/volumes/${q(name)}`),
+  dockerPrune: (kind: "containers" | "images" | "volumes", all = false) =>
+    json<{ removed: number; space: number }>("POST", `/api/docker/prune/${kind}${all ? "?all=1" : ""}`, {}),
+  runContainer: (spec: RunSpec) => json<{ id: string; warning?: string }>("POST", "/api/docker/run", spec),
+  composeValidate: (project: ComposeProject, content?: string) =>
+    json<{ ok: boolean; error?: string; warnings?: string }>("POST", "/api/docker/compose/validate", { project, content }),
+  composeAction: (project: ComposeProject, action: "up" | "down" | "pull" | "restart" | "stop") =>
+    json<ComposeJob>("POST", `/api/docker/compose/${action}`, { project }),
+  composeJob: (project: string, since: number) => json<{ job: ComposeJob | null }>("GET", `/api/docker/compose/job?project=${q(project)}&since=${since}`),
+  duSettings: () => json<DuSettingsState>("GET", "/api/du/settings"),
+  applyDuSettings: (s: DuSettings) => json<{ restartIn: number; confirmWithin: number }>("POST", "/api/sys/du-settings", s),
+  confirmDuSettings: (keep: boolean) => json<void>("POST", `/api/du/settings/${keep ? "confirm" : "revert"}`, {}),
+
+  installedApps: () =>
+    json<{ apps: AppInfo[]; broken: { folder: string; scope: string; error: string }[]; catalog: boolean; systemDir: string; userDir: string; permission: Record<string, string> }>("GET", "/api/apps"),
+  appCatalog: (refresh = false) => json<{ apps: CatalogEntry[] }>("GET", `/api/apps/catalog${refresh ? "?refresh=1" : ""}`),
+  appStage: (src: { url?: string; sha256?: string; id?: string; path?: string }) => json<StagedApp>("POST", "/api/apps/stage", src),
+  appInstall: (stage: string, scope: "user" | "system") => json<AppInfo>("POST", "/api/apps/install", { stage, scope }),
+  appRemove: (id: string, scope: string) => json<void>("DELETE", `/api/apps/${q(id)}?scope=${scope}`),
+  appFrame: (id: string) => json<{ base: string }>("POST", "/api/du/app-frame", { id }),
+  appIconUrl: (p: { id: string; version: string }) => `/api/apps/${q(p.id)}/icon?v=${q(p.version)}`,
+
+  codeStatus: () => json<{ installed: boolean; running: boolean; path?: string; version?: string; error?: string }>("GET", "/api/code"),
+  codeStart: () => json<void>("POST", "/api/code/start", {}),
+  codeStop: () => json<void>("POST", "/api/code/stop", {}),
+  /** code-server: on a folder, on a file (in an empty window), or empty */
+  codeUrl(target: { folder?: string; file?: string }) {
+    if (target.folder) return `/code/?folder=${q(target.folder)}`;
+    if (target.file) {
+      // VS Code's own "open this file" hand-off: a payload in the URL
+      const payload = JSON.stringify([["openFile", `vscode-remote://${location.host}${encodeURI(target.file)}`]]);
+      return `/code/?ew=true&payload=${q(payload)}`;
+    }
+    return "/code/?ew=true";
+  },
+
+  adminStatus: (probe = false) => json<AdminStatus>("GET", `/api/admin${probe ? "?probe=1" : ""}`),
+  adminUnlock: (password: string) => json<{ unlocked: boolean }>("POST", "/api/admin/unlock", { password }),
+  adminLock: () => json<{ unlocked: boolean }>("POST", "/api/admin/lock", {}),
+
+  /** Upload with progress (fetch has no upload progress). */
+  upload(dir: string, files: File[], onProgress?: (loaded: number, total: number) => void) {
+    return new Promise<Entry[]>((resolve, reject) => {
+      const fd = new FormData();
+      for (const f of files) fd.append("file", f, f.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `/api/fs/upload?dir=${q(dir)}`);
+      xhr.setRequestHeader("X-Desktop-Ultra", "1");
+      xhr.upload.onprogress = (e) => onProgress?.(e.loaded, e.total);
+      xhr.onload = () => {
+        let body: any = {};
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {}
+        if (xhr.status === 401) unauthorized();
+        if (xhr.status >= 200 && xhr.status < 300) resolve(body.saved ?? []);
+        else reject(new ApiError(xhr.status, body.error ?? xhr.statusText));
+      };
+      xhr.onerror = () => reject(new ApiError(0, "network error"));
+      xhr.send(fd);
+    });
+  },
+
+  terminalUrl(opts: { cols: number; rows: number; cwd?: string }) {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const p = new URLSearchParams({ cols: String(opts.cols), rows: String(opts.rows) });
+    if (opts.cwd) p.set("cwd", opts.cwd);
+    return `${proto}//${location.host}/api/term?${p}`;
+  },
+};
+
+export function formatSize(n: number): string {
+  if (n < 1000) return `${n} bytes`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let i = -1;
+  do {
+    n /= 1000; // decimal units, like macOS
+    i++;
+  } while (n >= 1000 && i < units.length - 1);
+  return `${n.toFixed(n < 10 ? 1 : 0)} ${units[i]}`;
+}
+
+const dateFmt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
+const timeFmt = new Intl.DateTimeFormat("en", { timeStyle: "short" });
+
+export function formatDate(ms: number): string {
+  if (!ms) return "—";
+  const d = new Date(ms);
+  const now = new Date();
+  const days = Math.floor((now.setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86400000);
+  if (days === 0) return `Today at ${timeFmt.format(d)}`;
+  if (days === 1) return `Yesterday at ${timeFmt.format(d)}`;
+  return dateFmt.format(d);
+}
+
+export function formatDuration(seconds: number): string {
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (d) return `${d} day${d > 1 ? "s" : ""}, ${h} hour${h !== 1 ? "s" : ""}`;
+  if (h) return `${h} hour${h > 1 ? "s" : ""}, ${m} min`;
+  return `${m} min`;
+}
+
+export function joinPath(dir: string, name: string) {
+  return dir.endsWith("/") ? dir + name : `${dir}/${name}`;
+}
+
+export function baseName(p: string) {
+  const parts = p.split("/").filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : "/";
+}
+
+export function dirName(p: string) {
+  const i = p.replace(/\/+$/, "").lastIndexOf("/");
+  return i <= 0 ? "/" : p.slice(0, i);
+}
+
+export function extOf(name: string) {
+  const i = name.lastIndexOf(".");
+  return i > 0 ? name.slice(i + 1).toLowerCase() : "";
+}
+
+const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp"]);
+export const isImage = (e: Entry) => !e.dir && IMAGE_EXT.has(extOf(e.name));
+
+const PREVIEW: Record<string, "image" | "video" | "audio" | "pdf"> = {};
+for (const x of ["png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "svg", "ico"]) PREVIEW[x] = "image";
+for (const x of ["mp4", "m4v", "webm", "ogv", "mov", "mkv"]) PREVIEW[x] = "video";
+for (const x of ["mp3", "m4a", "aac", "ogg", "oga", "opus", "wav", "flac"]) PREVIEW[x] = "audio";
+PREVIEW.pdf = "pdf";
+/** what Preview shows for this file name, if anything (same list as the server) */
+export const previewKind = (name: string) => PREVIEW[extOf(name)] ?? null;
+
+export function kindOf(e: Entry): string {
+  if (e.dir) return "Folder";
+  const ext = extOf(e.name);
+  const kinds: Record<string, string> = {
+    txt: "Plain Text", md: "Markdown", json: "JSON", yml: "YAML", yaml: "YAML", toml: "TOML", xml: "XML",
+    conf: "Configuration", cfg: "Configuration", ini: "Configuration", log: "Log File", csv: "CSV Document",
+    sh: "Shell Script", bash: "Shell Script", py: "Python Script", js: "JavaScript", ts: "TypeScript",
+    go: "Go Source", rs: "Rust Source", c: "C Source", h: "C Header", html: "HTML Document", css: "CSS",
+    png: "PNG Image", jpg: "JPEG Image", jpeg: "JPEG Image", gif: "GIF Image", webp: "WebP Image", svg: "SVG Image",
+    pdf: "PDF Document", zip: "ZIP Archive", gz: "Gzip Archive", tar: "Tar Archive", xz: "XZ Archive",
+    deb: "Debian Package", rpm: "RPM Package", iso: "Disk Image", mp3: "MP3 Audio", mp4: "MPEG-4 Video",
+  };
+  return kinds[ext] ?? (ext ? `${ext.toUpperCase()} File` : "Document");
+}

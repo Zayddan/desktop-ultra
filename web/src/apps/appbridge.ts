@@ -1,0 +1,223 @@
+// The bridge between an app's sandboxed frame (its window or one of its
+// widgets) and the desktop. The frame talks through postMessage; every call
+// is checked against the permissions in the app's manifest, then the desktop
+// makes the request itself.
+import { api, ApiError, type AppInfo } from "../api";
+import { confirmOverwrite, openEntry } from "../fileops";
+import { installedApps, launchApp } from "../installed";
+import { darkMode, homeDir, session } from "../state";
+import { askText, confirmAction, toast } from "../ui/overlays";
+import { pickFiles, pickFolder, pickSavePath } from "../ui/filepicker";
+import { closeWindow, setWindowTitle } from "../wm/store";
+
+export interface BridgeContext {
+  id: string;
+  /** in a window: its id and the file it was opened with */
+  win?: { id: number; file?: () => string | undefined };
+  /** in a widget: which one, and its size now */
+  widget?: () => { id: string; size: string };
+}
+
+const str = (v: unknown, max = 4096) => {
+  if (typeof v !== "string" || v.length > max) throw new Error("invalid argument");
+  return v;
+};
+const absPath = (v: unknown) => {
+  const p = str(v);
+  if (!p.startsWith("/")) throw new Error("paths must be absolute");
+  // no "." or ".." (access checks compare paths as written)
+  if (p.split("/").slice(1).some((seg, i, all) => seg === "." || seg === ".." || (seg === "" && i < all.length - 1))) throw new Error("use a plain absolute path, without . or ..");
+  return p.length > 1 ? p.replace(/\/$/, "") : p;
+};
+
+// What the user picked for an app in the file picker: it may use exactly
+// that (a file, or a whole folder), even without the fs permissions. Kept
+// until the page reloads. Links are followed before deciding: a link inside
+// a chosen folder that leads elsewhere (~/project/keys -> ~/.ssh) doesn't
+// open the way there.
+interface Grant {
+  path: string;
+  write: boolean;
+  /** a folder: everything inside too */
+  tree: boolean;
+  /** where path really is, once known */
+  real?: string;
+}
+const grants = new Map<string, Grant[]>();
+const grant = (id: string, g: Grant) => grants.set(id, [...(grants.get(id) ?? []), g]);
+const covers = (base: string, tree: boolean, path: string) => (tree ? path === base || path.startsWith(base === "/" ? "/" : base + "/") : path === base);
+const grantsFor = (id: string, path: string, write: boolean) => (grants.get(id) ?? []).filter((g) => covers(g.path, g.tree, path) && (!write || g.write));
+const realOf = async (path: string) => (await api.realPath(path)).path;
+
+const extList = (v: unknown) =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length < 20).map((x) => x.toLowerCase().replace(/^\./, "")) : undefined;
+
+/** versions: what this frame last read or wrote, by path */
+async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record<string, unknown>, versions: Map<string, string>): Promise<unknown> {
+  const need = (perm: string) => {
+    if (!pl.permissions?.includes(perm)) throw new Error(`permission "${perm}" not declared in manifest.json`);
+  };
+  /** fs.read / fs.write, or the user picked this path for the app */
+  const allowed = async (path: string, write: boolean) => {
+    if (path === file() && !write) return; // the file it was opened with
+    const perm = write ? "fs.write" : "fs.read";
+    if (pl.permissions?.includes(perm)) return; // the whole account anyway
+    const gs = grantsFor(pl.id, path, write);
+    if (!gs.length) need(perm);
+    // where it really leads must be inside what was chosen, too
+    const real = await realOf(path);
+    for (const g of gs) {
+      g.real ??= await realOf(g.path);
+      if (covers(g.real, g.tree, real)) return;
+    }
+    throw new Error(`${path} is a link to ${real}, outside what you chose for ${pl.name}`);
+  };
+  const title = (fallback: string) => (typeof p.title === "string" && p.title ? str(p.title, 200) : fallback);
+  const file = () => ctx.win?.file?.();
+  const inWindow = () => {
+    if (!ctx.win) throw new Error(`${method} is only available in the app's window`);
+    return ctx.win;
+  };
+  switch (method) {
+    case "app.info":
+      return { id: pl.id, name: pl.name, version: pl.version, user: session()?.user.name, home: homeDir(), dark: darkMode() };
+    case "app.args":
+      return { file: file() };
+    case "app.setTitle":
+      setWindowTitle(inWindow().id, str(p.title, 200) || pl.name);
+      return null;
+    case "app.close":
+      closeWindow(inWindow().id);
+      return null;
+    case "app.open": {
+      const f = typeof p.file === "string" ? absPath(p.file) : undefined;
+      launchApp(pl, f ? { file: f } : {});
+      return null;
+    }
+    case "widget.info":
+      if (!ctx.widget) throw new Error("widget.info is only available in a widget");
+      return ctx.widget();
+    case "fs.list": {
+      const path = absPath(p.path);
+      await allowed(path, false);
+      return api.list(path);
+    }
+    case "fs.stat": {
+      const path = absPath(p.path);
+      await allowed(path, false);
+      return api.stat(path);
+    }
+    case "fs.read": {
+      const path = absPath(p.path);
+      await allowed(path, false); // the file it was opened with is always readable
+      const r = await api.readVersion(path);
+      versions.set(path, r.version);
+      return r.text;
+    }
+    case "fs.write": {
+      const path = absPath(p.path);
+      await allowed(path, true);
+      const text = str(p.text, 50 << 20);
+      // a file this frame read is only replaced if nobody changed it since
+      let expect = versions.get(path);
+      for (;;) {
+        try {
+          const r = await api.writeVersion(path, text, expect);
+          versions.set(path, r.version);
+          return r.entry;
+        } catch (e) {
+          if (!(e instanceof ApiError && e.status === 412)) throw e;
+          if (!(await confirmOverwrite(path, e.code, { by: pl.name }))) throw new Error(`not saved: ${e.message}`);
+          expect = undefined;
+        }
+      }
+    }
+    case "fs.mkdir": {
+      const path = absPath(p.path);
+      await allowed(path, true);
+      return api.mkdir(path);
+    }
+    // the file picker: no permission needed, the user chooses
+    case "dialog.open": {
+      const paths = await pickFiles({ title: title("Open"), message: pl.name, extensions: extList(p.extensions), multiple: p.multiple === true });
+      if (!paths) return p.multiple === true ? [] : null;
+      for (const path of paths) grant(pl.id, { path, write: false, tree: false });
+      return p.multiple === true ? paths : paths[0];
+    }
+    case "dialog.save": {
+      const path = await pickSavePath({ title: title("Save"), message: pl.name, name: typeof p.name === "string" ? str(p.name, 255) : "" });
+      if (path) grant(pl.id, { path, write: true, tree: false });
+      return path;
+    }
+    case "dialog.folder": {
+      const path = await pickFolder({ title: title("Choose a Folder"), message: pl.name });
+      if (path) grant(pl.id, { path, write: true, tree: true });
+      return path;
+    }
+    case "open": {
+      need("open");
+      openEntry(await api.stat(absPath(p.path)));
+      return null;
+    }
+    case "notify":
+      need("notify");
+      toast(`${pl.name}: ${str(p.text, 300)}`);
+      return null;
+    case "dialog.prompt":
+      need("dialog");
+      return askText(str(p.title, 200), typeof p.value === "string" ? p.value : "", { message: typeof p.message === "string" ? p.message : undefined });
+    case "dialog.confirm":
+      need("dialog");
+      return confirmAction(str(p.title, 200), typeof p.message === "string" ? p.message : "", typeof p.ok === "string" ? p.ok : "OK");
+    case "clipboard.write":
+      need("clipboard");
+      await navigator.clipboard.writeText(str(p.text, 1 << 20));
+      return null;
+    case "backend.fetch": {
+      need("backend");
+      const path = str(p.path, 2000).replace(/^\/+/, "");
+      const m = typeof p.method === "string" ? p.method.toUpperCase() : "GET";
+      if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(m)) throw new Error("invalid method");
+      const headers: Record<string, string> = { "X-Desktop-Ultra": "1" };
+      if (typeof p.contentType === "string") headers["Content-Type"] = p.contentType;
+      const res = await fetch(`/api/apps/${encodeURIComponent(pl.id)}/backend/${path}`, {
+        method: m,
+        headers,
+        body: typeof p.body === "string" ? p.body : undefined,
+        credentials: "same-origin",
+      });
+      return { status: res.status, contentType: res.headers.get("Content-Type") ?? "", body: await res.text() };
+    }
+  }
+  throw new Error(`unknown method ${method}`);
+}
+
+/** Post an event or reply to the frame (opaque origin: "*" is the only target). */
+export const postToFrame = (frame: HTMLIFrameElement | undefined, msg: unknown) => frame?.contentWindow?.postMessage(msg, "*");
+
+/** Answer the frame's calls. Returns the cleanup. */
+export function connectFrame(frame: () => HTMLIFrameElement | undefined, ctx: BridgeContext) {
+  const versions = new Map<string, string>();
+  const onMessage = async (e: MessageEvent) => {
+    const f = frame();
+    if (!f || e.source !== f.contentWindow) return;
+    const m = e.data;
+    if (!m || typeof m !== "object" || m.du !== 1) return;
+    if (m.ready) {
+      postToFrame(f, { du: 1, event: "theme", data: { dark: darkMode() } });
+      if (ctx.widget) postToFrame(f, { du: 1, event: "widget", data: ctx.widget() });
+      return;
+    }
+    if (typeof m.id !== "number" || typeof m.method !== "string") return;
+    const pl = installedApps().find((p) => p.id === ctx.id);
+    try {
+      if (!pl) throw new Error("This app is not installed any more.");
+      const result = await handle(ctx, pl, m.method, m.params && typeof m.params === "object" ? m.params : {}, versions);
+      postToFrame(f, { du: 1, reply: m.id, result });
+    } catch (err) {
+      postToFrame(f, { du: 1, reply: m.id, error: err instanceof ApiError || err instanceof Error ? err.message : String(err) });
+    }
+  };
+  window.addEventListener("message", onMessage);
+  return () => window.removeEventListener("message", onMessage);
+}

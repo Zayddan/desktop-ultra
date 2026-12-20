@@ -1,0 +1,6 @@
+# PAM configuration for desktop-ultra (RHEL/Fedora/Rocky/Alma)
+auth       include      password-auth
+account    required     pam_nologin.so
+account    include      password-auth
+session    optional     pam_loginuid.so
+session    include      password-auth

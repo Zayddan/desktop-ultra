@@ -1,0 +1,6 @@
+# PAM configuration for desktop-ultra (Debian/Ubuntu)
+@include common-auth
+@include common-account
+session    optional     pam_loginuid.so
+session    required     pam_limits.so
+@include common-session

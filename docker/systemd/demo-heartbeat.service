@@ -1,0 +1,11 @@
+# Demo service for the dev container: logs regularly, with a warning now and
+# then, so Services and Logs have something to show.
+[Unit]
+Description=Demo heartbeat (logs every few seconds)
+
+[Service]
+ExecStart=/bin/sh -c 'i=0; while :; do i=$((i+1)); echo "heartbeat $i: all systems nominal"; if [ $((i % 6)) -eq 0 ]; then echo "<4>response time above 250 ms (simulated)"; fi; sleep 5; done'
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
