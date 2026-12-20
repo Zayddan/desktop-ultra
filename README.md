@@ -100,8 +100,9 @@ Found a bug or have an idea? Open an
 ## Contributions
 
 - [Contributing guide](CONTRIBUTING.md): development setup, architecture, releases
-- [Writing an app](docs/apps.md) and the
-  [community catalog](https://github.com/Zayddan/desktop-ultra-apps)
+- [Writing an app](docs/apps.md), with
+  [example apps](https://github.com/Zayddan/desktop-ultra-examples) to start
+  from, and the [community catalog](https://github.com/Zayddan/desktop-ultra-apps)
 
 ## License
 

@@ -6,7 +6,9 @@ file types, so they show up under **Open With** in the Files menus, and can
 add widgets to the desktop.
 
 This guide covers everything you need: the folder layout, `manifest.json`, the
-JavaScript API, backends, and how to publish.
+JavaScript API, backends, and how to publish. For complete apps to read or
+start from, see the [example apps](https://github.com/Zayddan/desktop-ultra-examples):
+Markdown (files the user picks) and Cron Jobs (a backend and a widget).
 
 - [Five-minute start](#five-minute-start)
 - [How an app runs](#how-an-app-runs)
@@ -110,9 +112,9 @@ precedence. Any app can be hidden from the Apps app.
 | `name` | yes | 1–60 characters, shown in the Dock and menus. |
 | `version` | yes | Semantic versioning: `1.0.0`, `1.1.0-beta.1`. |
 | `description` | | One sentence, up to 300 characters. |
-| `author`, `license` | | Shown to users before they install. |
+| `author`, `license` | | Shown to users before they install, and in the app's About panel. |
 | `homepage` | | An `https://` address. |
-| `icon` | | A file in the folder, `.svg` or `.png` (square, 256×256 for PNG). |
+| `icon` | | A file in the folder, `.svg` or `.png` (square, 256×256 for PNG). Shown in the Dock, the Apps app, Discover and About. |
 | `app.entry` | yes | The HTML page that is opened, relative to the folder. |
 | `app.width`, `app.height` | | The window's initial size (default 720×520). |
 | `app.dock` | | `false` to keep it out of the Dock (default: shown). Useful for apps that only open files. |
@@ -129,7 +131,7 @@ Ask for only what you use: users see this list before they install your app.
 
 | Permission | Lets the app | API |
 |---|---|---|
-| *(none)* | show its window, read the file it was opened with, use the files and folders the user picks for it | `app.*`, `fs.read` / `fs.stat` on `args().file`, `dialog.open` / `save` / `folder` |
+| *(none)* | show its window and its menus, read the file it was opened with, use the files and folders the user picks for it | `app.*`, `menus.set`, `fs.read` / `fs.stat` on `args().file`, `dialog.open` / `save` / `folder` |
 | `fs.read` | read any file the user can read | `fs.list`, `fs.stat`, `fs.read` |
 | `fs.write` | create and change the user's files | `fs.write`, `fs.mkdir` |
 | `open` | open a file in the app that handles it | `open` |
@@ -317,8 +319,8 @@ Declare each one in `manifest.json`:
 | `sizes` | | Any of `small` (164×164), `medium` (344×164), `large` (344×344). Default: small and medium. |
 
 A widget is a page like your window, with the same SDK (`du-app.js`) and the
-same permissions, in its own sandboxed frame. The desktop draws the rounded,
-translucent card: **keep your page's background transparent** and leave about
+same permissions, in its own sandboxed frame. The desktop draws the rounded
+card: **keep your page's background transparent** and leave about
 14px of margin. Follow the theme (`data-theme` on `<html>`), like the window.
 
 ```js
@@ -392,6 +394,10 @@ This validates the app, then writes `com.example.notes-1.0.0.tar.gz`. The same
 files always produce the same archive. It prints the archive's SHA-256 and the
 entry to add to a catalog. Files starting with `#!` are made executable.
 
+The printed entry assumes your release tag is `v<version>`. If you tag
+otherwise (a repository holding several apps might use `notes-v1.0.0`),
+change the tag in `source.tag`, `download` and `icon`.
+
 To publish:
 
 1. Put your app's source in a public repository (with a `README` and a license).
@@ -402,7 +408,7 @@ To publish:
    its `index.json` (see its CONTRIBUTING guide).
 
 For an update, bump `version`, pack it again, publish a new release, and update
-`version`, `download` and `sha256` in your catalog entry. Never replace the files
+`version`, `source.tag`, `download`, `icon` and `sha256` in your catalog entry. Never replace the files
 of a release that is already published: users verify them against the SHA-256.
 
 Your app's license is yours to choose, open source or not. An app talks to
@@ -468,9 +474,11 @@ kept, so this still holds when the catalog can't be reached.
 ## Checklist
 
 - [ ] `desktop-ultra app check` passes.
+- [ ] An icon (`icon.svg`), and a `homepage` pointing to your repository.
 - [ ] Only the permissions you use.
 - [ ] Works in light and dark appearance.
 - [ ] Assets are bundled, with relative paths. Nothing is loaded from a CDN.
 - [ ] Handles being opened with a file (`du.app.args()`), if you declare `opens`.
+- [ ] Menus with your app's main actions (`du.menus.set`), if it has more than one or two.
 - [ ] The backend writes only to `DU_APP_DATA`, or to files the user chose.
 - [ ] A README that says what the app does and what it needs on the server.

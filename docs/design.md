@@ -64,6 +64,25 @@ A `toolbar` window starts with `<Toolbar app="myapp">…</Toolbar>`.
 - Actions that need administrative access go through `withAdmin`, which asks for
   the password when needed. Say so near the action when it isn't obvious.
 
+## Menus
+
+The menu bar follows the window in front: the app's name (About, Hide, Quit),
+its own menus, then Window and Help. Every app gives its menus with
+`useMenus(props.win, () => [...])` from `wm/menus.ts`:
+
+- **The menus hold the app's actions**: what the toolbar, the sidebar and the
+  context menus do, with the same names, so everything can also be found from
+  the menu bar.
+- The usual order is File, Edit, View, then a menu named after what the app
+  manages (Process, Service, User…), acting on the selection. An item that
+  can't act now is disabled, not hidden.
+- View lists the sections and filters, with a check on the current one.
+- `editMenu(find)` gives the standard Edit menu; **Find…** puts the cursor in
+  the app's search field.
+- The menu bar adds Close Window (to File) and Enter Full Screen (to View) when
+  an app doesn't have them.
+- Show a shortcut (`hint`) only when the key really works in the app.
+
 ## Text
 
 - The interface is in English. Use title case for buttons and menu items
