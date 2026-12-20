@@ -30,10 +30,13 @@ func TestRequires(t *testing.T) {
 func TestRequiresWarnings(t *testing.T) {
 	dir := app(t, `{}`)
 	write(t, dir, "index.html", `<script>DesktopUltra.menus.set([])</script>`)
-	if w := RequiresWarnings(dir, "0.1.0"); len(w) != 1 || !strings.Contains(w[0], "menus.set needs Desktop Ultra 0.2.0") {
-		t.Errorf("requires 0.1.0: %v", w)
+	if w := RequiresWarnings(dir, ""); len(w) != 1 || !strings.Contains(w[0], "menus.set needs Desktop Ultra 0.2.0") {
+		t.Errorf("no requires: %v", w)
 	}
-	if w := RequiresWarnings(dir, "0.2.0"); len(w) != 0 {
+	if w := RequiresWarnings(dir, "0.2.0"); len(w) != 1 || !strings.Contains(w[0], "don't know \"requires\"") {
 		t.Errorf("requires 0.2.0: %v", w)
+	}
+	if w := RequiresWarnings(dir, "0.3.0"); len(w) != 0 {
+		t.Errorf("requires 0.3.0: %v", w)
 	}
 }

@@ -112,7 +112,7 @@ precedence. Any app can be hidden from the Apps app.
 | `id` | yes | Reverse domain name, lowercase: `com.example.notes`. Unique and never changes. Use a domain or GitHub account you control (`io.github.yourname.notes`). |
 | `name` | yes | 1–60 characters, shown in the Dock and menus. |
 | `version` | yes | Semantic versioning: `1.0.0`, `1.1.0-beta.1`. |
-| `requires` | | The oldest Desktop Ultra version your app runs on: `0.2.0`. Older servers won't install it, and Discover tells their users to update. `app new` sets it to the server's version. |
+| `requires` | | The oldest Desktop Ultra version your app runs on: `0.3.0` or later, since servers before 0.3.0 don't know this field and refuse the app. Older servers won't install it, and Discover tells their users to update. `app new` sets it to the server's version. |
 | `description` | | One sentence, up to 300 characters. |
 | `author`, `license` | | Shown to users before they install, and in the app's About panel. |
 | `homepage` | | An `https://` address. |
@@ -253,7 +253,7 @@ To react in JavaScript: `du.on("theme", ({ dark }) => …)`.
 
 ### Menus
 
-Since Desktop Ultra 0.2.0: set `"requires": "0.2.0"`.
+Since Desktop Ultra 0.2.0.
 
 While your window is in front, the menu bar shows your app's name, then your
 menus, then the desktop's **Window** and **Help**. The menu named after your

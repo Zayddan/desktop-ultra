@@ -477,6 +477,8 @@ func scaffoldRequires() string {
 	return Version
 }
 
+const requiresSince = "0.3.0"
+
 var sdkSince = []struct{ call, version string }{
 	{"menus.set", "0.2.0"},
 }
@@ -502,6 +504,9 @@ func RequiresWarnings(dir, requires string) []string {
 		return nil
 	})
 	var out []string
+	if requires != "" && selfupdate.Newer(requiresSince, requires) {
+		out = append(out, fmt.Sprintf("servers older than %s don't know \"requires\" and refuse the app: set %s or later", requiresSince, requiresSince))
+	}
 	for _, f := range sdkSince {
 		if found[f.call] && (requires == "" || selfupdate.Newer(f.version, requires)) {
 			out = append(out, fmt.Sprintf("%s needs Desktop Ultra %s: set \"requires\": \"%s\" or later in manifest.json", f.call, f.version, f.version))
