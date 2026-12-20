@@ -29,6 +29,13 @@ export interface Entry {
   mtime: number;
 }
 
+/** A file to upload, or a folder when file is missing; path is relative
+ *  to the destination, with "/" between folders. */
+export interface UploadItem {
+  path: string;
+  file?: File;
+}
+
 export interface Listing {
   path: string;
   parent: string;
@@ -729,10 +736,17 @@ export const api = {
   adminLock: () => json<{ unlocked: boolean }>("POST", "/api/admin/lock", {}),
 
   /** Upload with progress (fetch has no upload progress). */
-  upload(dir: string, files: File[], onProgress?: (loaded: number, total: number) => void) {
+  upload(dir: string, items: UploadItem[], onProgress?: (loaded: number, total: number) => void) {
     return new Promise<Entry[]>((resolve, reject) => {
       const fd = new FormData();
-      for (const f of files) fd.append("file", f, f.name);
+      for (const it of items) {
+        if (!it.file) {
+          fd.append("dir", it.path);
+          continue;
+        }
+        fd.append("path", it.path);
+        fd.append("file", it.file, it.file.name);
+      }
       const xhr = new XMLHttpRequest();
       xhr.open("POST", `/api/fs/upload?dir=${q(dir)}`);
       xhr.setRequestHeader("X-Desktop-Ultra", "1");

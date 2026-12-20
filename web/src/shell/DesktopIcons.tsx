@@ -9,7 +9,7 @@ import { launchApp } from "../installed";
 import { addToSidebar, folderMoved, sidebarSections } from "../folders";
 import { customizeFolder } from "../ui/foldercustom";
 import { appOpeners } from "../installed";
-import { allowDrop, dropInto, endDrag, hasOsFiles, isInternal, draggedPaths, startDrag, accepts, setDraggingApps } from "../dnd";
+import { allowDrop, dropInto, endDrag, hasOsFiles, isInternal, draggedPaths, startDrag, accepts, setDraggingApps, osDropItems } from "../dnd";
 import {
   copyToClipboard, download, duplicate, moveToTrash, newFolder, newTextFile, openEntry, paste, pickAndUpload,
   rename, upload,
@@ -391,7 +391,7 @@ export default function DesktopIcons() {
     }
     if (hasOsFiles(e)) {
       endDrag();
-      const saved = await upload([...(e.dataTransfer?.files ?? [])], homeDir());
+      const saved = await upload(await osDropItems(e), homeDir());
       const names = saved.map((s) => s.name);
       placeKeys(names, names.map((_, i) => ({ x: at.x - (i % 4) * CELL_W, y: at.y + Math.floor(i / 4) * CELL_H })));
       setSelected(new Set(names));

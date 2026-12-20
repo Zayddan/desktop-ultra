@@ -1,7 +1,7 @@
 // File operations shared by the desktop, Files windows, the Dock and search.
 // Every mutation bumps fsVersion so all views refresh together.
 import { createSignal } from "solid-js";
-import { api, baseName, dirName, joinPath, previewKind, type Entry } from "./api";
+import { api, baseName, dirName, joinPath, previewKind, type Entry, type UploadItem } from "./api";
 import { bumpFs, clipboard, setClipboard, trashDir } from "./state";
 import { confirmAction, toast, toastError } from "./ui/overlays";
 import { launch } from "./apps/registry";
@@ -109,12 +109,14 @@ export async function paste(dest: string) {
   }
 }
 
-export async function upload(files: File[], dir: string) {
-  if (!files.length) return [];
+export async function upload(what: (File | UploadItem)[], dir: string) {
+  const items = what.map((x) => (x instanceof File ? { path: x.name, file: x } : x));
+  if (!items.length) return [];
+  const files = items.flatMap((it) => (it.file ? [it.file] : []));
   const total = files.reduce((n, f) => n + f.size, 0);
   setUploading({ loaded: 0, total, count: files.length });
   try {
-    const saved = await api.upload(dir, files, (loaded, t) => setUploading({ loaded, total: t, count: files.length }));
+    const saved = await api.upload(dir, items, (loaded, t) => setUploading({ loaded, total: t, count: files.length }));
     return saved;
   } catch (e) {
     toastError(e);

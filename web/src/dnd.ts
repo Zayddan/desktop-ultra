@@ -3,6 +3,7 @@
 // Items dragged inside the app carry their paths in a private MIME type;
 // files dragged from the user's computer arrive as dataTransfer.files.
 import { createSignal } from "solid-js";
+import type { UploadItem } from "./api";
 import { moveTo, copyTo, upload } from "./fileops";
 
 const MIME = "application/x-desktop-ultra-paths";
@@ -63,7 +64,41 @@ export async function dropInto(e: DragEvent, dest: string) {
     else await moveTo(paths, dest);
     return { kind: "internal" as const, paths };
   }
-  const files = [...(e.dataTransfer?.files ?? [])];
-  const saved = await upload(files, dest);
+  const saved = await upload(await osDropItems(e), dest);
   return { kind: "upload" as const, paths: saved.map((s) => s.path) };
+}
+
+/** What was dropped from the computer, folders included with all they hold.
+ *  Must be called before the drop handler's first await: the browser empties
+ *  dataTransfer once the event is over. */
+export function osDropItems(e: DragEvent): Promise<UploadItem[]> {
+  const dt = e.dataTransfer;
+  const entries = [...(dt?.items ?? [])].flatMap((it) => {
+    const en = it.kind === "file" ? it.webkitGetAsEntry?.() : null;
+    return en ? [en] : [];
+  });
+  if (!entries.length) return Promise.resolve([...(dt?.files ?? [])].map((f) => ({ path: f.name, file: f })));
+  return (async () => {
+    const out: UploadItem[] = [];
+    for (const en of entries) await walk(en, "", out);
+    return out;
+  })();
+}
+
+async function walk(en: FileSystemEntry, prefix: string, out: UploadItem[]) {
+  const path = prefix + en.name;
+  if (en.isFile) {
+    const file = await new Promise<File>((res, rej) => (en as FileSystemFileEntry).file(res, rej));
+    out.push({ path, file });
+    return;
+  }
+  if (!en.isDirectory) return;
+  out.push({ path });
+  const reader = (en as FileSystemDirectoryEntry).createReader();
+  // readEntries gives a folder's content in batches, until an empty one
+  for (;;) {
+    const batch = await new Promise<FileSystemEntry[]>((res, rej) => reader.readEntries(res, rej));
+    if (!batch.length) break;
+    for (const c of batch) await walk(c, path + "/", out);
+  }
 }
