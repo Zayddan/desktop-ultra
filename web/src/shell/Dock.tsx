@@ -3,10 +3,10 @@
 // add them) is handled in appdrag.tsx; the Dock opens a gap where one lands.
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { api, extOf } from "../api";
-import { appMenuItems, dockKeys, findApp, runningOutsideDock, type AppItem } from "../applist";
+import { appMenuItems, dockKeys, findApp, runningOutsideDock, setDock, type AppItem } from "../applist";
 import { appDrag, consumeDragClick, startAppDrag } from "./appdrag";
 import { apps, launch } from "../apps/registry";
-import { draggedPaths, endDrag, isInternal } from "../dnd";
+import { dragging, draggedPaths, draggingApps, endDrag, isInternal } from "../dnd";
 import { emptyTrash, moveToTrash } from "../fileops";
 import { launchApp } from "../installed";
 import { onFsChange, trashDir, uiPrefs } from "../state";
@@ -20,6 +20,8 @@ const RANGE = 150;
 export default function Dock() {
   const [trashFull, setTrashFull] = createSignal(false);
   const [bouncing, setBouncing] = createSignal<string | null>(null);
+  /** where app shortcuts dragged from the desktop would land among the kept icons */
+  const [deskInsert, setDeskInsert] = createSignal<number | null>(null);
   const [dropOn, setDropOn] = createSignal<string | null>(null);
   let dockEl: HTMLDivElement | undefined;
   const BASE = () => uiPrefs.dockSize || 50;
@@ -35,14 +37,15 @@ export default function Dock() {
   const kept = () => {
     const d = appDrag();
     return dockKeys()
-      .filter((k) => !(d && d.source === "dock" && k === d.key))
+      .filter((k) => !(d && d.source === "dock" && k === d.key) && !(deskInsert() !== null && deskApps()?.includes(k)))
       .map(findApp)
       .filter((a): a is AppItem => !!a);
   };
   /** where the gap opens: before kept()[i], or after the last one */
   const gapAt = () => {
     const d = appDrag();
-    return d && d.phase !== "poof" && d.phase !== "back" && !d.removing ? d.insert : null;
+    if (!d) return deskInsert();
+    return d.phase !== "poof" && d.phase !== "back" && !d.removing ? d.insert : null;
   };
   const running = (a: AppItem) => a.windows().some((w) => w.anim !== "closing");
   const front = (a: AppItem) => {
@@ -78,11 +81,53 @@ export default function Dock() {
     a.open();
   }
 
+  // ---------- app shortcuts dragged from the desktop (HTML drag, not appdrag) ----------
+
+  /** the apps dragged from the desktop, when no file comes with them */
+  const deskApps = () => {
+    const keys = draggingApps()?.filter((k) => findApp(k));
+    return keys?.length && !dragging()?.length ? keys : null;
+  };
+
+  function deskIndex(x: number, skip: string[]) {
+    let i = 0;
+    for (const el of dockEl?.querySelectorAll<HTMLElement>(".dock-item[data-kept]") ?? []) {
+      if (skip.includes(el.dataset.key ?? "")) continue;
+      const r = el.getBoundingClientRect();
+      if (x > r.left + r.width / 2) i++;
+    }
+    return i;
+  }
+
+  function deskDragOver(e: DragEvent) {
+    const keys = deskApps();
+    if (!keys) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "copy";
+    reset();
+    setDeskInsert(deskIndex(e.clientX, keys));
+  }
+
+  function deskDragLeave(e: DragEvent) {
+    if (!dockEl?.contains(e.relatedTarget as Node | null)) setDeskInsert(null);
+  }
+
+  function deskDrop(e: DragEvent) {
+    const keys = deskApps();
+    setDeskInsert(null);
+    if (!keys) return;
+    e.preventDefault();
+    endDrag();
+    const order = dockKeys().filter((k) => !keys.includes(k));
+    order.splice(deskIndex(e.clientX, keys), 0, ...keys);
+    setDock(order);
+  }
+
   const acceptsFiles = (a: AppItem) => (a.kind === "installed" ? !!a.installed?.opens?.length : a.app !== "about" && a.app !== "apps");
 
   async function dropFiles(e: DragEvent, a: AppItem) {
     setDropOn(null);
-    if (!isInternal(e)) return;
+    if (!isInternal(e) || deskApps()) return;
     e.preventDefault();
     endDrag();
     for (const p of draggedPaths(e)) {
@@ -128,7 +173,7 @@ export default function Dock() {
       }}
       onContextMenu={(e) => openMenu(e, appMenuItems(a(), { from: "dock" }))}
       onDragOver={(e) => {
-        if (isInternal(e) && acceptsFiles(a())) {
+        if (isInternal(e) && !deskApps() && acceptsFiles(a())) {
           e.preventDefault();
           setDropOn(a().key);
         }
@@ -155,6 +200,9 @@ export default function Dock() {
         onPointerMove={magnify}
         onPointerLeave={reset}
         onContextMenu={(e) => e.preventDefault()}
+        onDragOver={deskDragOver}
+        onDragLeave={deskDragLeave}
+        onDrop={deskDrop}
       >
         <For each={kept()} keyed={(a) => a.key}>
           {(a, i) => item(a, true, () => (gapAt() === i() ? "before" : gapAt() === kept().length && i() === kept().length - 1 ? "after" : null))}
@@ -178,7 +226,7 @@ export default function Dock() {
             ])
           }
           onDragOver={(e) => {
-            if (isInternal(e)) {
+            if (isInternal(e) && !deskApps()) {
               e.preventDefault();
               e.dataTransfer!.dropEffect = "move";
               setDropOn("trash");
@@ -187,7 +235,7 @@ export default function Dock() {
           onDragLeave={() => setDropOn(null)}
           onDrop={(e) => {
             setDropOn(null);
-            if (!isInternal(e)) return;
+            if (!isInternal(e) || deskApps()) return;
             e.preventDefault();
             endDrag();
             moveToTrash(draggedPaths(e));

@@ -9,6 +9,8 @@ const MIME = "application/x-desktop-ultra-paths";
 
 /** Paths being dragged right now (dataTransfer can't be read during dragover). */
 export const [dragging, setDragging] = createSignal<string[] | null>(null);
+/** Keys of the app shortcuts dragged from the desktop, for the Dock. */
+export const [draggingApps, setDraggingApps] = createSignal<string[] | null>(null);
 
 export function startDrag(e: DragEvent, paths: string[], extra?: Record<string, string>) {
   if (!e.dataTransfer) return;
@@ -21,6 +23,7 @@ export function startDrag(e: DragEvent, paths: string[], extra?: Record<string, 
 
 export function endDrag() {
   setDragging(null);
+  setDraggingApps(null);
 }
 
 export const isInternal = (e: DragEvent) => !!e.dataTransfer?.types.includes(MIME);

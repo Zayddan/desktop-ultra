@@ -9,7 +9,7 @@ import { launchApp } from "../installed";
 import { addToSidebar, folderMoved, sidebarSections } from "../folders";
 import { customizeFolder } from "../ui/foldercustom";
 import { appOpeners } from "../installed";
-import { allowDrop, dropInto, endDrag, hasOsFiles, isInternal, draggedPaths, startDrag, accepts } from "../dnd";
+import { allowDrop, dropInto, endDrag, hasOsFiles, isInternal, draggedPaths, startDrag, accepts, setDraggingApps } from "../dnd";
 import {
   copyToClipboard, download, duplicate, moveToTrash, newFolder, newTextFile, openEntry, paste, pickAndUpload,
   rename, upload,
@@ -353,6 +353,7 @@ export default function DesktopIcons() {
       files.map((f) => f.entry.path),
       { [DESK_MIME]: JSON.stringify({ keys, x: e.clientX, y: e.clientY }) }
     );
+    setDraggingApps(items().flatMap((x) => (keys.includes(x.key) && x.kind === "app" ? [x.app.key] : [])));
   }
 
   const fromDesktop = (e: DragEvent) => !!e.dataTransfer?.types.includes(DESK_MIME);
