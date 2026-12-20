@@ -611,6 +611,10 @@ const appSDK = `// Desktop Ultra app SDK: talks to the desktop through postMessa
       save: (opts = {}) => call("dialog.save", opts),     // { title, directory, name } -> path | null
       folder: (opts = {}) => call("dialog.folder", opts), // { title, directory } -> path | null
     },
+    // the window's menus in the menu bar, after the app's own menu:
+    // [{ label: "File", items: [{ id: "new", label: "New", hint: "Ctrl N", disabled, checked }, "-", { label: "Export", items: [...] }] }]
+    // clicking an item sends the "menu" event: du.on("menu", ({ id }) => ...). null: back to the default menus
+    menus: { set: (menus) => call("menus.set", { menus }) },
     clipboard: { write: (text) => call("clipboard.write", { text }) },
     backend: {
       fetch: (path, init = {}) => call("backend.fetch", { path, method: init.method, body: init.body, contentType: init.contentType }),

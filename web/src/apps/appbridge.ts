@@ -6,7 +6,9 @@ import { api, ApiError, type AppInfo } from "../api";
 import { confirmOverwrite, openEntry } from "../fileops";
 import { installedApps, launchApp } from "../installed";
 import { darkMode, homeDir, session } from "../state";
-import { askText, confirmAction, toast } from "../ui/overlays";
+import { askText, confirmAction, toast, type MenuItem } from "../ui/overlays";
+import { provideMenus, type AppMenu } from "../wm/menus";
+import { createSignal } from "solid-js";
 import { pickFiles, pickFolder, pickSavePath } from "../ui/filepicker";
 import { closeWindow, setWindowTitle } from "../wm/store";
 
@@ -52,8 +54,59 @@ const realOf = async (path: string) => (await api.realPath(path)).path;
 const extList = (v: unknown) =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length < 20).map((x) => x.toLowerCase().replace(/^\./, "")) : undefined;
 
-/** versions: what this frame last read or wrote, by path */
-async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record<string, unknown>, versions: Map<string, string>): Promise<unknown> {
+// Menus an app puts in the menu bar (menus.set). Clicking an item sends the
+// "menu" event with its id back to the app.
+type ItemSpec = "-" | { id?: string; label: string; hint?: string; disabled?: boolean; checked?: boolean; items?: ItemSpec[] };
+interface MenuSpec {
+  label: string;
+  items: ItemSpec[];
+}
+/** the desktop's own menus: an app can't replace or imitate them */
+const RESERVED_MENUS = new Set(["window", "help"]);
+
+function itemSpecs(v: unknown, depth: number): ItemSpec[] {
+  if (!Array.isArray(v) || v.length > 60) throw new Error("menus: items is a list of at most 60");
+  return v.map((it): ItemSpec => {
+    if (it === "-") return "-";
+    if (!it || typeof it !== "object") throw new Error('menus: an item is "-" or { id, label }');
+    const o = it as Record<string, unknown>;
+    const label = str(o.label, 60).trim();
+    if (!label) throw new Error("menus: every item needs a label");
+    const sub = o.items !== undefined;
+    if (sub && depth > 0) throw new Error("menus: submenus can't have submenus");
+    if (!sub && (typeof o.id !== "string" || !o.id || o.id.length > 100)) throw new Error(`menus: "${label}" needs an id`);
+    return {
+      id: sub ? undefined : (o.id as string),
+      label,
+      hint: typeof o.hint === "string" ? o.hint.slice(0, 30) : undefined,
+      disabled: o.disabled === true,
+      checked: typeof o.checked === "boolean" ? o.checked : undefined,
+      items: sub ? itemSpecs(o.items, depth + 1) : undefined,
+    };
+  });
+}
+
+function menuSpecs(v: unknown): MenuSpec[] {
+  if (!Array.isArray(v) || v.length > 8) throw new Error("menus: a list of at most 8 menus");
+  return v.map((m) => {
+    if (!m || typeof m !== "object") throw new Error("menus: a menu is { label, items }");
+    const label = str((m as Record<string, unknown>).label, 30).trim();
+    if (!label) throw new Error("menus: every menu needs a label");
+    if (RESERVED_MENUS.has(label.toLowerCase())) throw new Error(`menus: the ${label} menu belongs to the desktop`);
+    return { label, items: itemSpecs((m as Record<string, unknown>).items, 0) };
+  });
+}
+
+function toMenuItems(items: ItemSpec[], click: (id: string) => void): MenuItem[] {
+  return items.map((it): MenuItem => {
+    if (it === "-") return "separator";
+    if (it.items) return { label: it.label, disabled: it.disabled, submenu: toMenuItems(it.items, click) };
+    return { label: it.label, hint: it.hint, disabled: it.disabled, checked: it.checked, action: () => click(it.id!) };
+  });
+}
+
+/** versions: what this frame last read or wrote, by path; menus: the window's menus, set by menus.set */
+async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record<string, unknown>, versions: Map<string, string>, setMenus: (m: MenuSpec[] | null) => void): Promise<unknown> {
   const need = (perm: string) => {
     if (!pl.permissions?.includes(perm)) throw new Error(`permission "${perm}" not declared in manifest.json`);
   };
@@ -86,6 +139,10 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
       return { file: file() };
     case "app.setTitle":
       setWindowTitle(inWindow().id, str(p.title, 200) || pl.name);
+      return null;
+    case "menus.set":
+      inWindow();
+      setMenus(p.menus == null ? null : menuSpecs(p.menus));
       return null;
     case "app.close":
       closeWindow(inWindow().id);
@@ -200,6 +257,11 @@ export const postToFrame = (frame: HTMLIFrameElement | undefined, msg: unknown) 
 /** Answer the frame's calls. Returns the cleanup. */
 export function connectFrame(frame: () => HTMLIFrameElement | undefined, ctx: BridgeContext) {
   const versions = new Map<string, string>();
+  const [menus, setMenus] = createSignal<MenuSpec[] | null>(null);
+  const click = (id: string) => postToFrame(frame(), { du: 1, event: "menu", data: { id } });
+  const offMenus = ctx.win
+    ? provideMenus(ctx.win.id, () => menus()?.map((m): AppMenu => ({ label: m.label, items: () => toMenuItems(m.items, click) })) ?? [])
+    : () => {};
   const onMessage = async (e: MessageEvent) => {
     const f = frame();
     if (!f || e.source !== f.contentWindow) return;
@@ -214,12 +276,15 @@ export function connectFrame(frame: () => HTMLIFrameElement | undefined, ctx: Br
     const pl = installedApps().find((p) => p.id === ctx.id);
     try {
       if (!pl) throw new Error("This app is not installed any more.");
-      const result = await handle(ctx, pl, m.method, m.params && typeof m.params === "object" ? m.params : {}, versions);
+      const result = await handle(ctx, pl, m.method, m.params && typeof m.params === "object" ? m.params : {}, versions, setMenus);
       postToFrame(f, { du: 1, reply: m.id, result });
     } catch (err) {
       postToFrame(f, { du: 1, reply: m.id, error: err instanceof ApiError || err instanceof Error ? err.message : String(err) });
     }
   };
   window.addEventListener("message", onMessage);
-  return () => window.removeEventListener("message", onMessage);
+  return () => {
+    window.removeEventListener("message", onMessage);
+    offMenus();
+  };
 }

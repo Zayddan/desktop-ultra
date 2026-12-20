@@ -247,6 +247,47 @@ like this follows the user's appearance setting:
 
 To react in JavaScript: `du.on("theme", ({ dark }) => …)`.
 
+### Menus
+
+While your window is in front, the menu bar shows your app's name, then your
+menus, then the desktop's **Window** and **Help**. The menu named after your
+app is the desktop's: **About** (your icon, name, version, description,
+author, license and homepage from `manifest.json`), **Hide** and **Quit**.
+
+Give your own menus with `du.menus.set`. No permission is needed:
+
+```js
+await du.menus.set([
+  {
+    label: "File",
+    items: [
+      { id: "new", label: "New Note", hint: "Ctrl N" },
+      { id: "open", label: "Open…" },
+      "-",
+      { label: "Export", items: [{ id: "export-md", label: "Markdown" }, { id: "export-html", label: "HTML" }] },
+    ],
+  },
+  { label: "View", items: [{ id: "preview", label: "Show Preview", checked: true }] },
+]);
+
+du.on("menu", ({ id }) => {
+  if (id === "new") newNote();
+});
+```
+
+- An item is `{ id, label }`, with `hint` (text shown on the right), `disabled`
+  and `checked` if you want them; `"-"` is a separator; `{ label, items }` is a
+  submenu (one level).
+- Call `menus.set` again whenever something changes (an item to check or
+  disable): it replaces all your menus. `menus.set(null)` puts the default
+  menus back.
+- `hint` is only a label: handle the key yourself in your page.
+- **Close Window** is added to your File menu, and **Enter Full Screen** to
+  your View menu, if you don't have them. Without a File or View menu, the
+  desktop adds one.
+- You can't name a menu Window or Help. At most 8 menus of 60 items each.
+- Only in the app's window, not in a widget.
+
 ### Calling your backend
 
 ```js
