@@ -223,9 +223,8 @@ func Pack(dir, out string) (string, string, CatalogEntry, error) {
 		icon = "https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + tag + "/" + path.Join(sub, m.Icon)
 	}
 	e := CatalogEntry{
-		Icon: icon,
 		ID: m.ID, Name: m.Name, Version: m.Version, Description: m.Description, Author: m.Author,
-		Homepage: m.Homepage, License: m.License, Permissions: m.Permissions,
+		Homepage: m.Homepage, License: m.License, Icon: icon, Permissions: m.Permissions,
 		Source:      &Source{Repo: "https://github.com/" + owner + "/" + repo, Tag: tag, Path: sub},
 		Maintainers: []string{owner},
 		Download:    "https://github.com/" + owner + "/" + repo + "/releases/download/" + tag + "/" + filepath.Base(name),

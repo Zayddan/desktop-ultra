@@ -318,12 +318,8 @@ func (h *handler) fsWrite(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, makeEntry(filepath.Dir(p), filepath.Base(p)))
 }
 
-// fsUpload stores multipart files into ?dir=, renaming on conflict.
-//
-// A dropped folder arrives as "dir" fields (one per folder) and "path"
-// fields naming the next "file" part, both relative to ?dir=. Only the
-// top-level names are renamed on conflict: a folder that already exists
-// gets "Photos (2)", and everything below it goes there.
+// A dropped folder arrives as "dir" fields and "path" fields naming the next
+// "file" part. Only top-level names are renamed on conflict ("Photos (2)").
 func (h *handler) fsUpload(w http.ResponseWriter, r *http.Request) {
 	dir, err := absPath(r.URL.Query().Get("dir"))
 	if err != nil {
@@ -337,7 +333,6 @@ func (h *handler) fsUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	var saved []entry
 	roots := map[string]string{}
-	// folder makes the folder of relative path parts, renaming its top-level one
 	folder := func(parts []string) (string, error) {
 		top, ok := roots[parts[0]]
 		if !ok {
@@ -423,8 +418,6 @@ func (h *handler) fsUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"saved": saved})
 }
 
-// relParts splits a slash-separated relative path, refusing anything that
-// could leave the upload folder.
 func relParts(p string) ([]string, bool) {
 	parts := strings.Split(p, "/")
 	for _, s := range parts {
@@ -435,7 +428,6 @@ func relParts(p string) ([]string, bool) {
 	return parts, true
 }
 
-// mkdirUnique creates dir/name, or "name (2)"... if it exists.
 func mkdirUnique(dir, name string) (string, error) {
 	for i := 1; i < 1000; i++ {
 		p := filepath.Join(dir, name)

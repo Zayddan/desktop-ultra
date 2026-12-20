@@ -15,15 +15,13 @@ import (
 
 const zoneinfo = "/usr/share/zoneinfo"
 
-// Clock is the server's time and time zone.
 type Clock struct {
-	Zone   string `json:"zone"`   // IANA name, e.g. "Europe/Paris"
-	Abbr   string `json:"abbr"`   // "CET"
-	Offset int    `json:"offset"` // seconds east of UTC, now
+	Zone   string `json:"zone"`
+	Abbr   string `json:"abbr"`
+	Offset int    `json:"offset"` // seconds east of UTC
 	Now    int64  `json:"now"`    // Unix milliseconds
-	// whether the time is kept right by a time server; nil when unknown
-	NTP    *bool `json:"ntp,omitempty"`
-	Synced *bool `json:"synced,omitempty"`
+	NTP    *bool  `json:"ntp,omitempty"`
+	Synced *bool  `json:"synced,omitempty"`
 }
 
 func ServerClock(ctx context.Context) Clock {
@@ -64,7 +62,6 @@ func currentZone(ctx context.Context) string {
 			}
 		}
 	}
-	// /etc/localtime links to /usr/share/zoneinfo/Europe/Paris
 	if t, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
 		if i := strings.Index(t, "/zoneinfo/"); i >= 0 {
 			return strings.TrimPrefix(t[i+len("/zoneinfo/"):], "posix/")
@@ -78,7 +75,6 @@ func currentZone(ctx context.Context) string {
 	return "UTC"
 }
 
-// TimeZones lists the zones the server knows, sorted.
 func TimeZones(ctx context.Context) []string {
 	if hasTimedatectl() {
 		if b, err := exec.CommandContext(ctx, "timedatectl", "list-timezones").Output(); err == nil {
@@ -87,7 +83,6 @@ func TimeZones(ctx context.Context) []string {
 			}
 		}
 	}
-	// without systemd: the zones in tzdata's own index, plus UTC
 	zones := []string{"UTC"}
 	f, err := os.Open(filepath.Join(zoneinfo, "tzdata.zi"))
 	if err != nil {

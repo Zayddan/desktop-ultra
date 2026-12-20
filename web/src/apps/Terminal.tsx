@@ -55,10 +55,8 @@ export default function Terminal(props: { win: WinState }) {
     fit.fit();
     fitNow = () => fit.fit();
 
-    // Cmd+C and Cmd+V already work on a Mac. Elsewhere Ctrl+C must stay the
-    // interrupt, so it copies only when text is selected, like Windows
-    // Terminal; Ctrl+V and Ctrl+Shift+V are left to the browser, whose paste
-    // event the terminal handles without asking for clipboard access.
+    // Ctrl+C still interrupts without a selection; pasting is left to the
+    // browser's paste event, which needs no clipboard permission
     t.attachCustomKeyEventHandler((ev) => {
       if (isMac || ev.type !== "keydown" || !ev.ctrlKey || ev.altKey || ev.metaKey) return true;
       const k = ev.key.toLowerCase();

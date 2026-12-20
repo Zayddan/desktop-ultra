@@ -346,9 +346,7 @@ func (s *server) hello(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"dev": s.cfg.Dev})
 }
 
-// buildInfo names the page this server serves, so an open desktop can see
-// that it is out of date after an update. It doesn't touch the session:
-// asking every few minutes must not keep an idle session alive.
+// no touch(): polling must not keep an idle session alive
 func (s *server) buildInfo(w http.ResponseWriter, r *http.Request) {
 	if s.current(r) == nil {
 		jsonErr(w, http.StatusUnauthorized, "not logged in")
@@ -361,8 +359,6 @@ func (s *server) buildInfo(w http.ResponseWriter, r *http.Request) {
 
 var entryRe = regexp.MustCompile(`<script type="module"[^>]* src="(/assets/[^"]+\.js)"`)
 
-// entryScript returns the hashed name of the page's script, which changes
-// with every build: "" when the page isn't built.
 func entryScript(dist fs.FS) string {
 	b, err := fs.ReadFile(dist, "index.html")
 	if err != nil {

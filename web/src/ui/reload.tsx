@@ -1,6 +1,3 @@
-// After an update the server serves a new page, but an open desktop keeps
-// running the old code until it is reloaded. Ask the server which page it
-// serves now and then, and offer to reload when it isn't this one.
 import { createSignal, onSettled, Show } from "solid-js";
 import { api } from "../api";
 
@@ -15,8 +12,7 @@ async function check() {
   last = Date.now();
   const { build } = await api.build().catch(() => ({ build: "" }));
   if (!build || build === mine()) return setState(null);
-  // already reloaded for this version and still served the old page: a cache
-  // (the browser's or a proxy's) keeps it, and reloading again won't help
+  // reloaded for this build and still old: a cache keeps the page
   setState(sessionStorage.getItem(KEY) === build ? "stale" : "new");
 }
 

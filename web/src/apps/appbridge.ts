@@ -54,8 +54,6 @@ const realOf = async (path: string) => (await api.realPath(path)).path;
 const extList = (v: unknown) =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length < 20).map((x) => x.toLowerCase().replace(/^\./, "")) : undefined;
 
-// Menus an app puts in the menu bar (menus.set). Clicking an item sends the
-// "menu" event with its id back to the app.
 type ItemSpec = "-" | { id?: string; label: string; hint?: string; disabled?: boolean; checked?: boolean; items?: ItemSpec[] };
 interface MenuSpec {
   label: string;

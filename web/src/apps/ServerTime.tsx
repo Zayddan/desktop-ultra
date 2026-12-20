@@ -1,6 +1,3 @@
-// Date & Time settings for the server itself: its clock, its time zone
-// (changed with administrative access) and whether a time server keeps it
-// right. Scheduled jobs, logs and programs on the server use its zone.
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { api, type ServerClock } from "../api";
 import { withAdmin } from "../admin";
@@ -19,7 +16,6 @@ function offsetText(seconds: number) {
   return `UTC${seconds < 0 ? "−" : "+"}${hh}:${mm}`;
 }
 
-/** "GMT+1" for a zone, from the browser's own time zone data */
 function zoneOffset(zone: string) {
   try {
     const parts = new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "shortOffset" }).formatToParts(new Date());
@@ -33,7 +29,6 @@ export function ServerTime() {
   const [clock, setClock] = createSignal<ServerClock | null>(null);
   const [error, setError] = createSignal("");
   const [picking, setPicking] = createSignal(false);
-  // the server's clock minus this device's, so the time can tick locally
   let skew = 0;
   const [tick, setTick] = createSignal(Date.now());
 

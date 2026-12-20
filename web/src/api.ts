@@ -29,8 +29,7 @@ export interface Entry {
   mtime: number;
 }
 
-/** A file to upload, or a folder when file is missing; path is relative
- *  to the destination, with "/" between folders. */
+/** no file: a folder */
 export interface UploadItem {
   path: string;
   file?: File;
@@ -39,9 +38,7 @@ export interface UploadItem {
 export interface ServerClock {
   zone: string;
   abbr: string;
-  /** seconds east of UTC */
   offset: number;
-  /** Unix milliseconds */
   now: number;
   ntp?: boolean;
   synced?: boolean;

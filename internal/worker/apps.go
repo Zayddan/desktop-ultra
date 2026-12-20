@@ -211,7 +211,6 @@ func (h *handler) appCatalog(w http.ResponseWriter, r *http.Request) {
 	w.Write(body)
 }
 
-// appStageIcon shows the icon of an app being reviewed, before it is installed (GET ?stage=).
 func (h *handler) appStageIcon(w http.ResponseWriter, r *http.Request) {
 	h.apps.mu.Lock()
 	st, ok := h.apps.stages[r.URL.Query().Get("stage")]
@@ -225,9 +224,7 @@ func (h *handler) appStageIcon(w http.ResponseWriter, r *http.Request) {
 
 const maxCatIcon = 256 << 10
 
-// appCatalogIcon shows the icon of a catalog app (GET ?id=). The desktop's
-// page only loads images from its own origin, so the worker fetches the
-// entry's icon address and passes it on, if it is an image.
+// the page only loads images from its own origin
 func (h *handler) appCatalogIcon(w http.ResponseWriter, r *http.Request) {
 	url := os.Getenv("DU_APP_CATALOG")
 	if url == "" {
@@ -284,7 +281,6 @@ func (h *handler) appCatalogIcon(w http.ResponseWriter, r *http.Request) {
 	w.Write(ic.data)
 }
 
-// imageType names the kind of image data holds, or "" if it isn't one we show.
 func imageType(data []byte) string {
 	switch t := http.DetectContentType(data); t {
 	case "image/png", "image/jpeg", "image/gif", "image/webp":
@@ -704,9 +700,6 @@ const appSDK = `// Desktop Ultra app SDK: talks to the desktop through postMessa
       save: (opts = {}) => call("dialog.save", opts),     // { title, directory, name } -> path | null
       folder: (opts = {}) => call("dialog.folder", opts), // { title, directory } -> path | null
     },
-    // the window's menus in the menu bar, after the app's own menu:
-    // [{ label: "File", items: [{ id: "new", label: "New", hint: "Ctrl N", disabled, checked }, "-", { label: "Export", items: [...] }] }]
-    // clicking an item sends the "menu" event: du.on("menu", ({ id }) => ...). null: back to the default menus
     menus: { set: (menus) => call("menus.set", { menus }) },
     clipboard: { write: (text) => call("clipboard.write", { text }) },
     backend: {

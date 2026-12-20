@@ -1,5 +1,3 @@
-// "About <App>" from the menu bar: a small panel with the app's icon, name,
-// version and what it is, like on a Mac.
 import { createSignal, onSettled, Show } from "solid-js";
 import type { AppItem } from "../applist";
 import { apps } from "../apps/registry";

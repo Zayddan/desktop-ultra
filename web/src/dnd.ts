@@ -68,9 +68,7 @@ export async function dropInto(e: DragEvent, dest: string) {
   return { kind: "upload" as const, paths: saved.map((s) => s.path) };
 }
 
-/** What was dropped from the computer, folders included with all they hold.
- *  Must be called before the drop handler's first await: the browser empties
- *  dataTransfer once the event is over. */
+/** before the handler's first await: dataTransfer is emptied after the event */
 export function osDropItems(e: DragEvent): Promise<UploadItem[]> {
   const dt = e.dataTransfer;
   const entries = [...(dt?.items ?? [])].flatMap((it) => {
