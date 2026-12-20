@@ -3,8 +3,11 @@ package server
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPasswordFromSSHD(t *testing.T) {
@@ -79,5 +82,27 @@ func TestPasswordSignIn(t *testing.T) {
 	}
 	if st := sshPasswordState(ctx, "ada", "203.0.113.9"); st != "unknown" {
 		t.Errorf("state %q", st)
+	}
+}
+
+func TestRefusedSignInLooksWrong(t *testing.T) {
+	defer func(f func(context.Context, string, string) (string, error)) { sshdConfig = f }(sshdConfig)
+	sshdConfig = func(context.Context, string, string) (string, error) {
+		return "passwordauthentication no\nusepam yes\nkbdinteractiveauthentication no\n", nil
+	}
+	s := &server{limiter: newLimiter()}
+	r := httptest.NewRequest("POST", "/api/login", strings.NewReader(`{"username":"ada","password":"secret"}`))
+	r.Header.Set(csrfHeader, "1")
+	w := httptest.NewRecorder()
+	start := time.Now()
+	s.login(w, r)
+	if took := time.Since(start); took < failTime {
+		t.Errorf("answered in %v, before %v", took, failTime)
+	}
+	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), "incorrect username or password") {
+		t.Errorf("got %d %s, want the wrong-password answer", w.Code, w.Body)
+	}
+	if strings.Contains(strings.ToLower(w.Body.String()), "ssh") {
+		t.Errorf("the answer mentions SSH: %s", w.Body)
 	}
 }

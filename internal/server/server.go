@@ -233,6 +233,9 @@ func displayAddr(a string) string {
 	return a
 }
 
+// longer than PAM's delay after a wrong password
+const failTime = 3500 * time.Millisecond
+
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get(csrfHeader) == "" {
 		jsonErr(w, http.StatusForbidden, "missing CSRF header")
@@ -244,6 +247,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := s.clientIP(r)
+	start := time.Now()
 	if wait := s.limiter.blocked(ip, req.Username); wait > 0 {
 		w.Header().Set("Retry-After", itoa(int(wait.Seconds())+1))
 		jsonErr(w, http.StatusTooManyRequests, "too many attempts, try again in "+wait.Round(time.Second).String())
@@ -253,7 +257,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	fail := func(reason string) {
 		log.Printf("login failed for %q from %s: %s", req.Username, ip, reason)
 		s.limiter.fail(ip, req.Username)
-		time.Sleep(time.Second) // PAM already delays; keep timing uniform
+		time.Sleep(time.Until(start.Add(failTime)))
 		jsonErr(w, http.StatusUnauthorized, "incorrect username or password")
 	}
 
@@ -271,11 +275,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 			fail("malformed")
 			return
 		}
-		// before PAM: a refusal says nothing about the password. Not counted
-		// as a failure, so fail2ban doesn't ban the account's owner for it.
+		// answered like a wrong password, or it would reveal the account
 		if ok, why := s.passwordSignIn(r.Context(), req.Username, ip); !ok {
-			log.Printf("password sign-in refused for %q from %s: %s", req.Username, ip, why)
-			jsonErr(w, http.StatusForbidden, why+": sign in with a passkey, or run desktop-ultra login over SSH")
+			fail("password sign-in refused: " + why)
 			return
 		}
 		if err := auth.Authenticate(s.cfg.PAMService, req.Username, req.Password); err != nil {

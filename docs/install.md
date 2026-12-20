@@ -246,8 +246,11 @@ passwords are refused here as well, even for accounts that have one for
   default), *Always*, *Never*. Or with `-password-sign-in ssh|always|never`.
 - Passkeys and sign-in links are not affected. Administrative access still
   goes through `sudo`, with its own rules.
-- A refused password is logged as `password sign-in refused for "<user>"`,
-  not as a failed sign-in: fail2ban doesn't ban the account's owner for it.
+- A refused password gets the same answer as a wrong one, as late, and counts
+  as a failed attempt: otherwise anyone could find accounts, and how SSH
+  treats them, by trying names. The journal says why:
+  `login failed for "<user>" … password sign-in refused: …`. On the sign-in
+  screen, *Can't sign in?* explains what to do instead.
 
 ### Without a password: sign-in links
 
