@@ -22,7 +22,7 @@ Every window has one of four chromes, set in `apps/registry.tsx`:
 
 | Chrome | For | What it looks like |
 |---|---|---|
-| `sidebar` | apps with sections or a list to pick from: Files, Settings, Services, Users & Groups, Network, Apps, Containers | a see-through sidebar on the full height, with the app's icon and name on top; the content has a toolbar naming the current view |
+| `sidebar` | apps with sections or a list to pick from: Files, Settings, Services, Users & Groups, Network, Apps, Containers | a barely see-through sidebar on the full height, with the app's icon and name on top; the content has a toolbar naming the current view |
 | `toolbar` | apps with a single view: Activity, Logs, Disks, Software Update, Packages | the app's toolbar is the title bar: its icon, its name, then its tools |
 | `standard` | windows about a document (Text Editor, Preview, Code), apps you install, About | a title bar naming the document |
 | `dark` | Terminal | a dark title bar |
