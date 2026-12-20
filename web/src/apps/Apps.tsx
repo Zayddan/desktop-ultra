@@ -325,7 +325,7 @@ export default function AppsApp(props: { win: WinState }) {
                 <For each={catalogList()} keyed={(c) => c.id}>
                   {(c) => (
                     <article class="apps-card">
-                      <InstalledAppIcon size={48} />
+                      <InstalledAppIcon size={48} src={c().icon ? api.catalogIconUrl(c()) : undefined} />
                       <div class="apps-main">
                         <div class="apps-title">
                           <strong>{c().name}</strong>
@@ -568,7 +568,7 @@ function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (
       onSubmit={install}
     >
       <div class="apps-review-head">
-        <InstalledAppIcon app={undefined} size={48} />
+        <InstalledAppIcon size={48} src={m().icon ? api.stageIconUrl(props.staged.stage) : undefined} />
         <div>
           <strong>
             {m().name} {m().version}

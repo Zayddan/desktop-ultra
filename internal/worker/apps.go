@@ -34,12 +34,19 @@ type appState struct {
 	stages   map[string]stagedApp // by stage id
 	backends map[string]*appBackend
 
-	catMu   sync.Mutex
-	catalog []byte
-	catAt   time.Time
+	catMu    sync.Mutex
+	catalog  []byte
+	catAt    time.Time
+	catIcons map[string]catIcon // by address
 
 	revMu   sync.RWMutex
 	revoked []apps.Revocation
+}
+
+type catIcon struct {
+	data  []byte
+	ctype string
+	at    time.Time
 }
 
 type stagedApp struct {
@@ -48,7 +55,7 @@ type stagedApp struct {
 }
 
 func newAppState() *appState {
-	return &appState{stages: map[string]stagedApp{}, backends: map[string]*appBackend{}}
+	return &appState{stages: map[string]stagedApp{}, backends: map[string]*appBackend{}, catIcons: map[string]catIcon{}}
 }
 
 func (p *appState) close() {
@@ -202,6 +209,92 @@ func (h *handler) appCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(body)
+}
+
+// appStageIcon shows the icon of an app being reviewed, before it is installed (GET ?stage=).
+func (h *handler) appStageIcon(w http.ResponseWriter, r *http.Request) {
+	h.apps.mu.Lock()
+	st, ok := h.apps.stages[r.URL.Query().Get("stage")]
+	h.apps.mu.Unlock()
+	if !ok || st.manifest.Icon == "" {
+		http.NotFound(w, r)
+		return
+	}
+	serveSandboxed(w, r, st.root, st.manifest.Icon, "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+}
+
+const maxCatIcon = 256 << 10
+
+// appCatalogIcon shows the icon of a catalog app (GET ?id=). The desktop's
+// page only loads images from its own origin, so the worker fetches the
+// entry's icon address and passes it on, if it is an image.
+func (h *handler) appCatalogIcon(w http.ResponseWriter, r *http.Request) {
+	url := os.Getenv("DU_APP_CATALOG")
+	if url == "" {
+		http.NotFound(w, r)
+		return
+	}
+	body, err := h.fetchCatalog(r.Context(), url, false)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	var c struct {
+		Apps []struct {
+			ID   string `json:"id"`
+			Icon string `json:"icon"`
+		} `json:"apps"`
+	}
+	json.Unmarshal(body, &c)
+	icon := ""
+	for _, a := range c.Apps {
+		if a.ID == r.URL.Query().Get("id") {
+			icon = a.Icon
+		}
+	}
+	if !strings.HasPrefix(icon, "https://") {
+		http.NotFound(w, r)
+		return
+	}
+	ps := h.apps
+	ps.catMu.Lock()
+	ic, ok := ps.catIcons[icon]
+	ps.catMu.Unlock()
+	if !ok || time.Since(ic.at) > time.Hour {
+		data, err := download(r.Context(), icon, maxCatIcon)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		ctype := imageType(data)
+		if ctype == "" {
+			http.NotFound(w, r)
+			return
+		}
+		ic = catIcon{data: data, ctype: ctype, at: time.Now()}
+		ps.catMu.Lock()
+		ps.catIcons[icon] = ic
+		ps.catMu.Unlock()
+	}
+	hd := w.Header()
+	hd.Set("Content-Type", ic.ctype)
+	hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	hd.Set("X-Content-Type-Options", "nosniff")
+	hd.Set("Cache-Control", "private, max-age=3600")
+	w.Write(ic.data)
+}
+
+// imageType names the kind of image data holds, or "" if it isn't one we show.
+func imageType(data []byte) string {
+	switch t := http.DetectContentType(data); t {
+	case "image/png", "image/jpeg", "image/gif", "image/webp":
+		return t
+	}
+	head := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(string(data[:min(len(data), 1024)]), "\ufeff")))
+	if (strings.HasPrefix(head, "<svg") || strings.HasPrefix(head, "<?xml")) && strings.Contains(head, "<svg") {
+		return "image/svg+xml"
+	}
+	return ""
 }
 
 func (h *handler) fetchCatalog(ctx context.Context, url string, refresh bool) ([]byte, error) {

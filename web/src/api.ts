@@ -706,6 +706,9 @@ export const api = {
   appRemove: (id: string, scope: string) => json<void>("DELETE", `/api/apps/${q(id)}?scope=${scope}`),
   appFrame: (id: string) => json<{ base: string }>("POST", "/api/du/app-frame", { id }),
   appIconUrl: (p: { id: string; version: string }) => `/api/apps/${q(p.id)}/icon?v=${q(p.version)}`,
+  /** a catalog app's icon, fetched by the server (the page only loads its own images) */
+  catalogIconUrl: (c: { id: string; version: string }) => `/api/apps/catalog/icon?id=${q(c.id)}&v=${q(c.version)}`,
+  stageIconUrl: (stage: string) => `/api/apps/stage-icon?stage=${q(stage)}`,
 
   codeStatus: () => json<{ installed: boolean; running: boolean; path?: string; version?: string; error?: string }>("GET", "/api/code"),
   codeStart: () => json<void>("POST", "/api/code/start", {}),

@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -86,7 +87,7 @@ server. Guide: docs/apps.md
 			return 1
 		}
 		b, _ := json.MarshalIndent(entry, "", "  ")
-		fmt.Printf("✓ %s\n  sha256 %s\n\nCatalog entry (check source, maintainers and download: OWNER/REPO come from the manifest's homepage):\n%s\n", file, sum, b)
+		fmt.Printf("✓ %s\n  sha256 %s\n\nCatalog entry (check source, icon, maintainers and download: OWNER/REPO come from the manifest's homepage):\n%s\n", file, sum, b)
 		return 0
 	}
 	return usage()
@@ -216,10 +217,16 @@ func Pack(dir, out string) (string, string, CatalogEntry, error) {
 		owner, repo = mt[1], mt[2]
 	}
 	tag := "v" + m.Version
+	sub := repoSubdir(dir)
+	icon := ""
+	if m.Icon != "" && owner != "OWNER" {
+		icon = "https://raw.githubusercontent.com/" + owner + "/" + repo + "/" + tag + "/" + path.Join(sub, m.Icon)
+	}
 	e := CatalogEntry{
+		Icon: icon,
 		ID: m.ID, Name: m.Name, Version: m.Version, Description: m.Description, Author: m.Author,
 		Homepage: m.Homepage, License: m.License, Permissions: m.Permissions,
-		Source:      &Source{Repo: "https://github.com/" + owner + "/" + repo, Tag: tag, Path: repoSubdir(dir)},
+		Source:      &Source{Repo: "https://github.com/" + owner + "/" + repo, Tag: tag, Path: sub},
 		Maintainers: []string{owner},
 		Download:    "https://github.com/" + owner + "/" + repo + "/releases/download/" + tag + "/" + filepath.Base(name),
 		SHA256:      sum,

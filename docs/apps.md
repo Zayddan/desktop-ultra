@@ -428,6 +428,7 @@ for a company's internal apps.
       "author": "Ada Example",
       "homepage": "https://github.com/example/notes",
       "license": "MIT",
+      "icon": "https://raw.githubusercontent.com/example/notes/v1.0.0/icon.svg",
       "permissions": ["fs.read", "fs.write", "notify"],
       "source": { "repo": "https://github.com/example/notes", "tag": "v1.0.0" },
       "maintainers": ["example"],
@@ -451,6 +452,11 @@ the repository, its `path`) and `maintainers` (GitHub accounts) are for the
 catalog's own checks: the community catalog requires them, Desktop Ultra shows
 a link to the source. `app pack` fills them in from the manifest's
 `homepage` when it is a GitHub repository.
+
+`icon` is the address of the app's icon, shown in Discover: a PNG, JPEG, WebP
+or SVG image of at most 256 KB. `app pack` points it to the icon in the
+repository at the release tag. If your tag isn't `v<version>`, change it in
+`icon` too, as in `source` and `download`.
 
 `revoked` withdraws apps, all versions or only those listed. Every server
 using the catalog checks it at start and then every six hours. An installed
