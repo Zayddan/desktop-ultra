@@ -228,10 +228,31 @@ Running the installer again keeps the file (binary update only), unless
 
 ## Signing in
 
-### Accounts without a password (SSH key only)
+### Passwords follow SSH
 
-PAM can't authenticate an account that has no password, so the sign-in goes
-through SSH, which has already checked the key:
+An account signs in with its password only if SSH would accept that password
+too. On a server where SSH takes keys only (`PasswordAuthentication no`),
+passwords are refused here as well, even for accounts that have one for
+`sudo`: installing Desktop Ultra doesn't reopen what SSH closed.
+
+- Desktop Ultra asks sshd itself (`sshd -T`), for the account and the
+  address signing in: `Match` blocks count, and so does `AuthenticationMethods`
+  (a password required together with a key is not enough). Keyboard-interactive
+  with PAM counts as a password.
+- Without an SSH server, every account with a password can use it.
+- If sshd's configuration can't be read, passwords are refused (the reason is
+  in the journal).
+- Change it in **Settings → Server → Password sign-in**: *Like SSH* (the
+  default), *Always*, *Never*. Or with `-password-sign-in ssh|always|never`.
+- Passkeys and sign-in links are not affected. Administrative access still
+  goes through `sudo`, with its own rules.
+- A refused password is logged as `password sign-in refused for "<user>"`,
+  not as a failed sign-in: fail2ban doesn't ban the account's owner for it.
+
+### Without a password: sign-in links
+
+An account without a password, or one that signs in to SSH with a key only,
+signs in through SSH, which has already checked the key:
 
 ```sh
 ssh me@server desktop-ultra login

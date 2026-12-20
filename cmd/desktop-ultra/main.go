@@ -68,6 +68,7 @@ func main() {
 	trusted := flag.String("trusted-proxies", "127.0.0.1,::1", "with -behind-proxy: proxy addresses (IPs or CIDRs, comma-separated; \"docker\" = "+server.DockerNetworks+")")
 	flag.StringVar(&cfg.PAMService, "pam-service", "desktop-ultra", "PAM service name")
 	flag.BoolVar(&cfg.AllowRoot, "allow-root", false, "allow root to log in")
+	flag.StringVar(&cfg.PasswordSignIn, "password-sign-in", server.PasswordSSH, "who may sign in with a password: \"ssh\" (accounts SSH accepts a password from), \"always\" or \"never\"")
 	flag.DurationVar(&cfg.IdleTimeout, "idle-timeout", time.Hour, "close sessions idle for this long")
 	flag.StringVar(&cfg.LinkSocket, "link-socket", loginlink.DefaultSocket, "socket for `desktop-ultra login` sign-in links (empty: disabled)")
 	flag.StringVar(&cfg.PublicURL, "public-url", "", "address users open, used in sign-in links (default: https://<hostname>:<port>)")
@@ -126,6 +127,12 @@ func main() {
 	}
 	if !set["allow-root"] && file.AllowRoot {
 		cfg.AllowRoot = true
+	}
+	if !set["password-sign-in"] && file.PasswordSignIn != "" {
+		cfg.PasswordSignIn = file.PasswordSignIn
+	}
+	if err := (config.Settings{PasswordSignIn: cfg.PasswordSignIn}).Validate(); err != nil {
+		fail(err)
 	}
 	if !set["app-catalog"] && file.AppCatalog != "" {
 		cfg.AppCatalog = file.AppCatalog

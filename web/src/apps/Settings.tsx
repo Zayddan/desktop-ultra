@@ -44,6 +44,7 @@ export default function Settings(_props: { win: WinState }) {
   const [idle, setIdle] = createSignal(60);
   const [allowRoot, setAllowRoot] = createSignal(false);
   const [links, setLinks] = createSignal(true);
+  const [passwords, setPasswords] = createSignal<"" | "always" | "never">("");
   const [guide, setGuide] = createSignal<Guide>("npm");
   const [catalogUrl, setCatalogUrl] = createSignal("");
 
@@ -69,6 +70,7 @@ export default function Settings(_props: { win: WinState }) {
     setIdle(s.idleTimeoutMinutes || 60);
     setAllowRoot(!!s.allowRoot);
     setLinks(!s.noSignInLinks);
+    setPasswords(s.passwordSignIn ?? "");
     setCatalogUrl(s.appCatalog ?? "");
   }
 
@@ -118,6 +120,7 @@ export default function Settings(_props: { win: WinState }) {
     if (idle() !== 60) s.idleTimeoutMinutes = idle();
     if (allowRoot()) s.allowRoot = true;
     if (!links()) s.noSignInLinks = true;
+    if (passwords()) s.passwordSignIn = passwords() as "always" | "never";
     if (catalogUrl().trim()) s.appCatalog = catalogUrl().trim();
     return s;
   });
@@ -161,6 +164,17 @@ export default function Settings(_props: { win: WinState }) {
     return "";
   });
 
+  const passwordHint = () => {
+    if (passwords() === "always") return "Every account with a password can use it here.";
+    if (passwords() === "never") return "Only passkeys and sign-in links.";
+    switch (state()?.sshPassword) {
+      case "yes": return "SSH accepts your password, so Desktop Ultra does too. Each account follows its own SSH rules.";
+      case "no": return "SSH only takes your key, so Desktop Ultra refuses your password too. Each account follows its own SSH rules.";
+      case "unknown": return "SSH's configuration can't be read, so passwords are refused (see the journal).";
+      default: return "There is no SSH server here: every account with a password can use it.";
+    }
+  };
+
   const warnings = createMemo(() => {
     const w: string[] = [];
     if (mode() === "direct" && !customCert())
@@ -169,6 +183,11 @@ export default function Settings(_props: { win: WinState }) {
       w.push("Without https, sign-in cookies are not protected and passkeys won't work. Let the proxy serve https.");
     if (mode() === "proxy" && where() === "remote" && !listenHost().trim())
       w.push("Desktop Ultra will listen on every interface, but refuse everyone except the proxy. A firewall rule limiting the port to the proxy is still a good idea.");
+    const ssh = state()?.sshPassword;
+    if (!links() && (passwords() === "never" || (!passwords() && (ssh === "no" || ssh === "unknown"))))
+      w.push("With password sign-in and sign-in links both off, only passkeys can sign in. Make sure you have one before you apply this.");
+    if (passwords() === "always" && ssh === "no")
+      w.push("SSH accepts no password from your account, but Desktop Ultra will: anyone who reaches it can try to guess one.");
     if (allowRoot()) w.push("Signing in as root gives full control without the administrative access step. Prefer an administrator account.");
     return w;
   });
@@ -435,7 +454,14 @@ map $http_upgrade $connection_upgrade {
                     </For>
                   </select>
                 </Row>
-                <Row label="Sign-in links" hint="desktop-ultra login over SSH, for accounts without a password.">
+                <Row label="Password sign-in" hint={passwordHint()}>
+                  <select class="select" value={passwords()} disabled={locked("passwordSignIn")} onChange={(e) => setPasswords(e.currentTarget.value as "" | "always" | "never")}>
+                    <option value="">Like SSH</option>
+                    <option value="always">Always</option>
+                    <option value="never">Never</option>
+                  </select>
+                </Row>
+                <Row label="Sign-in links" hint="desktop-ultra login over SSH, for accounts that don't sign in with a password.">
                   <Switch on={links()} onChange={setLinks} disabled={locked("noSignInLinks")} label="Sign-in links" />
                 </Row>
                 <Row label="Allow root to sign in">

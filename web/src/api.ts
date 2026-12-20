@@ -469,11 +469,16 @@ export interface DuSettings {
   idleTimeoutMinutes?: number;
   allowRoot?: boolean;
   noSignInLinks?: boolean;
+  /** absent: as SSH allows it for the account */
+  passwordSignIn?: "always" | "never";
   appCatalog?: string;
 }
 
 export interface DuSettingsState {
   settings: DuSettings;
+  /** whether SSH accepts a password from you: "none" without an SSH server,
+   * "unknown" when its configuration can't be read */
+  sshPassword: "yes" | "no" | "none" | "unknown";
   /** fields set by command-line flags (they override the file) */
   locked: string[];
   configPath: string;

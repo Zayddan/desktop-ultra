@@ -33,17 +33,20 @@ import (
 
 // Config holds the daemon settings (see flags in cmd/desktop-ultra).
 type Config struct {
-	Listen      string
-	DataDir     string
-	RunDir      string
-	TLSCert     string
-	TLSKey      string
-	NoTLS       bool
-	PAMService  string
-	AllowRoot   bool
-	IdleTimeout time.Duration
-	Dev         bool
-	Version     string
+	Listen     string
+	DataDir    string
+	RunDir     string
+	TLSCert    string
+	TLSKey     string
+	NoTLS      bool
+	PAMService string
+	AllowRoot  bool
+	// PasswordSignIn: PasswordSSH (as SSH allows it), PasswordAlways or
+	// PasswordNever; passkeys and sign-in links are not affected
+	PasswordSignIn string
+	IdleTimeout    time.Duration
+	Dev            bool
+	Version        string
 	// LinkSocket serves `desktop-ultra login` (sign-in links for accounts
 	// without a password); PublicURL is the address put in those links.
 	LinkSocket string
@@ -263,6 +266,13 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	} else {
 		if !usernameRE.MatchString(req.Username) || req.Password == "" {
 			fail("malformed")
+			return
+		}
+		// before PAM: a refusal says nothing about the password. Not counted
+		// as a failure, so fail2ban doesn't ban the account's owner for it.
+		if ok, why := s.passwordSignIn(r.Context(), req.Username, ip); !ok {
+			log.Printf("password sign-in refused for %q from %s: %s", req.Username, ip, why)
+			jsonErr(w, http.StatusForbidden, why+": sign in with a passkey, or run desktop-ultra login over SSH")
 			return
 		}
 		if err := auth.Authenticate(s.cfg.PAMService, req.Username, req.Password); err != nil {

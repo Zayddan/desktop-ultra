@@ -22,7 +22,7 @@ to use.
 - **Software Update** and **Packages** with apt or dnf, no command to type
 - **Activity**, **Disks**, **Network**, **Users & Groups**, and desktop widgets for them
 - **Administrative access** through `sudo`, only when you unlock it
-- Sign in with a password, a **passkey**, or a one-time link from SSH
+- Sign in with a **passkey**, a one-time link from SSH, or a password where SSH accepts one
 - Community **apps**, each in its own sandbox
 - Light and dark themes, your own accent color and wallpapers
 

@@ -188,7 +188,7 @@ export default function Login() {
         </div>
         <Show when={help()}>
           <p class="lock-alt">
-            Sign in with your account on this server. Without a password, run <code>desktop-ultra login</code> over SSH.
+            Sign in with your account on this server. If your account has no password, or SSH only takes your key, run <code>desktop-ultra login</code> over SSH.
           </p>
         </Show>
       </form>

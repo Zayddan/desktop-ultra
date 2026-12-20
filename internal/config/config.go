@@ -43,6 +43,9 @@ type Settings struct {
 	IdleTimeout    int    `json:"idleTimeoutMinutes,omitempty"`
 	AllowRoot      bool   `json:"allowRoot,omitempty"`
 	NoSignInLinks  bool   `json:"noSignInLinks,omitempty"`
+	// PasswordSignIn: "" or "ssh" (as SSH allows it for the account),
+	// "always" or "never"
+	PasswordSignIn string `json:"passwordSignIn,omitempty"`
 	AppCatalog     string `json:"appCatalog,omitempty"`
 }
 
@@ -126,6 +129,11 @@ func (s Settings) Validate() error {
 		if _, err := ParseTrustedProxies(s.TrustedProxies); err != nil {
 			return err
 		}
+	}
+	switch s.PasswordSignIn {
+	case "", "ssh", "always", "never":
+	default:
+		return errors.New("password sign-in: ssh, always or never")
 	}
 	if s.AppCatalog != "" && s.AppCatalog != "none" && !strings.HasPrefix(s.AppCatalog, "https://") {
 		return errors.New("app catalog: an https:// address")

@@ -22,6 +22,7 @@ var lockedField = map[string]string{
 	"listen": "listen", "public-url": "publicUrl", "behind-proxy": "behindProxy",
 	"trusted-proxies": "trustedProxies", "tls-cert": "tls", "tls-key": "tls", "no-tls": "behindProxy",
 	"idle-timeout": "idleTimeoutMinutes", "app-catalog": "appCatalog", "allow-root": "allowRoot", "link-socket": "noSignInLinks",
+	"password-sign-in": "passwordSignIn",
 }
 
 type pendingState struct {
@@ -80,8 +81,9 @@ func (s *server) effectiveSettings() config.Settings {
 		Listen: s.cfg.Listen, PublicURL: s.cfg.PublicURL, BehindProxy: s.cfg.BehindProxy,
 		TrustedProxies: strings.Join(tp, ","), TLSCert: s.cfg.TLSCert, TLSKey: s.cfg.TLSKey,
 		IdleTimeout: int(s.cfg.IdleTimeout / time.Minute), AllowRoot: s.cfg.AllowRoot,
-		NoSignInLinks: s.cfg.LinkSocket == "",
-		AppCatalog:    s.cfg.AppCatalog,
+		NoSignInLinks:  s.cfg.LinkSocket == "",
+		PasswordSignIn: map[string]string{PasswordAlways: PasswordAlways, PasswordNever: PasswordNever}[s.cfg.PasswordSignIn],
+		AppCatalog:     s.cfg.AppCatalog,
 	}
 }
 
@@ -100,7 +102,8 @@ func dockerBridge() string {
 }
 
 func (s *server) settingsGet(w http.ResponseWriter, r *http.Request) {
-	if s.current(r) == nil {
+	sess := s.current(r)
+	if sess == nil {
 		jsonErr(w, http.StatusUnauthorized, "not logged in")
 		return
 	}
@@ -117,6 +120,7 @@ func (s *server) settingsGet(w http.ResponseWriter, r *http.Request) {
 	sort.Strings(lk)
 	writeJSON(w, map[string]any{
 		"settings":       s.effectiveSettings(),
+		"sshPassword":    sshPasswordState(r.Context(), sess.user.Name, s.clientIP(r)),
 		"locked":         lk,
 		"configPath":     s.cfg.ConfigPath,
 		"unit":           config.Unit(),
