@@ -8,6 +8,7 @@ import { IconGroup, IconPlus, IconSearch, IconWarning } from "../ui/icons";
 import { confirmAction, openMenu, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Sidebar, Toolbar } from "../ui/frame";
+import { editMenu, useMenus } from "../wm/menus";
 
 type Tab = "users" | "groups";
 type SheetKind = null | "new-user" | "new-group" | "password" | "edit" | "delete-user";
@@ -20,7 +21,7 @@ function initials(u: SysUser) {
   return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
-export default function Users(_props: { win: WinState }) {
+export default function Users(props: { win: WinState }) {
   const [data, setData] = createSignal<Accounts | null>(null);
   const [error, setError] = createSignal("");
   const [tab, setTab] = createSignal<Tab>("users");
@@ -151,6 +152,51 @@ export default function Users(_props: { win: WinState }) {
     ]);
   }
 
+  let search: HTMLInputElement | undefined;
+  useMenus(props.win, () => {
+    const u = tab() === "users" ? user() : null;
+    const g = tab() === "groups" ? group() : null;
+    const admin = data()?.adminGroup;
+    return [
+      {
+        label: "File",
+        items: () => [
+          { label: "New User…", action: () => (setTab("users"), setSheet("new-user")) },
+          { label: "New Group…", action: () => (setTab("groups"), setSheet("new-group")) },
+        ],
+      },
+      editMenu(() => search?.focus()),
+      {
+        label: "View",
+        items: () => [
+          { label: "Users", checked: tab() === "users", action: () => setTab("users") },
+          { label: "Groups", checked: tab() === "groups", action: () => setTab("groups") },
+          "separator",
+          { label: "Show System Accounts", checked: showSystem(), action: () => setShowSystem((v) => !v) },
+          { label: "Refresh", action: load },
+        ],
+      },
+      tab() === "users"
+        ? {
+            label: "User",
+            items: () => [
+              { label: "Edit…", disabled: !u || busy(), action: () => setSheet("edit") },
+              { label: "Change Password…", disabled: !u || busy(), action: () => setSheet("password") },
+              { label: u?.admin ? "Remove Administrator Rights…" : "Make Administrator…", disabled: !u || !admin || u.uid === 0 || (isMe(u) && u.admin) || busy(), action: () => u && toggleAdmin(u) },
+              "separator",
+              { label: u?.shadow?.disabled ? "Enable" : "Disable…", disabled: !u || isMe(u) || u.uid === 0 || busy(), action: () => u && toggleDisabled(u) },
+              { label: "Delete…", danger: true, disabled: !u || isMe(u) || u.system || busy(), action: () => setSheet("delete-user") },
+            ],
+          }
+        : {
+            label: "Group",
+            items: () => [
+              { label: "Delete…", danger: true, disabled: !g || g.system || g.primary.length > 0 || busy(), action: () => g && deleteGroup(g) },
+            ],
+          },
+    ];
+  });
+
   const passwordLabel = (u: SysUser) => {
     const s = u.shadow;
     if (!s) return "—";
@@ -173,6 +219,7 @@ export default function Users(_props: { win: WinState }) {
           <label class="search-field svc-search">
             <IconSearch size={13} />
             <input
+              ref={search}
               data-bwignore="true"
               data-1p-ignore="true"
               data-lpignore="true"

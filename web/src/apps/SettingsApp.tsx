@@ -15,6 +15,7 @@ import ServerSettings from "./Settings";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
 import { launch } from "./registry";
 import { pickFile } from "../ui/filepicker";
+import { editMenu, useMenus } from "../wm/menus";
 
 type Pane = "appearance" | "wallpaper" | "dock" | "clock" | "server";
 
@@ -35,6 +36,11 @@ export default function SettingsApp(props: { win: WinState }) {
       if (p) setPane(p);
     }
   );
+
+  useMenus(props.win, () => [
+    editMenu(),
+    { label: "View", items: () => PANES.map((p) => ({ label: p.label, checked: pane() === p.id, action: () => setPane(p.id) })) },
+  ]);
 
   return (
     <div class="prefs-app">

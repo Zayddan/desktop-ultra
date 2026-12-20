@@ -12,6 +12,7 @@ import { IconSearch, IconWarning } from "../ui/icons";
 import { toastError } from "../ui/overlays";
 import { Toolbar } from "../ui/frame";
 import type { WinState } from "../wm/store";
+import { editMenu, useMenus } from "../wm/menus";
 
 const SHOWN = 300; // rows drawn at once: refine the search for the rest
 
@@ -107,6 +108,20 @@ export default function Packages(props: { win: WinState }) {
     });
   });
 
+  let searchEl: HTMLInputElement | undefined;
+  useMenus(props.win, () => [
+    editMenu(() => searchEl?.focus()),
+    {
+      label: "View",
+      items: () => [
+        { label: "Installed by You", checked: results() === null && filter() === "manual", action: () => (onQuery(""), setFilter("manual")) },
+        { label: "All Installed", checked: results() === null && filter() === "all", action: () => (onQuery(""), setFilter("all")) },
+        "separator",
+        { label: "Refresh", action: loadInstalled },
+      ],
+    },
+  ]);
+
   return (
     <div class="pkgs">
       <Toolbar
@@ -132,6 +147,7 @@ export default function Packages(props: { win: WinState }) {
         <label class="search-field" data-no-drag>
           <IconSearch size={13} />
           <input
+            ref={searchEl}
             data-bwignore="true"
             data-1p-ignore="true"
             data-lpignore="true"

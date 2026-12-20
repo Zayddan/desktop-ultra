@@ -8,6 +8,8 @@ import { CodeAppIcon, IconCopy, IconPrompt, IconRefresh } from "../ui/icons";
 import { toast } from "../ui/overlays";
 import { activeId, focusWindow, type WinState } from "../wm/store";
 import { launch } from "./registry";
+import { pickFile, pickFolder } from "../ui/filepicker";
+import { useMenus } from "../wm/menus";
 
 const INSTALL_USER = `curl -fsSL https://code-server.dev/install.sh | sh -s -- --method=standalone --prefix="$HOME/.local"`;
 const INSTALL_SYSTEM = `curl -fsSL https://code-server.dev/install.sh | sh`;
@@ -63,6 +65,34 @@ export default function Code(props: { win: WinState }) {
       if (on) queueMicrotask(() => frame?.contentWindow?.focus());
     }
   );
+
+  useMenus(props.win, () => [
+    {
+      label: "File",
+      items: () => [
+        { label: "New Code Window", action: () => launch("code") },
+        "separator",
+        {
+          label: "Open Folder…",
+          action: async () => {
+            const p = await pickFolder({ title: "Open Folder in Code" });
+            if (p) launch("code", { path: p });
+          },
+        },
+        {
+          label: "Open File…",
+          action: async () => {
+            const p = await pickFile({ title: "Open File in Code" });
+            if (p) launch("code", { file: p });
+          },
+        },
+      ],
+    },
+    {
+      label: "View",
+      items: () => [{ label: "Reload Editor", disabled: state() !== "ready", action: () => frame && (frame.src = frame.src) }],
+    },
+  ]);
 
   async function copy(text: string) {
     try {

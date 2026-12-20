@@ -30,6 +30,7 @@ import { ContainersAppIcon, IconBox, IconCheck, IconChevronDown, IconCylinder, I
 import { askText, confirmAction, openMenu, openMenuAt, toast, toastError, type MenuItem } from "../ui/overlays";
 import { pickFile, pickFolder } from "../ui/filepicker";
 import { Sidebar, SideItem, SideTitle, Toolbar } from "../ui/frame";
+import { editMenu, useMenus } from "../wm/menus";
 import { CodeArea } from "../ui/codearea";
 import { cleanError, errorLine, highlightYaml } from "../ui/yaml";
 import { launch } from "./registry";
@@ -300,6 +301,33 @@ export default function Containers(props: { win: WinState }) {
   }
 
   const running = () => (list() ?? []).filter(isUp).length;
+
+  useMenus(props.win, () => [
+    {
+      label: "File",
+      items: () => [
+        { label: "New Container…", disabled: !ready(), action: () => setSheet("run") },
+        { label: "New Project…", disabled: !ready(), action: () => setSheet("new") },
+        { label: "Open Existing Project…", disabled: !ready(), action: openExisting },
+      ],
+    },
+    editMenu(),
+    {
+      label: "View",
+      items: () => [
+        { label: "Containers", checked: view().kind === "containers", disabled: !ready(), action: () => setView({ kind: "containers" }) },
+        { label: "Images", checked: view().kind === "images", disabled: !ready(), action: () => setView({ kind: "images" }) },
+        { label: "Volumes", checked: view().kind === "volumes", disabled: !ready(), action: () => setView({ kind: "volumes" }) },
+        {
+          label: "Projects",
+          disabled: !ready() || !projects().length,
+          submenu: projects().map((p) => ({ label: p.name, checked: projectName() === p.name, action: () => setView({ kind: "project", name: p.name }) })),
+        },
+        "separator",
+        { label: "Refresh", action: () => (loadInfo(), loadList(), loadSaved()) },
+      ],
+    },
+  ]);
   const projectName = () => {
     const v = view();
     return v.kind === "project" ? v.name : "";

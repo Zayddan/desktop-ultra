@@ -7,6 +7,7 @@ import { IconSearch, IconStop } from "../ui/icons";
 import { confirmAction, openMenu, openMenuAt, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Toolbar } from "../ui/frame";
+import { editMenu, useMenus } from "../wm/menus";
 
 const HISTORY = 60; // samples kept (2 s apart = 2 minutes)
 const PERIOD = 2000;
@@ -117,6 +118,42 @@ export default function Activity(props: { win: WinState }) {
     ]);
   }
 
+  let search: HTMLInputElement | undefined;
+  const showMine = (v: boolean) => {
+    setAll(!v);
+    sample(!v);
+  };
+
+  useMenus(props.win, () => {
+    const p = selectedProc();
+    return [
+      editMenu(() => search?.focus()),
+      {
+        label: "View",
+        items: () => [
+          { label: "My Processes", checked: !all(), action: () => showMine(true) },
+          { label: "All Processes", checked: all(), action: () => showMine(false) },
+          "separator",
+          {
+            label: "Sort By",
+            submenu: COLUMNS.map((c) => ({ label: c.label, checked: sort().key === c.key, action: () => setSortKey(c.key) })),
+          },
+        ],
+      },
+      {
+        label: "Process",
+        items: () => [
+          { label: "Quit Process", disabled: !p, action: () => p && send(p, "TERM") },
+          { label: "Force Quit Process", disabled: !p, danger: true, action: () => p && send(p, "KILL") },
+          "separator",
+          p?.state === "T"
+            ? { label: "Resume Process", action: () => send(p, "CONT") }
+            : { label: "Suspend Process", disabled: !p, action: () => p && send(p, "STOP") },
+        ],
+      },
+    ];
+  });
+
   const cpuNow = () => cpuHist().at(-1)?.v ?? 0;
   const memTotal = () => snap()?.memTotal || 1;
 
@@ -124,8 +161,8 @@ export default function Activity(props: { win: WinState }) {
     <div class="activity">
       <Toolbar app="activity">
         <div class="segmented segmented-text">
-          <button class={{ on: !all() }} onClick={() => { setAll(false); sample(false); }}>My Processes</button>
-          <button class={{ on: all() }} onClick={() => { setAll(true); sample(true); }}>All Processes</button>
+          <button class={{ on: !all() }} onClick={() => showMine(true)}>My Processes</button>
+          <button class={{ on: all() }} onClick={() => showMine(false)}>All Processes</button>
         </div>
         <button
           class="btn btn-small"
@@ -143,7 +180,7 @@ export default function Activity(props: { win: WinState }) {
         </button>
         <label class="search-field" data-no-drag>
           <IconSearch size={13} />
-          <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="Search" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
+          <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="Search" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
         </label>
       </Toolbar>
       <div class="act-charts">

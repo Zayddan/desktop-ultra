@@ -1,0 +1,68 @@
+// "About <App>" from the menu bar: a small panel with the app's icon, name,
+// version and what it is, like on a Mac.
+import { createSignal, onSettled, Show } from "solid-js";
+import type { AppItem } from "../applist";
+import { apps } from "../apps/registry";
+import { session } from "../state";
+
+const [shown, setShown] = createSignal<AppItem | null>(null);
+
+export const showAbout = (app: AppItem) => setShown(app);
+
+function AboutPanel(props: { app: AppItem }) {
+  let ok: HTMLButtonElement | undefined;
+  const close = () => setShown(null);
+  const info = () => props.app.installed;
+  // only https: a manifest could hold any scheme
+  const homepage = () => (info()?.homepage?.startsWith("https://") ? info()!.homepage! : "");
+  onSettled(() => ok?.focus());
+  return (
+    <div class="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div class="modal about-app" role="dialog" aria-label={`About ${props.app.name}`} onKeyDown={(e) => (e.key === "Escape" || e.key === "Enter") && close()}>
+        <span class="about-app-icon">{props.app.icon(72)}</span>
+        <h3>{props.app.name}</h3>
+        <p class="about-app-version">
+          <Show when={info()} fallback={<>Version {session()?.version ?? ""} · built into Desktop Ultra</>}>
+            {(p) => <>Version {p().version}</>}
+          </Show>
+        </p>
+        <Show when={info()?.description ?? (props.app.app ? apps[props.app.app].description : "")}>
+          {(d) => <p class="modal-msg">{d()}</p>}
+        </Show>
+        <Show when={info()}>
+          {(p) => (
+            <dl class="about-app-facts">
+              <Show when={p().author}>
+                <dt>Author</dt>
+                <dd>{p().author}</dd>
+              </Show>
+              <Show when={p().license}>
+                <dt>License</dt>
+                <dd>{p().license}</dd>
+              </Show>
+              <Show when={homepage()}>
+                <dt>Website</dt>
+                <dd>
+                  <a href={homepage()} target="_blank" rel="noopener noreferrer">
+                    {homepage().replace(/^https:\/\//, "")}
+                  </a>
+                </dd>
+              </Show>
+              <dt>ID</dt>
+              <dd class="about-app-id">{p().id}</dd>
+            </dl>
+          )}
+        </Show>
+        <div class="modal-actions">
+          <button ref={ok} class="btn btn-primary" onClick={close}>
+            OK
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AboutAppHost() {
+  return <Show when={shown()}>{(a) => <AboutPanel app={a()} />}</Show>;
+}

@@ -5,6 +5,8 @@ import { api, type JournalEntry, type JournalQuery } from "../api";
 import { adminUnlocked, requestAdmin } from "../admin";
 import { IconFollow, IconLock, IconSearch } from "./icons";
 import { toastError } from "./overlays";
+import { editMenu, useMenus } from "../wm/menus";
+import { launch } from "../apps/registry";
 
 export const PRIORITIES = [
   { value: -1, label: "All levels" },
@@ -42,6 +44,8 @@ export default function JournalView(props: {
   unit?: string;
   compact?: boolean;
   lines?: number;
+  /** the Logs window: the view then fills its menu bar */
+  win?: { id: number };
 }) {
   const [unitInput, setUnitInput] = createSignal("");
   const [priority, setPriority] = createSignal(-1);
@@ -134,6 +138,23 @@ export default function JournalView(props: {
     };
   });
 
+  let filterEl: HTMLInputElement | undefined;
+  if (props.win)
+    useMenus(props.win, () => [
+      { label: "File", items: () => [{ label: "New Logs Window", action: () => launch("logs") }] },
+      editMenu(() => filterEl?.focus()),
+      {
+        label: "View",
+        items: () => [
+          { label: "Level", submenu: PRIORITIES.map((p) => ({ label: p.label, checked: priority() === p.value, action: () => setPriority(p.value) })) },
+          { label: "Time", submenu: RANGES.map((r) => ({ label: r.label, checked: range() === r.value, action: () => setRange(r.value) })) },
+          "separator",
+          { label: "Follow New Entries", checked: follow(), action: () => (setFollow((v) => !v), toBottom()) },
+          { label: "Jump to Latest", action: toBottom },
+        ],
+      },
+    ]);
+
   async function unlock() {
     try {
       await requestAdmin();
@@ -163,7 +184,7 @@ export default function JournalView(props: {
         </select>
         <label class="search-field journal-search">
           <IconSearch size={13} />
-          <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true"
+          <input ref={filterEl} data-bwignore="true" data-1p-ignore="true" data-lpignore="true"
             placeholder="Filter messages"
             value={grepInput()}
             onInput={(e) => {

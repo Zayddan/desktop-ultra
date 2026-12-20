@@ -16,6 +16,7 @@ import { confirmAction, openMenu, toast, toastError, type MenuItem } from "../ui
 import { pickFile } from "../ui/filepicker";
 import { closeWindow, MENUBAR_H, type WinState } from "../wm/store";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
+import { editMenu, useMenus } from "../wm/menus";
 
 type Tab = "apps" | "builtin" | "installed" | "catalog";
 const tabOf = (t: unknown): Tab => (t === "installed" || t === "builtin" ? t : "apps");
@@ -145,6 +146,34 @@ export default function AppsApp(props: { win: WinState }) {
     }
   }
 
+  let searchEl: HTMLInputElement | undefined;
+  const discover = () => {
+    setTab("catalog");
+    if (catalog() === null && hasCatalog()) loadCatalog();
+  };
+  useMenus(props.win, () => [
+    {
+      label: "File",
+      items: () => [
+        { label: "Install From…", action: () => setSheet("from") },
+        "separator",
+        { label: "Restore Default Dock", action: resetDock },
+      ],
+    },
+    editMenu(() => searchEl?.focus()),
+    {
+      label: "View",
+      items: () => [
+        { label: "All Apps", checked: tab() === "apps", action: () => setTab("apps") },
+        { label: "Built-in", checked: tab() === "builtin", action: () => setTab("builtin") },
+        { label: "Installed", checked: tab() === "installed", action: () => setTab("installed") },
+        { label: "Discover", checked: tab() === "catalog", action: discover },
+        "separator",
+        { label: "Refresh Discover", disabled: !hasCatalog(), action: () => (discover(), loadCatalog(true)) },
+      ],
+    },
+  ]);
+
   return (
     <div class="apps-app">
       <Sidebar app="apps">
@@ -155,10 +184,7 @@ export default function AppsApp(props: { win: WinState }) {
           icon={<IconCompass size={16} />}
           label="Discover"
           current={tab() === "catalog"}
-          onClick={() => {
-            setTab("catalog");
-            if (catalog() === null && hasCatalog()) loadCatalog();
-          }}
+          onClick={discover}
         />
       </Sidebar>
       <section class="app-main">
@@ -168,7 +194,7 @@ export default function AppsApp(props: { win: WinState }) {
         </button>
         <label class="search-field" data-no-drag>
           <IconSearch size={13} />
-          <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="Search apps" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
+          <input ref={searchEl} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="Search apps" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
         </label>
       </Toolbar>
 

@@ -5,6 +5,7 @@ import { loadPrefs, prefsLoaded, session, uiPrefs } from "./state";
 import { windows } from "./wm/store";
 import Window from "./wm/Window";
 import { DialogHost, MenuHost, ToastHost } from "./ui/overlays";
+import { AboutAppHost } from "./ui/aboutapp";
 import { FilePickerHost } from "./ui/filepicker";
 import DesktopIcons from "./shell/DesktopIcons";
 import MenuBar from "./shell/MenuBar";
@@ -81,6 +82,7 @@ export default function Desktop() {
       <FolderCustomizeHost />
       <Show when={session()?.user.name}>{(u) => <PendingSettingsHost user={u()} />}</Show>
       <FilePickerHost />
+      <AboutAppHost />
       <DialogHost />
       <AdminDialogHost />
       <MenuHost />

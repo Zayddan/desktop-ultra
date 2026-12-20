@@ -5,6 +5,7 @@ import { api, formatSize, type BlockDev, type Filesystem } from "../api";
 import { errText } from "../ui/form";
 import { launch } from "./registry";
 import { Toolbar } from "../ui/frame";
+import { useMenus } from "../wm/menus";
 import type { WinState } from "../wm/store";
 
 const pct = (f: Filesystem) => (f.size ? Math.round(((f.size - f.avail) / f.size) * 100) : 0);
@@ -25,7 +26,7 @@ function describe(d: BlockDev) {
   return bits.join(" · ");
 }
 
-export default function Disks(_props: { win: WinState }) {
+export default function Disks(props: { win: WinState }) {
   const [fs, setFs] = createSignal<Filesystem[]>([]);
   const [devs, setDevs] = createSignal<BlockDev[]>([]);
   const [error, setError] = createSignal("");
@@ -49,6 +50,17 @@ export default function Disks(_props: { win: WinState }) {
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
   });
+
+  useMenus(props.win, () => [
+    { label: "View", items: () => [{ label: "Refresh", action: load }] },
+    {
+      label: "Go",
+      items: () =>
+        fs().length
+          ? fs().map((f) => ({ label: f.mount, hint: f.type, action: () => launch("files", { path: f.mount }) }))
+          : [{ label: "No file system", disabled: true, action: () => {} }],
+    },
+  ]);
 
   return (
     <div class="disks-app">

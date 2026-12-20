@@ -14,6 +14,7 @@ import {
 } from "../wm/store";
 import { textEditItems, windowMenus, type AppMenu } from "../wm/menus";
 import { appOfWindow } from "../applist";
+import { showAbout } from "../ui/aboutapp";
 import { goItems } from "./go";
 import { openSpotlight } from "./Spotlight";
 import { customId, wallpaperClass, wallpaperName, wallpaperStyle, WALLPAPERS } from "./wallpapers";
@@ -171,9 +172,10 @@ export default function MenuBar() {
           { label: "Apps…", action: () => launch("apps") },
         ];
       }
+      const about = appOfWindow(w);
       return [
-        { label: `About ${name}`, action: () => (w.app === "app" ? launch("apps", { tab: "installed" }) : launch("about")) },
-        "separator",
+        // About This Server is already an about window
+        ...(about && w.app !== "about" ? ([{ label: `About ${name}`, action: () => showAbout(about) }, "separator"] as MenuItem[]) : []),
         { label: `Hide ${name}`, action: () => siblings(w).forEach((x) => minimizeWindow(x.id)) },
         { label: "Hide Others", disabled: windows.length < 2, action: () => windows.forEach((x) => !siblings(w).includes(x) && !x.minimized && minimizeWindow(x.id)) },
         "separator",
@@ -220,18 +222,9 @@ export default function MenuBar() {
 
   /** Default menus for an app that doesn't provide its own. */
   const defaultMenus = (w: WinState): AppMenu[] => [
-    {
-      label: "File",
-      items: () => [
-        ...(apps[w.app].single || w.app === "app"
-          ? []
-          : ([{ label: `New ${apps[w.app].name} Window`, action: () => launch(w.app) }, "separator"] as MenuItem[])),
-        { label: "Close Window", action: () => requestClose(w.id) },
-      ],
-    },
+    ...(apps[w.app].single || w.app === "app" ? [] : [{ label: "File", items: () => [{ label: `New ${apps[w.app].name} Window`, action: () => launch(w.app) }] as MenuItem[] }]),
     // apps in a frame (Code, installed apps) handle editing themselves
     ...(w.app === "code" || w.app === "app" ? [] : [{ label: "Edit", items: textEditItems }]),
-    { label: "View", items: () => [{ label: fullscreen() ? "Exit Full Screen" : "Enter Full Screen", action: toggleFullscreen }] },
   ];
 
   const windowMenu = (): AppMenu => ({
@@ -259,9 +252,35 @@ export default function MenuBar() {
     ],
   };
 
+  /** What every app's menus have, whether it wrote them or not: Close Window
+   *  (in File, or a File menu of its own) and Full Screen (in View). */
+  const withStandard = (w: WinState, own: AppMenu[]): AppMenu[] => {
+    const has = (m: AppMenu, label: string) => m.items().some((it) => typeof it === "object" && "label" in it && it.label === label);
+    const fs = (): MenuItem => ({ label: fullscreen() ? "Exit Full Screen" : "Enter Full Screen", action: toggleFullscreen });
+    const close: MenuItem = { label: "Close Window", action: () => requestClose(w.id) };
+    const out = own.map((m) =>
+      m.label === "View" && !has(m, "Enter Full Screen") && !has(m, "Exit Full Screen")
+        ? { ...m, items: () => [...m.items(), "separator" as const, fs()] }
+        : m
+    );
+    if (!out.some((m) => has(m, "Close Window"))) {
+      const i = out.findIndex((m) => m.label === "File");
+      if (i < 0) out.unshift({ label: "File", items: () => [close] });
+      else {
+        const file = out[i];
+        out[i] = { ...file, items: () => [...file.items(), "separator", close] };
+      }
+    }
+    if (!out.some((m) => m.label === "View")) {
+      const at = out.findIndex((m) => m.label !== "File" && m.label !== "Edit");
+      out.splice(at < 0 ? out.length : at, 0, { label: "View", items: () => [fs()] });
+    }
+    return out;
+  };
+
   const menus = (): (AppMenu & { key: string; bold?: boolean })[] => {
     const w = active();
-    const own = w ? (windowMenus(w.id) ?? defaultMenus(w)) : desktopMenus();
+    const own = w ? withStandard(w, windowMenus(w.id) ?? defaultMenus(w)) : desktopMenus();
     return [
       { ...appMenu(), key: "app", bold: true },
       ...own.map((m) => ({ ...m, key: m.label })),

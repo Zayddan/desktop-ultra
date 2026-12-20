@@ -6,6 +6,7 @@ import { IconPlay, IconRefresh, IconSearch, IconStop, IconWarning } from "../ui/
 import { confirmAction, openMenu, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Sidebar, Toolbar } from "../ui/frame";
+import { editMenu, useMenus } from "../wm/menus";
 
 type Filter = "active" | "all" | "failed";
 
@@ -192,6 +193,43 @@ export default function Services(props: { win: WinState }) {
   const isActive = () => detail()?.ActiveState === "active" || detail()?.ActiveState === "activating";
   const since = () => parseTs(isActive() ? detail()?.ActiveEnterTimestamp : detail()?.InactiveEnterTimestamp);
 
+  let search: HTMLInputElement | undefined;
+  useMenus(props.win, () => {
+    const none = !detail() || !!busy();
+    return [
+      editMenu(() => search?.focus()),
+      {
+        label: "View",
+        items: () => [
+          { label: "Active Services", checked: filter() === "active", action: () => setFilter("active") },
+          { label: "Failed Services", checked: filter() === "failed", action: () => setFilter("failed") },
+          { label: "All Services", checked: filter() === "all", action: () => setFilter("all") },
+          "separator",
+          { label: "Overview", checked: tab() === "overview", disabled: !detail(), action: () => setTab("overview") },
+          { label: "Unit File", checked: tab() === "file", disabled: !detail()?.UnitFile, action: () => setTab("file") },
+          "separator",
+          { label: "Refresh", action: () => (loadList(), selected() && loadDetail(selected()!)) },
+        ],
+      },
+      {
+        label: "Service",
+        items: () => [
+          { label: "Start", disabled: none || isActive() || enabledState() === "masked", action: () => act("start") },
+          { label: "Stop", disabled: none || !isActive(), action: () => act("stop") },
+          { label: "Restart", disabled: none, action: () => act("restart") },
+          { label: "Reload", disabled: none || !isActive() || detail()?.CanReload !== "yes", action: () => act("reload") },
+          "separator",
+          enabledState() === "enabled"
+            ? { label: "Don't Start at Boot", disabled: none, action: () => act("disable") }
+            : { label: "Start at Boot", disabled: none || !canToggleBoot(), action: () => act("enable") },
+          enabledState() === "masked"
+            ? { label: "Unmask", disabled: none, action: () => act("unmask") }
+            : { label: "Mask…", disabled: none, danger: true, action: () => act("mask") },
+        ],
+      },
+    ];
+  });
+
   const info = createMemo(() => {
     const d = detail();
     if (!d) return [];
@@ -221,7 +259,7 @@ export default function Services(props: { win: WinState }) {
           <>
           <label class="search-field svc-search" data-no-drag>
             <IconSearch size={13} />
-            <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="Search services" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
+            <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="Search services" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
           </label>
           <div class="segmented segmented-text">
             <button class={{ on: filter() === "active" }} onClick={() => setFilter("active")}>Active</button>

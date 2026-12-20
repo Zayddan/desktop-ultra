@@ -11,8 +11,9 @@ import { BrandIcon, IconWarning } from "../ui/icons";
 import { confirmAction, toast, toastError } from "../ui/overlays";
 import { Toolbar } from "../ui/frame";
 import type { WinState } from "../wm/store";
+import { useMenus } from "../wm/menus";
 
-export default function Updates(_props: { win: WinState }) {
+export default function Updates(props: { win: WinState }) {
   const [error, setError] = createSignal("");
   const [selected, setSelected] = createSignal<Set<string>>(new Set());
   const [osName, setOsName] = createSignal("");
@@ -67,6 +68,30 @@ export default function Updates(_props: { win: WinState }) {
     load();
     api.sysInfo().then((s) => setOsName(s.os), () => {});
     return onJobDone(() => load());
+  });
+
+  useMenus(props.win, () => {
+    const managed = !!info()?.manager;
+    return [
+      {
+        label: "Update",
+        items: () => [
+          { label: "Check for Updates", disabled: !managed || running(), action: () => start("refresh") },
+          "separator",
+          { label: "Update All", disabled: !managed || running() || !ups().length, action: () => start("upgrade") },
+          {
+            label: chosen().length ? `Update ${chosen().length} Selected` : "Update Selected",
+            disabled: !managed || running() || !chosen().length,
+            action: () => start("update", chosen()),
+          },
+          "separator",
+          { label: "Select All", disabled: !ups().length, action: () => setSelected(new Set(ups().map((u) => u.name))) },
+          { label: "Select None", disabled: !chosen().length, action: () => setSelected(new Set<string>()) },
+          "separator",
+          { label: "Restart Server…", disabled: running(), action: reboot },
+        ],
+      },
+    ];
   });
 
   const headline = () => {

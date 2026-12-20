@@ -1,7 +1,7 @@
 // Menu bar menus provided by the frontmost window's app (File, Edit, View…),
 // like on a Mac: each app registers its own, the menu bar shows those of the
 // active window.
-import { createSignal } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
 import type { MenuItem } from "../ui/overlays";
 
 export interface AppMenu {
@@ -59,4 +59,17 @@ async function pasteText() {
   } catch {
     document.execCommand("paste");
   }
+}
+
+/** Show these menus while window `win` is in front, for as long as the component lives. */
+export function useMenus(win: { id: number }, menus: () => AppMenu[]) {
+  createEffect(
+    () => win.id,
+    (id) => provideMenus(id, menus)
+  );
+}
+
+/** Edit menu for an app whose only text fields are a search and a few inputs. */
+export function editMenu(find?: () => void): AppMenu {
+  return { label: "Edit", items: () => [...textEditItems(), ...(find ? (["separator", { label: "Find…", action: find }] as MenuItem[]) : [])] };
 }

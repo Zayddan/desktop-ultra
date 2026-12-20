@@ -8,6 +8,7 @@ import { IconInterfaces, IconLock, IconPorts, IconSearch, IconShield } from "../
 import { askText, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
+import { editMenu, useMenus } from "../wm/menus";
 
 type Tab = "interfaces" | "ports" | "firewall";
 
@@ -29,7 +30,7 @@ function tone(i: NetIface) {
   return "warn";
 }
 
-export default function Network(_props: { win: WinState }) {
+export default function Network(props: { win: WinState }) {
   const [data, setData] = createSignal<NetworkInfo | null>(null);
   const [error, setError] = createSignal("");
   const [tab, setTab] = createSignal<Tab>("interfaces");
@@ -103,6 +104,26 @@ export default function Network(_props: { win: WinState }) {
     if (ip.startsWith("100.") && +ip.split(".")[1] >= 64 && +ip.split(".")[1] < 128) return "CGNAT / VPN";
     return "public";
   };
+
+  let portSearch: HTMLInputElement | undefined;
+  useMenus(props.win, () => [
+    editMenu(() => {
+      setTab("ports");
+      queueMicrotask(() => portSearch?.focus());
+    }),
+    {
+      label: "View",
+      items: () => [
+        { label: "Interfaces", checked: tab() === "interfaces", action: () => setTab("interfaces") },
+        { label: "Open Ports", checked: tab() === "ports", action: () => setTab("ports") },
+        { label: "Firewall", checked: tab() === "firewall", action: () => setTab("firewall") },
+        "separator",
+        { label: "Show Loopback", checked: showLoop(), action: () => setShowLoop((v) => !v) },
+        { label: "Refresh", action: load },
+      ],
+    },
+    { label: "Server", items: () => [{ label: "Rename Server…", disabled: !data(), action: rename }] },
+  ]);
 
   return (
     <div class="network-app">
@@ -187,6 +208,7 @@ export default function Network(_props: { win: WinState }) {
           <label class="search-field">
             <IconSearch size={13} />
             <input
+              ref={portSearch}
               data-bwignore="true"
               data-1p-ignore="true"
               data-lpignore="true"
