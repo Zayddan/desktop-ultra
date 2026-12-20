@@ -20,6 +20,14 @@ const theme = {
   brightBlue: "#a3b9ff", brightMagenta: "#dcb2f5", brightCyan: "#8be7f0", brightWhite: "#ffffff",
 };
 
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+
+function copySelection(t: XTerm) {
+  const text = t.getSelection();
+  if (text) navigator.clipboard.writeText(text).catch(() => {});
+  t.clearSelection();
+}
+
 export default function Terminal(props: { win: WinState }) {
   let host: HTMLDivElement | undefined;
   let term: XTerm | undefined;
@@ -46,6 +54,21 @@ export default function Terminal(props: { win: WinState }) {
     for (const [k, v] of [["data-bwignore", "true"], ["data-1p-ignore", "true"], ["data-lpignore", "true"]]) t.textarea?.setAttribute(k, v);
     fit.fit();
     fitNow = () => fit.fit();
+
+    // Cmd+C and Cmd+V already work on a Mac. Elsewhere Ctrl+C must stay the
+    // interrupt, so it copies only when text is selected, like Windows
+    // Terminal; Ctrl+V and Ctrl+Shift+V are left to the browser, whose paste
+    // event the terminal handles without asking for clipboard access.
+    t.attachCustomKeyEventHandler((ev) => {
+      if (isMac || ev.type !== "keydown" || !ev.ctrlKey || ev.altKey || ev.metaKey) return true;
+      const k = ev.key.toLowerCase();
+      if (k === "c" && (ev.shiftKey || t.hasSelection())) {
+        ev.preventDefault();
+        copySelection(t);
+        return false;
+      }
+      return k !== "v";
+    });
 
     const ws = new WebSocket(api.terminalUrl({ cols: t.cols, rows: t.rows, cwd }));
     ws.binaryType = "arraybuffer";
@@ -107,17 +130,16 @@ export default function Terminal(props: { win: WinState }) {
           items: () => [
             {
               label: "Copy",
-              hint: "Ctrl Shift C",
+              hint: isMac ? "⌘C" : "Ctrl C",
               disabled: !term?.hasSelection(),
               action: () => {
-                const t = term?.getSelection();
-                if (t) navigator.clipboard.writeText(t).catch(() => {});
+                if (term) copySelection(term);
                 term?.focus();
               },
             },
             {
               label: "Paste",
-              hint: "Ctrl Shift V",
+              hint: isMac ? "⌘V" : "Ctrl V",
               action: async () => {
                 try {
                   term?.paste(await navigator.clipboard.readText());
