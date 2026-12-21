@@ -68,7 +68,7 @@ A `toolbar` window starts with `<Toolbar app="myapp">…</Toolbar>`.
 
 The menu bar follows the window in front: the app's name (About, Hide, Quit),
 its own menus, then Window and Help. Every app gives its menus with
-`useMenus(props.win, () => [...])` from `wm/menus.ts`:
+`useMenus(() => props.win, () => [...])` from `wm/menus.ts`:
 
 - **The menus hold the app's actions**: what the toolbar, the sidebar and the
   context menus do, with the same names, so everything can also be found from
