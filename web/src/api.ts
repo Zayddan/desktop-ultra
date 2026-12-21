@@ -536,6 +536,8 @@ export interface WebhookStatus {
   host?: string;
   format?: WebhookFormat;
   resolved?: boolean;
+  /** a message of its own (json format) */
+  custom?: boolean;
   lastSent?: number;
   lastError?: string;
 }
@@ -548,9 +550,22 @@ export interface ServerAlert {
   critical?: boolean;
 }
 
+export interface AlertRule {
+  on: boolean;
+  /** a percentage, for cpu, memory and disk */
+  threshold?: number;
+  /** for cpu and memory */
+  minutes?: number;
+}
+
+export type AlertRuleKey = "cpu" | "memory" | "disk" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
+export type AlertRules = Record<AlertRuleKey, AlertRule>;
+
 export interface AlertsState {
   alerts: ServerAlert[];
   checked: boolean;
+  checkedAt: number;
+  rules: AlertRules;
   webhook: WebhookStatus;
 }
 
@@ -787,8 +802,11 @@ export const api = {
   usage: (path: string) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`),
   history: (span: HistorySpan) => json<HistoryRange>("GET", `/api/du/history?range=${span}`),
   alertsState: () => json<AlertsState>("GET", "/api/du/alerts"),
-  setAlertWebhook: (w: { url: string; format: WebhookFormat; resolved: boolean; clear?: boolean }) => json<void>("PUT", "/api/sys/alerts/webhook", w),
-  testAlertWebhook: (w: { url: string; format: WebhookFormat }) => json<void>("POST", "/api/sys/alerts/test", w),
+  setAlertWebhook: (w: { url: string; format: WebhookFormat; resolved: boolean; template?: string; headers?: string; clear?: boolean }) =>
+    json<void>("PUT", "/api/sys/alerts/webhook", w),
+  alertWebhookSecrets: () => json<{ template: string; headers: string }>("GET", "/api/sys/alerts/webhook"),
+  setAlertRules: (rules: AlertRules) => json<void>("PUT", "/api/sys/alerts/rules", rules),
+  testAlertWebhook: (w: { url: string; format: WebhookFormat; template?: string; headers?: string }) => json<void>("POST", "/api/sys/alerts/test", w),
   updates: () => json<UpdatesInfo>("GET", "/api/sys/updates"),
   installedPackages: () => json<{ manager: string; packages: Package[] }>("GET", "/api/sys/packages"),
   searchPackages: (q: string) => json<{ packages: Package[] }>("GET", `/api/sys/packages/search?q=${encodeURIComponent(q)}`),

@@ -389,6 +389,25 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 			return nil, errors.New("bad arguments")
 		}
 		return nil, testWebhook(ctx, a.Path, a.Webhook)
+	case "alerts-webhook-get":
+		var a struct{ Path string }
+		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) || filepath.Ext(a.Path) != ".json" {
+			return nil, errors.New("bad arguments")
+		}
+		f, err := monitor.LoadFile(monitor.FilePath(a.Path))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"template": f.Webhook.Template, "headers": f.Webhook.Headers}, nil
+	case "alerts-rules":
+		var a struct {
+			Path  string
+			Rules monitor.Rules
+		}
+		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) || filepath.Ext(a.Path) != ".json" {
+			return nil, errors.New("bad arguments")
+		}
+		return nil, saveRules(a.Path, a.Rules)
 	}
 	return nil, fmt.Errorf("unknown operation %q", op)
 }
@@ -467,35 +486,51 @@ func applySettings(path, unit string, s config.Settings) (any, error) {
 // saveWebhook keeps the saved address when none is given: the app never
 // sees it again once saved.
 func saveWebhook(configPath string, w monitor.Webhook, clear bool) error {
-	path := monitor.WebhookPath(configPath)
+	path := monitor.FilePath(configPath)
+	f, err := monitor.LoadFile(path)
+	if err != nil {
+		return err
+	}
 	if clear {
+		f.Webhook = monitor.Webhook{}
 		log.Printf("alerts webhook removed")
-		return monitor.SaveWebhook(path, monitor.Webhook{})
+		return monitor.SaveFile(path, f)
 	}
 	if w.URL == "" {
-		old, err := monitor.LoadWebhook(path)
-		if err != nil {
-			return err
-		}
-		if old.URL == "" {
+		if f.Webhook.URL == "" {
 			return errors.New("webhook: an http:// or https:// address")
 		}
-		w.URL = old.URL
+		w.URL = f.Webhook.URL
 	}
-	if err := monitor.SaveWebhook(path, w); err != nil {
+	f.Webhook = w
+	if err := monitor.SaveFile(path, f); err != nil {
 		return err
 	}
 	log.Printf("alerts webhook set (%s, %s)", w.Host(), w.Format)
 	return nil
 }
 
+func saveRules(configPath string, r monitor.Rules) error {
+	path := monitor.FilePath(configPath)
+	f, err := monitor.LoadFile(path)
+	if err != nil {
+		return err
+	}
+	f.Rules = r
+	if err := monitor.SaveFile(path, f); err != nil {
+		return err
+	}
+	log.Printf("alert rules changed")
+	return nil
+}
+
 func testWebhook(ctx context.Context, configPath string, w monitor.Webhook) error {
 	if w.URL == "" {
-		old, err := monitor.LoadWebhook(monitor.WebhookPath(configPath))
+		f, err := monitor.LoadFile(monitor.FilePath(configPath))
 		if err != nil {
 			return err
 		}
-		w.URL = old.URL
+		w.URL = f.Webhook.URL
 	}
 	if err := w.Validate(); err != nil {
 		return err

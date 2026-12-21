@@ -56,3 +56,21 @@ func TestHistoryRecordsRates(t *testing.T) {
 		t.Error("a sample earlier than the last one was kept")
 	}
 }
+
+func TestAverage(t *testing.T) {
+	h := &History{}
+	now := time.Unix(1_800_000_000, 0)
+	for i := 20; i >= 1; i-- {
+		var s sample
+		s.t = now.Add(-time.Duration(i) * time.Minute).Unix()
+		s.v[0] = 50
+		if i <= 10 {
+			s.v[0] = 95
+		}
+		h.samples = append(h.samples, s)
+	}
+	avg, n := h.Average("cpu", 10*time.Minute, now)
+	if n != 9 || avg != 95 {
+		t.Errorf("avg %v over %d samples, want 95 over 9", avg, n)
+	}
+}

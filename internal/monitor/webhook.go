@@ -9,71 +9,47 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
 
-// Webhook is where alerts are sent, kept beside the settings file. It holds
-// a secret (the URL), so only root reads it.
+// Webhook is where alerts are sent. Its URL is a secret.
 type Webhook struct {
 	URL      string `json:"url"`
 	Format   string `json:"format"` // json, slack, discord, ntfy
 	Resolved bool   `json:"resolved,omitempty"`
+	// json only: the body to send ("" for the default one), and headers to
+	// add, one "Name: value" per line. Both may hold tokens.
+	Template string `json:"template,omitempty"`
+	Headers  string `json:"headers,omitempty"`
 }
 
 var Formats = []string{"json", "slack", "discord", "ntfy"}
-
-func WebhookPath(configPath string) string {
-	return filepath.Join(filepath.Dir(configPath), "alerts.json")
-}
-
-func LoadWebhook(path string) (Webhook, error) {
-	var w Webhook
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return w, nil
-	}
-	if err != nil {
-		return w, err
-	}
-	return w, json.Unmarshal(b, &w)
-}
 
 func (w Webhook) Validate() error {
 	u, err := url.Parse(w.URL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || len(w.URL) > 2048 {
 		return errors.New("webhook: an http:// or https:// address")
 	}
+	known := false
 	for _, f := range Formats {
-		if w.Format == f {
-			return nil
-		}
+		known = known || w.Format == f
 	}
-	return errors.New("webhook: unknown format")
-}
-
-// SaveWebhook writes the webhook, or removes it when w.URL is empty.
-func SaveWebhook(path string, w Webhook) error {
-	if w.URL == "" {
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if !known {
+		return errors.New("webhook: unknown format")
+	}
+	if len(w.Template) > 16<<10 || len(w.Headers) > 4<<10 {
+		return errors.New("webhook: the message or the headers are too long")
+	}
+	if _, err := parseHeaders(w.Headers); err != nil {
+		return err
+	}
+	if w.Template != "" {
+		if _, err := render(w.Template, TestMessage("server", "https://server.example")); err != nil {
 			return err
 		}
-		return nil
 	}
-	if err := w.Validate(); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	b, _ := json.MarshalIndent(w, "", "  ")
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return nil
 }
 
 // Host is what the app shows of a webhook: its address is a secret.
@@ -94,9 +70,12 @@ type Message struct {
 	Alerts   []Alert `json:"alerts"`
 	Link     string  `json:"url,omitempty"`
 	Time     int64   `json:"time"`
+	Test     bool    `json:"test,omitempty"`
 }
 
-var client = &http.Client{Timeout: 15 * time.Second}
+const sendTimeout = 10 * time.Second
+
+var client = &http.Client{Timeout: sendTimeout}
 
 func Send(ctx context.Context, w Webhook, m Message) error {
 	if m.Time == 0 {
@@ -104,7 +83,10 @@ func Send(ctx context.Context, w Webhook, m Message) error {
 	}
 	var body []byte
 	ctype := "application/json"
-	header := http.Header{}
+	header, err := parseHeaders(w.Headers)
+	if err != nil {
+		return err
+	}
 	text := m.Text
 	switch w.Format {
 	case "slack":
@@ -138,31 +120,38 @@ func Send(ctx context.Context, w Webhook, m Message) error {
 		if m.Alerts == nil {
 			m.Alerts = []Alert{}
 		}
-		body, _ = json.Marshal(m)
+		if w.Template != "" {
+			if body, err = render(w.Template, m); err != nil {
+				return err
+			}
+		} else {
+			body, _ = json.Marshal(m)
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.URL, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header = header
-	req.Header.Set("Content-Type", ctype)
+	if req.Header.Get("Content-Type") == "" {
+		req.Header.Set("Content-Type", ctype)
+	}
 	req.Header.Set("User-Agent", "Desktop Ultra")
 	res, err := client.Do(req)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {
+			if ue.Timeout() {
+				return fmt.Errorf("the webhook at %s didn't answer within %d seconds: can this server reach the Internet?", req.URL.Host, int(sendTimeout.Seconds()))
+			}
 			err = ue.Err
 		}
-		return fmt.Errorf("the webhook can't be reached: %v", err)
+		return fmt.Errorf("the webhook at %s can't be reached: %v", req.URL.Host, err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
-		b, _ := io.ReadAll(io.LimitReader(res.Body, 300))
-		msg := strings.TrimSpace(string(b))
-		if msg != "" {
-			msg = ": " + msg
-		}
-		return fmt.Errorf("the webhook answered %s%s", res.Status, msg)
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
+		return fmt.Errorf("the webhook at %s answered %s%s", req.URL.Host, res.Status, answerText(b))
 	}
 	io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
 	return nil
@@ -175,5 +164,31 @@ func TestMessage(host, link string) Message {
 		Title: "Desktop Ultra on " + host,
 		Text:  "This is a test: alerts about " + host + " will arrive here.",
 		Link:  link,
+		Test:  true,
 	}
+}
+
+// answerText is what a service says about a refusal: the message of a JSON
+// error (Slack, Discord, ntfy), or the start of a plain text one.
+func answerText(b []byte) string {
+	var j struct {
+		Message string `json:"message"`
+		Error   string `json:"error"`
+	}
+	msg := ""
+	if json.Unmarshal(b, &j) == nil {
+		msg = j.Message
+		if msg == "" {
+			msg = j.Error
+		}
+	} else if t := strings.TrimSpace(string(b)); !strings.HasPrefix(t, "<") {
+		msg = t
+	}
+	if len(msg) > 200 {
+		msg = strings.ToValidUTF8(msg[:200], "") + "…"
+	}
+	if msg == "" {
+		return ""
+	}
+	return ": " + msg
 }

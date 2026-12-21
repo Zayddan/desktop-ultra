@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 type sink struct {
@@ -36,15 +37,15 @@ func TestDeliverOnceAndResolved(t *testing.T) {
 	sk := &sink{}
 	srv := httptest.NewServer(sk)
 	defer srv.Close()
-	if err := SaveWebhook(WebhookPath(cfg), Webhook{URL: srv.URL, Format: "json", Resolved: true}); err != nil {
+	if err := SaveFile(FilePath(cfg), File{Webhook: Webhook{URL: srv.URL, Format: "json", Resolved: true}, Rules: DefaultRules()}); err != nil {
 		t.Fatal(err)
 	}
-	w := NewWatcher(cfg, dir, "")
-	w.reloadHook()
+	w := NewWatcher(cfg, dir, "", nil)
+	w.reload()
 	ctx := context.Background()
 	set := func(a ...Alert) {
 		w.mu.Lock()
-		w.current, w.checked = a, true
+		w.current, w.checkedAt = a, time.Now()
 		w.mu.Unlock()
 		w.deliver(ctx)
 	}
@@ -58,10 +59,10 @@ func TestDeliverOnceAndResolved(t *testing.T) {
 	}
 
 	// a restart remembers what was sent
-	w2 := NewWatcher(cfg, dir, "")
-	w2.reloadHook()
+	w2 := NewWatcher(cfg, dir, "", nil)
+	w2.reload()
 	w2.mu.Lock()
-	w2.current, w2.checked = []Alert{disk, svc}, true
+	w2.current, w2.checkedAt = []Alert{disk, svc}, time.Now()
 	w2.mu.Unlock()
 	w2.deliver(ctx)
 	if len(sk.got) != 1 {
@@ -112,5 +113,163 @@ func TestFormats(t *testing.T) {
 	}
 	if (Webhook{URL: "ftp://x", Format: "json"}).Validate() == nil || (Webhook{URL: "https://x", Format: "fax"}).Validate() == nil {
 		t.Error("a bad webhook passed")
+	}
+}
+
+func TestRuleOffIsNotResolved(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config.json")
+	sk := &sink{}
+	srv := httptest.NewServer(sk)
+	defer srv.Close()
+	f := File{Webhook: Webhook{URL: srv.URL, Format: "json", Resolved: true}, Rules: DefaultRules()}
+	SaveFile(FilePath(cfg), f)
+	w := NewWatcher(cfg, dir, "", nil)
+	w.reload()
+	w.current, w.checkedAt = []Alert{{ID: "service:x.service", Text: "x failed"}}, time.Now()
+	w.deliver(context.Background())
+	f.Rules.Services.On = false
+	w.rules = f.Rules
+	w.current = nil
+	w.deliver(context.Background())
+	if len(sk.got) != 1 {
+		t.Fatalf("turning a kind of alert off sent %d messages", len(sk.got))
+	}
+}
+
+func TestContainerAlerts(t *testing.T) {
+	list := []containerInfo{
+		{Names: []string{"/web"}, State: "exited", Status: "Exited (1) 2 minutes ago"},
+		{Names: []string{"/db"}, State: "exited", Status: "Exited (0) 1 hour ago"},
+		{Names: []string{"/cache"}, State: "exited", Status: "Exited (143) 1 hour ago"},
+		{Names: []string{"/api"}, State: "restarting", Status: "Restarting (1) 3 seconds ago"},
+		{Names: []string{"/app"}, State: "running", Status: "Up 2 hours (unhealthy)"},
+		{Names: []string{"/ok"}, State: "running", Status: "Up 2 hours (healthy)"},
+		{Names: []string{"/big"}, State: "exited", Status: "Exited (137) 5 minutes ago"},
+	}
+	var got []string
+	for _, a := range containerAlerts(list) {
+		got = append(got, a.ID)
+	}
+	want := "container:web container:api container:app container:big"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got %v, want %s", got, want)
+	}
+}
+
+func TestRulesValidate(t *testing.T) {
+	r := DefaultRules()
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	r.CPU.Threshold = 10
+	if r.Validate() == nil {
+		t.Error("a 10% CPU threshold passed")
+	}
+	r = DefaultRules()
+	r.Memory.Minutes = 0
+	if r.Validate() == nil {
+		t.Error("0 minutes passed")
+	}
+}
+
+func TestSustained(t *testing.T) {
+	h := &History{}
+	now := time.Unix(1_800_000_000, 0)
+	add := func(v float32, mins int) {
+		h.samples = nil
+		for i := mins; i >= 1; i-- {
+			var s sample
+			s.t = now.Add(-time.Duration(i) * time.Minute).Unix()
+			s.v[0] = v
+			h.samples = append(h.samples, s)
+		}
+	}
+	w := &Watcher{history: h}
+	r := Rule{On: true, Threshold: 90, Minutes: 10}
+	cpu := func(on bool) bool {
+		_, ok := w.sustained("cpu", "cpu", "CPU at %d%% for %d minutes", r, 100, on, now)
+		return ok
+	}
+	add(95, 3)
+	if cpu(false) {
+		t.Error("3 minutes of samples fired a 10-minute rule")
+	}
+	add(95, 15)
+	if !cpu(false) {
+		t.Error("95% for 15 minutes didn't fire")
+	}
+	add(87, 15)
+	if cpu(false) || !cpu(true) {
+		t.Error("87%: should not start an alert, but should keep one going")
+	}
+	add(80, 15)
+	if cpu(true) {
+		t.Error("80% kept the alert")
+	}
+}
+
+func TestAnswerText(t *testing.T) {
+	for in, want := range map[string]string{
+		`{"message": "Unknown Webhook", "code": 10015}`:     ": Unknown Webhook",
+		`{"code":40035,"http":400,"error":"invalid topic"}`: ": invalid topic",
+		"invalid_payload":               ": invalid_payload",
+		"<html><body>502</body></html>": "",
+		"":                              "",
+	} {
+		if got := answerText([]byte(in)); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTemplate(t *testing.T) {
+	m := Message{Host: "box", Title: "box: \"web\" failed", Text: "line 1\nline 2", Critical: true, Time: 1_800_000_000, Alerts: []Alert{{ID: "x", Text: "x"}}}
+	b, err := render(`{"msg": "{{ title }}", "body": "{{text}}", "sev": "{{severity}}", "n": {{timestamp}}, "list": {{alerts}}, "at": "{{time}}"}`, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["msg"] != `box: "web" failed` || got["body"] != "line 1\nline 2" || got["sev"] != "critical" || got["n"] != 1.8e9 || got["at"] != "2027-01-15T08:00:00Z" {
+		t.Errorf("rendered %s", b)
+	}
+	if _, err := render(`{"a": "{{nope}}"}`, m); err == nil || !strings.Contains(err.Error(), "{{nope}}") {
+		t.Errorf("unknown placeholder: %v", err)
+	}
+	if _, err := render("{\n\"a\": {{title}}\n}", m); err == nil || !strings.Contains(err.Error(), "between quotes") {
+		t.Errorf("text outside quotes: %v", err)
+	}
+	if _, err := render(`{"a": "x \" {{title}}"}`, m); err != nil {
+		t.Errorf("an escaped quote ended the string: %v", err)
+	}
+	if _, err := render("{\n\"a\": 1,\n\"b\" {{timestamp}}\n}", m); err == nil || !strings.Contains(err.Error(), "line 3") {
+		t.Errorf("invalid JSON: %v", err)
+	}
+}
+
+func TestCustomSend(t *testing.T) {
+	var body, auth, ctype string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body, auth, ctype = string(b), r.Header.Get("Authorization"), r.Header.Get("Content-Type")
+	}))
+	defer srv.Close()
+	w := Webhook{URL: srv.URL, Format: "json", Template: `{"message": "{{text}}", "priority": 5}`, Headers: "Authorization: Bearer abc\n"}
+	if err := w.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Send(context.Background(), w, TestMessage("box", "")); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(body, `{"message": "This is a test`) || auth != "Bearer abc" || ctype != "application/json" {
+		t.Errorf("%s %q %q", body, auth, ctype)
+	}
+	for _, h := range []string{"Host: x", "no colon", "Bad Name: x"} {
+		if (Webhook{URL: srv.URL, Format: "json", Headers: h}).Validate() == nil {
+			t.Errorf("header %q passed", h)
+		}
 	}
 }

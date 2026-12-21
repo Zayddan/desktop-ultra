@@ -251,3 +251,29 @@ func (h *History) load() error {
 	h.trim(time.Now())
 	return nil
 }
+
+// Average is the mean of a metric over the last d, and how many samples it
+// took.
+func (h *History) Average(metric string, d time.Duration, now time.Time) (float64, int) {
+	i := -1
+	for k, m := range Metrics {
+		if m == metric {
+			i = k
+		}
+	}
+	if i < 0 {
+		return 0, 0
+	}
+	cut := now.Add(-d).Unix()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	sum, n := 0.0, 0
+	for k := len(h.samples) - 1; k >= 0 && h.samples[k].t > cut; k-- {
+		sum += float64(h.samples[k].v[i])
+		n++
+	}
+	if n == 0 {
+		return 0, 0
+	}
+	return sum / float64(n), n
+}

@@ -1209,8 +1209,53 @@ body > :not(#root) { color-scheme: light; }
 .settings-warn { background: color-mix(in srgb, var(--st-warn) 13%, transparent) !important; }
 .settings-warn > svg { color: var(--st-warn) !important; }
 .settings-foot { margin: 0 4px; font-size: 11px; }
-.alerts-intro { font-size: 12px; line-height: 1.45; }
-.alerts-host { font-family: var(--mono); font-size: 11.5px; }
+/* Settings › Alerts */
+.al-page { gap: 20px; }
+.al-firing { list-style: none; margin: 12px 0 0; padding: 0; border-top: 0.5px solid var(--separator); }
+.al-firing li { display: flex; align-items: center; gap: 10px; padding: 8px 0 0; font-size: 13px; }
+.al-firing-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pref-box > * + * { border-top: 0.5px solid var(--separator); }
+.al-rule { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; }
+.al-rule > .switch, .al-rule > .btn, .al-rule > .al-always, .al-rule > .pill { margin-top: 4px; flex: none; }
+.al-rule-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 1px; }
+.al-rule-text strong { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.al-rule-text small { font-size: 11.5px; line-height: 1.4; color: var(--text-2); }
+.al-rule.off .al-rule-text strong { color: var(--text-2); }
+.al-now {
+  padding: 1px 7px; border-radius: 9px; font-size: 10.5px; font-weight: 700;
+  color: var(--st-err); background: color-mix(in srgb, var(--st-err) 14%, transparent);
+}
+.al-params { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--text-2); }
+.select.al-pick { height: 24px; padding: 0 24px 0 9px; font-size: 12px; background-position: right 8px center; }
+.al-always { font-size: 12px; color: var(--text-3); }
+.al-note { margin-top: -12px; }
+.al-note.err { color: var(--st-err); }
+.al-mono { font-family: var(--mono); font-size: 11px; }
+.pill.al-pill { height: 22px; padding: 0 10px; gap: 6px; font-size: 11.5px; color: var(--text-2); }
+.pill.al-pill.ok { color: var(--st-ok); }
+.pill.al-pill.err { color: var(--st-err); }
+.al-webhook-form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 0 14px 14px 56px; }
+.al-webhook-form .input { width: 100%; }
+.al-hint { font-size: 11.5px; line-height: 1.4; color: var(--text-2); }
+.al-check { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.al-actions { display: flex; align-items: center; gap: 8px; align-self: stretch; }
+.al-webhook-err { margin: 0 14px 12px 56px; font-size: 12px; color: var(--st-err); }
+.al-webhook-form .al-webhook-err { margin: 0; }
+.al-field { display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
+.al-field-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; font-weight: 600; }
+.input.al-code { height: auto; padding: 8px 10px; line-height: 1.5; resize: vertical; tab-size: 2; white-space: pre; }
+.input.al-code.bad { border-color: var(--st-err); }
+.al-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.al-chip {
+  height: 22px; padding: 0 8px; border: 0; border-radius: 6px; cursor: pointer;
+  background: var(--accent-soft); color: var(--accent); font: 11px var(--mono);
+}
+.al-chip:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.al-preview { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--text-3); }
+.al-preview pre {
+  margin: 0; max-height: 220px; overflow: auto; padding: 8px 10px; border-radius: 8px;
+  background: var(--control); color: var(--text-2); font: 11.5px/1.5 var(--mono);
+}
 .settings-bar {
   display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex: none;
   border-top: 0.5px solid var(--separator); background: var(--titlebar-bg);

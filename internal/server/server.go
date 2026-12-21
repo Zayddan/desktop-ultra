@@ -215,7 +215,7 @@ func Run(cfg Config) error {
 
 	watch, stopWatch := context.WithCancel(context.Background())
 	s.history = monitor.NewHistory(cfg.DataDir)
-	s.watcher = monitor.NewWatcher(cfg.ConfigPath, cfg.DataDir, cfg.PublicURL)
+	s.watcher = monitor.NewWatcher(cfg.ConfigPath, cfg.DataDir, cfg.PublicURL, s.history)
 	go s.history.Run(watch)
 	go s.watcher.Run(watch)
 	defer func() {

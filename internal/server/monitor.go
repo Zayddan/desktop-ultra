@@ -25,9 +25,14 @@ func (s *server) alertsGet(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, http.StatusUnauthorized, "not logged in")
 		return
 	}
-	list, checked := s.watcher.Current()
+	s.watcher.Refresh()
+	list, at := s.watcher.Current()
 	if list == nil {
 		list = []monitor.Alert{}
 	}
-	writeJSON(w, map[string]any{"alerts": list, "checked": checked, "webhook": s.watcher.Status()})
+	var checkedAt int64
+	if !at.IsZero() {
+		checkedAt = at.UnixMilli()
+	}
+	writeJSON(w, map[string]any{"alerts": list, "checked": !at.IsZero(), "checkedAt": checkedAt, "rules": s.watcher.Rules(), "webhook": s.watcher.Status()})
 }

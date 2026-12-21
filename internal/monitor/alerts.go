@@ -25,11 +25,7 @@ type Alert struct {
 	Critical bool           `json:"critical,omitempty"`
 }
 
-const (
-	full     = 0.9
-	critical = 0.97
-	every    = 2 * time.Minute
-)
+const every = 2 * time.Minute
 
 // memory and pseudo file systems: full means nothing there
 var skipFS = map[string]bool{"tmpfs": true, "devtmpfs": true, "squashfs": true, "overlay": true, "ramfs": true, "efivarfs": true, "iso9660": true}
@@ -40,26 +36,31 @@ type WebhookStatus struct {
 	Host      string `json:"host,omitempty"`
 	Format    string `json:"format,omitempty"`
 	Resolved  bool   `json:"resolved,omitempty"`
+	Custom    bool   `json:"custom,omitempty"`   // a message of its own
 	LastSent  int64  `json:"lastSent,omitempty"` // ms
 	LastError string `json:"lastError,omitempty"`
 }
 
 type Watcher struct {
-	hookPath  string
+	kick      chan struct{}
+	path      string
 	statePath string
 	link      string
 	host      string
+	history   *History
 
-	mu      sync.Mutex
-	current []Alert
-	checked bool
-	hook    Webhook
-	hookMod time.Time
-	status  WebhookStatus
+	mu        sync.Mutex
+	current   []Alert
+	checkedAt time.Time
+	hook      Webhook
+	rules     Rules
+	fileMod   time.Time
+	status    WebhookStatus
 
 	updates    []Alert
 	updatesKey string
 	updatesAt  time.Time
+	images     map[string]imageCheck
 
 	// what the webhook was told, so a restart doesn't tell it again
 	sent sentState
@@ -72,22 +73,29 @@ type sentState struct {
 	Last int64 `json:"last,omitempty"`
 }
 
-// NewWatcher reads the webhook from beside configPath; link is the address
-// put in messages ("" for none).
-func NewWatcher(configPath, dataDir, link string) *Watcher {
+// NewWatcher reads its settings from beside configPath; link is the address
+// put in messages ("" for none); CPU and memory alerts come from history.
+func NewWatcher(configPath, dataDir, link string, history *History) *Watcher {
 	host, _ := os.Hostname()
-	w := &Watcher{hookPath: WebhookPath(configPath), statePath: filepath.Join(dataDir, "alerts-sent.json"), link: link, host: host}
+	w := &Watcher{kick: make(chan struct{}, 1), path: FilePath(configPath), statePath: filepath.Join(dataDir, "alerts-sent.json"), link: link, host: host, history: history, rules: DefaultRules()}
 	if b, err := os.ReadFile(w.statePath); err == nil {
 		json.Unmarshal(b, &w.sent)
 	}
 	return w
 }
 
-// Current is the alerts found by the last check, nil before the first.
-func (w *Watcher) Current() ([]Alert, bool) {
+// Current is the alerts found by the last check, and when it ran (zero
+// before the first).
+func (w *Watcher) Current() ([]Alert, time.Time) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.current, w.checked
+	return w.current, w.checkedAt
+}
+
+func (w *Watcher) Rules() Rules {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.rules
 }
 
 func (w *Watcher) Status() WebhookStatus {
@@ -100,81 +108,158 @@ func (w *Watcher) Status() WebhookStatus {
 	return st
 }
 
+// Refresh reads the settings file if it changed, so a page asking right
+// after a save sees it, and checks again with them soon.
+func (w *Watcher) Refresh() {
+	if w.reload() {
+		select {
+		case w.kick <- struct{}{}:
+		default:
+		}
+	}
+}
+
 func (w *Watcher) Run(ctx context.Context) {
-	w.reloadHook()
+	w.reload()
 	w.check(ctx)
 	tick := time.NewTicker(every)
 	defer tick.Stop()
-	// a webhook saved in Settings is picked up within seconds
-	poll := time.NewTicker(10 * time.Second)
+	// a change saved in Settings is picked up within seconds
+	poll := time.NewTicker(5 * time.Second)
 	defer poll.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			w.reloadHook()
+			w.reload()
 			w.check(ctx)
 		case <-poll.C:
-			if w.reloadHook() {
-				w.deliver(ctx)
+			if w.reload() {
+				w.check(ctx)
 			}
+		case <-w.kick:
+			w.check(ctx)
 		}
 	}
 }
 
-func (w *Watcher) reloadHook() bool {
-	st, err := os.Stat(w.hookPath)
+func (w *Watcher) reload() bool {
+	st, err := os.Stat(w.path)
 	var mod time.Time
 	if err == nil {
 		mod = st.ModTime()
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if mod.Equal(w.hookMod) {
+	if mod.Equal(w.fileMod) {
 		return false
 	}
-	w.hookMod = mod
-	hook, lerr := LoadWebhook(w.hookPath)
+	w.fileMod = mod
+	f, lerr := LoadFile(w.path)
 	if lerr != nil {
 		log.Printf("alerts: %v", lerr)
-		hook = Webhook{}
 	}
-	changed := hook != w.hook
-	w.hook = hook
-	w.status = WebhookStatus{Set: hook.URL != "", Host: hook.Host(), Format: hook.Format, Resolved: hook.Resolved}
+	changed := f.Webhook != w.hook || f.Rules != w.rules
+	w.hook, w.rules = f.Webhook, f.Rules
+	w.status = WebhookStatus{Set: f.Webhook.URL != "", Host: f.Webhook.Host(), Format: f.Webhook.Format, Resolved: f.Webhook.Resolved, Custom: f.Webhook.Template != ""}
 	return changed
 }
 
 func (w *Watcher) check(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	var next []Alert
-	if fss, err := sysmgr.Filesystems(); err == nil {
-		next = append(next, diskAlerts(fss)...)
+	w.mu.Lock()
+	rules := w.rules
+	firing := map[string]bool{}
+	for _, a := range w.current {
+		firing[a.ID] = true
 	}
-	if svcs, err := sysmgr.ListServices(ctx); err == nil {
-		for _, s := range svcs {
-			if s.Active == "failed" {
-				next = append(next, Alert{ID: "service:" + s.Name, Text: strings.TrimSuffix(s.Name, ".service") + " failed", App: "services", Props: map[string]any{"unit": s.Name}, Critical: true})
+	w.mu.Unlock()
+
+	var next []Alert
+	now := time.Now()
+	if rules.CPU.On {
+		if a, ok := w.sustained("cpu", "cpu", "CPU at %d%% for %d minutes", rules.CPU, 100, firing["cpu"], now); ok {
+			next = append(next, a)
+		}
+	}
+	if rules.Memory.On {
+		if a, ok := w.sustained("mem", "memory", "Memory %d%% used for %d minutes", rules.Memory, float64(sysmgr.ReadCounters().MemTotal), firing["memory"], now); ok {
+			next = append(next, a)
+		}
+	}
+	if rules.Disk.On {
+		if fss, err := sysmgr.Filesystems(); err == nil {
+			next = append(next, diskAlerts(fss, rules.Disk.Threshold)...)
+		}
+	}
+	if rules.Services.On {
+		if svcs, err := sysmgr.ListServices(ctx); err == nil {
+			for _, s := range svcs {
+				if s.Active == "failed" {
+					next = append(next, Alert{ID: "service:" + s.Name, Text: "Service “" + strings.TrimSuffix(s.Name, ".service") + "” failed", App: "services", Props: map[string]any{"unit": s.Name}, Critical: true})
+				}
 			}
 		}
 	}
-	next = append(next, w.updateAlerts(ctx)...)
+	if rules.Containers.On || rules.Images.On {
+		if list, ok := listContainers(ctx); ok {
+			if rules.Containers.On {
+				next = append(next, containerAlerts(list)...)
+			}
+			if rules.Images.On {
+				next = append(next, w.imageAlerts(ctx, list)...)
+			}
+		}
+	}
+	for _, a := range w.updateAlerts(ctx) {
+		if rules.rule(a.ID).On {
+			next = append(next, a)
+		}
+	}
 	w.mu.Lock()
-	w.current, w.checked = next, true
+	w.current, w.checkedAt = next, time.Now()
 	w.mu.Unlock()
 	w.deliver(ctx)
 }
 
-func diskAlerts(fss []sysmgr.Filesystem) []Alert {
+// sustained: the average over the rule's minutes is above its threshold. Once
+// on, an alert stays until the average is 5 points below, so that a value
+// hovering around the threshold doesn't send it again and again.
+func (w *Watcher) sustained(metric, id, text string, r Rule, total float64, on bool, now time.Time) (Alert, bool) {
+	if w.history == nil || total <= 0 {
+		return Alert{}, false
+	}
+	avg, n := w.history.Average(metric, time.Duration(r.Minutes)*time.Minute, now)
+	// most of the window must be there: just after a start it isn't
+	if n < max(1, r.Minutes*4/5) {
+		return Alert{}, false
+	}
+	pct := avg / total * 100
+	limit := float64(r.Threshold)
+	if on {
+		limit -= 5
+	}
+	if pct < limit {
+		return Alert{}, false
+	}
+	return Alert{
+		ID:       id,
+		Text:     fmt.Sprintf(text, int(pct), r.Minutes),
+		App:      "activity",
+		Critical: pct >= 98,
+	}, true
+}
+
+func diskAlerts(fss []sysmgr.Filesystem, threshold int) []Alert {
 	var out []Alert
 	for _, f := range fss {
 		if f.ReadOnly || f.Size == 0 || skipFS[f.Type] {
 			continue
 		}
 		used := float64(f.Used) / float64(f.Size)
-		if used < full {
+		if used*100 < float64(threshold) {
 			continue
 		}
 		out = append(out, Alert{
@@ -182,7 +267,7 @@ func diskAlerts(fss []sysmgr.Filesystem) []Alert {
 			Text:     fmt.Sprintf("“%s” is %d%% full", f.Mount, int(used*100)),
 			App:      "disks",
 			Props:    map[string]any{"usage": f.Mount},
-			Critical: used >= critical,
+			Critical: used >= 0.97,
 		})
 	}
 	return out
@@ -205,6 +290,13 @@ func (w *Watcher) updateAlerts(ctx context.Context) []Alert {
 		return w.updates
 	}
 	var out []Alert
+	if n := len(info.Updates); n > 0 {
+		s := ""
+		if n > 1 {
+			s = "s"
+		}
+		out = append(out, Alert{ID: "updates:all", Text: fmt.Sprintf("%d update%s to install", n, s), App: "updates"})
+	}
 	security := 0
 	for _, u := range info.Updates {
 		if u.Security {
@@ -234,7 +326,7 @@ func hookID(u string) string {
 // delivery fails nothing is marked as sent, so the next check tries again.
 func (w *Watcher) deliver(ctx context.Context) {
 	w.mu.Lock()
-	hook, current, checked := w.hook, w.current, w.checked
+	hook, rules, current, checked := w.hook, w.rules, w.current, !w.checkedAt.IsZero()
 	w.mu.Unlock()
 	if hook.URL == "" || !checked {
 		return
@@ -254,7 +346,8 @@ func (w *Watcher) deliver(ctx context.Context) {
 	}
 	var gone []string
 	for id, text := range sent.IDs {
-		if !now[id] {
+		// a kind of alert turned off isn't resolved
+		if !now[id] && rules.rule(id).On {
 			gone = append(gone, text)
 		}
 	}

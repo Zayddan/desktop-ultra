@@ -233,16 +233,41 @@ Desktop Ultra keeps watching the server when no one is signed in:
 - every minute it records CPU, memory, network and disk activity, kept for 7
   days in `/var/lib/desktop-ultra/history.dat` (about 400 KB): **Activity**
   shows it over the last hour, day or week;
-- every 2 minutes it looks for disks over 90% full, failed services, security
-  updates to install and a restart needed after an update. They show in the
-  menu bar.
+- every 2 minutes it checks for problems, which show in the menu bar.
 
-In **Settings → Alerts**, an administrator can also send each new alert to a
-webhook: Slack, Discord, [ntfy](https://ntfy.sh) (push notifications on a
-phone) or any service that accepts JSON. The server sends it itself, once per
-problem, and optionally again when the problem is resolved. The address is
-kept in `/etc/desktop-ultra/alerts.json` (root, 0600) and never shown again in
-the app.
+In **Settings → Alerts**, an administrator chooses what counts as a problem:
+- CPU or memory above a threshold for some minutes (90% for 10 minutes by
+  default), a disk more than 90% full;
+- a service that fails; a container that stops on an error, restarts over and
+  over or turns unhealthy (one you stop is left alone); a newer image for a
+  running container (off by default: the registry is asked every 6 hours);
+- security updates, any update (off by default), a restart needed after an
+  update.
+
+Alerts can also go to a webhook: Slack, Discord, [ntfy](https://ntfy.sh)
+(push notifications on a phone) or any service that accepts JSON. The server
+sends it itself, once per problem, and optionally again when the problem is
+resolved. The address is kept with these choices in
+`/etc/desktop-ultra/alerts.json` (root, 0600) and never shown again in the app.
+
+With JSON, the message can be written to fit the service (Gotify, Home
+Assistant, a ticketing tool), with placeholders the server fills in:
+
+```json
+{
+  "title": "{{title}}",
+  "message": "{{text}}",
+  "priority": 8,
+  "level": "{{severity}}",
+  "alerts": {{alerts}}
+}
+```
+
+`{{title}}`, `{{text}}`, `{{host}}`, `{{severity}}` (critical, warning,
+resolved or info), `{{status}}` (firing, resolved or test), `{{url}}` and
+`{{time}}` are text and go between quotes; `{{timestamp}}`, `{{critical}}`,
+`{{resolved}}` and `{{alerts}}` are JSON values. Extra headers, one
+`Name: value` per line, carry the token a service asks for (JSON and ntfy).
 
 ## Signing in
 

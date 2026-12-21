@@ -293,6 +293,8 @@ func (h *handler) alertsWebhook(w http.ResponseWriter, r *http.Request) {
 		URL      string `json:"url"`
 		Format   string `json:"format"`
 		Resolved bool   `json:"resolved"`
+		Template string `json:"template"`
+		Headers  string `json:"headers"`
 		Clear    bool   `json:"clear"`
 	}
 	if !decode(w, r, &a) {
@@ -303,7 +305,7 @@ func (h *handler) alertsWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, badRequest("alerts can't be set up in this mode"))
 		return
 	}
-	args := map[string]any{"path": path, "clear": a.Clear, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Resolved: a.Resolved}}
+	args := map[string]any{"path": path, "clear": a.Clear, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Resolved: a.Resolved, Template: a.Template, Headers: a.Headers}}
 	if err := h.adminCall(r.Context(), "alerts-webhook", args, nil); err != nil {
 		sysErr(w, err)
 		return
@@ -313,8 +315,10 @@ func (h *handler) alertsWebhook(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) alertsTest(w http.ResponseWriter, r *http.Request) {
 	var a struct {
-		URL    string `json:"url"`
-		Format string `json:"format"`
+		URL      string `json:"url"`
+		Format   string `json:"format"`
+		Template string `json:"template"`
+		Headers  string `json:"headers"`
 	}
 	if !decode(w, r, &a) {
 		return
@@ -324,10 +328,47 @@ func (h *handler) alertsTest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, badRequest("alerts can't be set up in this mode"))
 		return
 	}
-	args := map[string]any{"path": path, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format}}
+	args := map[string]any{"path": path, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Template: a.Template, Headers: a.Headers}}
 	if err := h.adminCall(r.Context(), "alerts-test", args, nil); err != nil {
 		sysErr(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) alertRules(w http.ResponseWriter, r *http.Request) {
+	var rules monitor.Rules
+	if !decode(w, r, &rules) {
+		return
+	}
+	if err := rules.Validate(); err != nil {
+		writeErr(w, badRequest(err.Error()))
+		return
+	}
+	path := os.Getenv("DU_CONFIG")
+	if path == "" {
+		writeErr(w, badRequest("alerts can't be set up in this mode"))
+		return
+	}
+	if err := h.adminCall(r.Context(), "alerts-rules", map[string]any{"path": path, "rules": rules}, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// alertWebhookSecrets: the custom message and headers, which may hold
+// tokens, so only with administrative access.
+func (h *handler) alertWebhookSecrets(w http.ResponseWriter, r *http.Request) {
+	path := os.Getenv("DU_CONFIG")
+	if path == "" {
+		writeErr(w, badRequest("alerts can't be set up in this mode"))
+		return
+	}
+	var out map[string]string
+	if err := h.adminCall(r.Context(), "alerts-webhook-get", map[string]any{"path": path}, &out); err != nil {
+		sysErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
