@@ -372,3 +372,21 @@ func (h *handler) alertWebhookSecrets(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+func (h *handler) auditLog(w http.ResponseWriter, r *http.Request) {
+	var out json.RawMessage
+	if err := h.adminCall(r.Context(), "audit-log", nil, &out); err != nil {
+		sysErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *handler) sshLogins(w http.ResponseWriter, r *http.Request) {
+	var out json.RawMessage
+	if err := h.adminCall(r.Context(), "ssh-logins", nil, &out); err != nil {
+		sysErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}

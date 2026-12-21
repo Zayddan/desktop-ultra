@@ -21,6 +21,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"desktop-ultra/internal/audit"
 	"desktop-ultra/internal/auth"
 	"desktop-ultra/internal/spawn"
 	"desktop-ultra/internal/sysuser"
@@ -282,6 +283,7 @@ func (s *server) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	fail := func(reason, msg string) {
 		log.Printf("passkey sign-in refused from %s: %s", ip, reason)
+		s.audit(audit.Entry{Kind: audit.SignInFailed, Method: "passkey", From: ip})
 		s.limiter.fail(ip, ":passkey")
 		jsonErr(w, http.StatusUnauthorized, msg)
 	}
@@ -526,6 +528,7 @@ func (s *server) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("passkey %q added for %s (%s)", k.Name, sess.user.Name, k.RPID)
+	s.audit(audit.Entry{Kind: audit.Action, User: sess.user.Name, Action: fmt.Sprintf("Added passkey %q", k.Name), From: s.clientIP(r)})
 	writeJSON(w, info(k))
 }
 
@@ -586,6 +589,7 @@ func (s *server) passkeyEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodDelete {
 		log.Printf("passkey %q removed by %s", k.Name, sess.user.Name)
+		s.audit(audit.Entry{Kind: audit.Action, User: sess.user.Name, Action: fmt.Sprintf("Removed passkey %q", k.Name), From: s.clientIP(r)})
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

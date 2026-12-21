@@ -14,6 +14,7 @@ package admin
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"desktop-ultra/internal/docker"
 	"encoding/json"
@@ -32,6 +33,7 @@ import (
 	"time"
 
 	"desktop-ultra/internal/apps"
+	"desktop-ultra/internal/audit"
 	"desktop-ultra/internal/config"
 	"desktop-ultra/internal/monitor"
 	"desktop-ultra/internal/selfupdate"
@@ -53,7 +55,7 @@ type Response struct {
 // Ready is the first line the helper prints once it runs as root.
 const Ready = `{"ready":true}`
 
-// Main is the entry point of "desktop-ultra admin".
+// Main is the entry point of "desktop-ultra admin DATA-DIR".
 func Main() {
 	log.SetPrefix("[admin] ")
 	log.SetFlags(0)
@@ -71,6 +73,17 @@ func Main() {
 		out.Flush()
 		mu.Unlock()
 	}
+	dataDir := DefaultDataDir
+	if len(os.Args) > 2 && filepath.IsAbs(os.Args[2]) {
+		dataDir = filepath.Clean(os.Args[2])
+	}
+	user := os.Getenv("SUDO_USER")
+	if user == "" {
+		user = "root"
+	}
+	if err := audit.Record(dataDir, audit.Entry{Kind: audit.Unlock, User: user}); err != nil {
+		log.Printf("audit: %v", err)
+	}
 	mu.Lock()
 	out.WriteString(Ready + "\n")
 	out.Flush()
@@ -87,7 +100,7 @@ func Main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			data, err := Dispatch(context.Background(), req.Op, req.Args)
+			data, err := Run(context.Background(), dataDir, user, req.Op, req.Args)
 			resp := Response{ID: req.ID, Data: data}
 			if err != nil {
 				resp.Error = err.Error()
@@ -101,8 +114,53 @@ func Main() {
 	wg.Wait()
 }
 
-// Dispatch runs one operation. It is also called in-process when the
-// worker itself already runs as root (development mode).
+// DefaultDataDir is the daemon's -data-dir default.
+const DefaultDataDir = "/var/lib/desktop-ultra"
+
+type actionKey struct{}
+
+type record struct{ action, failure string }
+
+// did names what an operation changes: it goes to the log and, once the
+// operation returns, to the audit trail with its outcome.
+func did(ctx context.Context, format string, a ...any) {
+	msg := fmt.Sprintf(format, a...)
+	log.Print(msg)
+	if r, ok := ctx.Value(actionKey{}).(*record); ok {
+		r.action = msg
+	}
+}
+
+// failedWith marks the action as failed when the error is in an answer
+// rather than returned (Docker's status codes).
+func failedWith(ctx context.Context, msg string) {
+	if r, ok := ctx.Value(actionKey{}).(*record); ok {
+		r.failure = msg
+	}
+}
+
+// Run is Dispatch plus the audit trail, for user (who unlocked access). It
+// is also called in-process when the worker itself already runs as root
+// (development mode).
+func Run(ctx context.Context, dataDir, user, op string, args json.RawMessage) (any, error) {
+	r := &record{}
+	data, err := Dispatch(context.WithValue(ctx, actionKey{}, r), op, args)
+	if r.action != "" {
+		e := audit.Entry{Kind: audit.Action, User: user, Action: r.action, Error: r.failure}
+		if err != nil {
+			e.Error = err.Error()
+		}
+		if rerr := audit.Record(dataDir, e); rerr != nil {
+			log.Printf("audit: %v", rerr)
+		}
+	}
+	if op == "audit-log" {
+		return audit.Read(dataDir, 2000)
+	}
+	return data, err
+}
+
+// Dispatch runs one operation.
 func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error) {
 	timeout := 2 * time.Minute
 	if op == "docker-pull" {
@@ -122,16 +180,21 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if (op == "docker-pull") != (req.Path == "/images/create") {
 			return nil, errors.New("request not allowed")
 		}
-		if req.Method != "GET" {
-			log.Printf("docker: %s %s %s", req.Method, req.Path, req.Query.Encode())
+		if req.Method == "GET" {
+			return docker.Do(ctx, req)
 		}
-		return docker.Do(ctx, req)
+		did(ctx, "%s", dockerAction(ctx, req))
+		resp, err := docker.Do(ctx, req)
+		if err == nil && resp.Status >= 400 {
+			failedWith(ctx, dockerError(resp))
+		}
+		return resp, err
 	case "docker-run":
 		var spec docker.RunSpec
 		if err := json.Unmarshal(args, &spec); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("docker: run %s", spec.Image)
+		did(ctx, "Started a container from %s", spec.Image)
 		return docker.RunChecked(ctx, spec)
 	case "compose-job":
 		var a struct {
@@ -149,7 +212,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := p.Check(); err != nil {
 			return nil, err
 		}
-		log.Printf("compose: %s %s (%s)", a.Action, p.Name, p.File)
+		did(ctx, "Compose project %s: %s", p.Name, a.Action)
 		return nil, sysmgr.StartUnitJob(ctx, docker.ComposeUnit(p.Name), "Desktop Ultra: compose "+a.Action+" "+p.Name,
 			[]string{"LC_ALL=C"}, docker.ComposeArgv(p, p.File, act...))
 	case "compose-job-status":
@@ -168,7 +231,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("systemctl %s %s", a.Action, a.Unit)
+		did(ctx, "%s %s", unitVerb(a.Action), a.Unit)
 		return nil, sysmgr.UnitAction(ctx, a.Unit, a.Action)
 	case "journal":
 		var q sysmgr.JournalQuery
@@ -184,7 +247,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("kill -%s %d", a.Signal, a.PID)
+		did(ctx, "Sent %s to process %d%s", a.Signal, a.PID, procName(a.PID))
 		return nil, sysmgr.Signal(a.PID, a.Signal)
 	case "accounts-shadow":
 		return sysmgr.ShadowAll()
@@ -193,7 +256,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &u); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("useradd %s (admin: %v)", u.Name, u.Admin)
+		did(ctx, "Created user %s%s", u.Name, map[bool]string{true: ", an administrator"}[u.Admin])
 		return nil, sysmgr.CreateUser(ctx, u)
 	case "user-change":
 		var c sysmgr.UserChange
@@ -203,7 +266,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := protectSelf(c.Name, c.Disabled != nil && *c.Disabled, c.Groups); err != nil {
 			return nil, err
 		}
-		log.Printf("usermod %s%s", c.Name, describeChange(c))
+		did(ctx, "Changed user %s%s", c.Name, describeChange(c))
 		return nil, sysmgr.ChangeUser(ctx, c)
 	case "user-delete":
 		var a struct {
@@ -216,17 +279,18 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if a.Name == os.Getenv("SUDO_USER") {
 			return nil, errors.New("you can't delete your own account")
 		}
-		log.Printf("userdel %s (remove home: %v)", a.Name, a.RemoveHome)
+		did(ctx, "Deleted user %s%s", a.Name, map[bool]string{true: " and their home folder"}[a.RemoveHome])
 		return nil, sysmgr.DeleteUser(ctx, a.Name, a.RemoveHome)
 	case "group-create", "group-delete":
 		var a struct{ Name string }
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("%s %s", op, a.Name)
 		if op == "group-create" {
+			did(ctx, "Created group %s", a.Name)
 			return nil, sysmgr.CreateGroup(ctx, a.Name)
 		}
+		did(ctx, "Deleted group %s", a.Name)
 		return nil, sysmgr.DeleteGroup(ctx, a.Name)
 	case "group-members":
 		var a struct {
@@ -239,21 +303,21 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if me := os.Getenv("SUDO_USER"); me != "" && a.Name == sysmgr.AdminGroup() && !slices.Contains(a.Members, me) {
 			return nil, errors.New("you can't remove yourself from the administrators here")
 		}
-		log.Printf("gpasswd -M %v %s", a.Members, a.Name)
+		did(ctx, "Set the members of group %s: %s", a.Name, listOrNone(a.Members))
 		return nil, sysmgr.SetGroupMembers(ctx, a.Name, a.Members)
 	case "hostname":
 		var a struct{ Name string }
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("hostname %s", a.Name)
+		did(ctx, "Renamed the server %s", a.Name)
 		return nil, sysmgr.SetHostname(ctx, a.Name)
 	case "timezone":
 		var a struct{ Zone string }
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("timezone %s", a.Zone)
+		did(ctx, "Set the time zone to %s", a.Zone)
 		return nil, sysmgr.SetTimeZone(ctx, a.Zone)
 	case "usage":
 		var a struct{ Path string }
@@ -273,7 +337,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("firewall %s %s/%s from %q", a.Rule.Action, a.Rule.Port, a.Rule.Proto, a.Rule.From)
+		did(ctx, "Firewall: %s %s%s from %s", a.Rule.Action, a.Rule.Port, prefixed("/", a.Rule.Proto), cmp.Or(a.Rule.From, "anywhere"))
 		return nil, sysmgr.AddFirewallRule(ctx, a.Rule, a.Keep)
 	case "firewall-remove":
 		var a struct {
@@ -283,7 +347,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("firewall delete %s", a.ID)
+		did(ctx, "Firewall: removed rule %s", a.ID)
 		return nil, sysmgr.RemoveFirewallRule(ctx, a.ID, a.Keep)
 	case "firewall-enable":
 		var a struct {
@@ -293,7 +357,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("firewall enable %v", a.On)
+		did(ctx, "Turned the firewall %s", map[bool]string{true: "on", false: "off"}[a.On])
 		return nil, sysmgr.SetUfw(ctx, a.On, a.Keep)
 	case "ports":
 		return sysmgr.ListeningPorts(), nil
@@ -305,7 +369,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("packages: %s %s", a.Kind, strings.Join(a.Packages, " "))
+		did(ctx, "%s", packagesAction(a.Kind, a.Packages))
 		return nil, sysmgr.StartPackageJob(ctx, a.Kind, a.Packages)
 	case "packages-job-status":
 		var a struct{ Since int }
@@ -331,7 +395,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err != nil {
 			return nil, err
 		}
-		log.Printf("update: Desktop Ultra %s", a.Version)
+		did(ctx, "Updated Desktop Ultra to %s", a.Version)
 		return nil, sysmgr.StartUnitJob(ctx, selfupdate.Unit, "Desktop Ultra: update to "+a.Version, []string{"LC_ALL=C"}, []string{exe, "update", "-version", a.Version})
 	case "du-update-status":
 		var a struct{ Since int }
@@ -340,7 +404,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		return sysmgr.UnitJobStatus(ctx, selfupdate.Unit, a.Since)
 	case "reboot":
-		log.Print("reboot")
+		did(ctx, "Restarted the server")
 		return nil, sysmgr.Reboot(ctx)
 	case "app-install":
 		var a struct{ Src, ID string }
@@ -351,14 +415,14 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if !filepath.IsAbs(a.Src) || !strings.HasPrefix(filepath.Clean(a.Src), filepath.Clean(os.TempDir())+"/") {
 			return nil, errors.New("unexpected app location")
 		}
-		log.Printf("installing app %s for everyone", a.ID)
+		did(ctx, "Installed app %s for everyone", a.ID)
 		return nil, apps.Install(a.Src, apps.SystemDir, a.ID)
 	case "app-remove":
 		var a struct{ ID string }
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
-		log.Printf("removing app %s (for everyone)", a.ID)
+		did(ctx, "Removed app %s for everyone", a.ID)
 		return nil, apps.Remove(apps.SystemDir, a.ID)
 	case "du-settings":
 		var a struct {
@@ -369,6 +433,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
 		}
+		did(ctx, "Changed Desktop Ultra's settings")
 		return applySettings(a.Path, a.Unit, a.Settings)
 	case "alerts-webhook":
 		var a struct {
@@ -379,6 +444,11 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) || filepath.Ext(a.Path) != ".json" {
 			return nil, errors.New("bad arguments")
 		}
+		if a.Clear {
+			did(ctx, "Removed the alerts webhook")
+		} else {
+			did(ctx, "Set the alerts webhook%s", prefixed(" to ", a.Webhook.Host()))
+		}
 		return nil, saveWebhook(a.Path, a.Webhook, a.Clear)
 	case "alerts-test":
 		var a struct {
@@ -388,6 +458,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) || filepath.Ext(a.Path) != ".json" {
 			return nil, errors.New("bad arguments")
 		}
+		did(ctx, "Sent a test alert%s", prefixed(" to ", a.Webhook.Host()))
 		return nil, testWebhook(ctx, a.Path, a.Webhook)
 	case "alerts-webhook-get":
 		var a struct{ Path string }
@@ -407,7 +478,12 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) || filepath.Ext(a.Path) != ".json" {
 			return nil, errors.New("bad arguments")
 		}
+		did(ctx, "Changed the alert rules")
 		return nil, saveRules(a.Path, a.Rules)
+	case "audit-log":
+		return nil, nil // read by Run, which knows the data directory
+	case "ssh-logins":
+		return sysmgr.SSHLogins(ctx)
 	}
 	return nil, fmt.Errorf("unknown operation %q", op)
 }
@@ -445,13 +521,13 @@ func describeChange(c sysmgr.UserChange) string {
 		parts = append(parts, "shell "+*c.Shell)
 	}
 	if c.Groups != nil {
-		parts = append(parts, fmt.Sprintf("groups %v", *c.Groups))
+		parts = append(parts, "groups "+listOrNone(*c.Groups))
 	}
 	if c.Password != nil {
 		parts = append(parts, "password")
 	}
 	if c.Disabled != nil {
-		parts = append(parts, fmt.Sprintf("disabled %v", *c.Disabled))
+		parts = append(parts, map[bool]string{true: "disabled", false: "enabled"}[*c.Disabled])
 	}
 	if len(parts) == 0 {
 		return ""
@@ -473,7 +549,6 @@ func applySettings(path, unit string, s config.Settings) (any, error) {
 	if err := config.Apply(path, s, os.Getenv("SUDO_USER")); err != nil {
 		return nil, err
 	}
-	log.Printf("settings changed (%s), restarting %s", path, unit)
 	cmd := exec.Command("systemd-run", "--quiet", "--on-active=2", "--timer-property=AccuracySec=100ms",
 		"--unit=desktop-ultra-apply-"+strconv.FormatInt(time.Now().Unix(), 10), "systemctl", "restart", unit)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -493,7 +568,6 @@ func saveWebhook(configPath string, w monitor.Webhook, clear bool) error {
 	}
 	if clear {
 		f.Webhook = monitor.Webhook{}
-		log.Printf("alerts webhook removed")
 		return monitor.SaveFile(path, f)
 	}
 	if w.URL == "" {
@@ -506,7 +580,6 @@ func saveWebhook(configPath string, w monitor.Webhook, clear bool) error {
 	if err := monitor.SaveFile(path, f); err != nil {
 		return err
 	}
-	log.Printf("alerts webhook set (%s, %s)", w.Host(), w.Format)
 	return nil
 }
 
@@ -520,7 +593,6 @@ func saveRules(configPath string, r monitor.Rules) error {
 	if err := monitor.SaveFile(path, f); err != nil {
 		return err
 	}
-	log.Printf("alert rules changed")
 	return nil
 }
 
@@ -537,6 +609,98 @@ func testWebhook(ctx context.Context, configPath string, w monitor.Webhook) erro
 	}
 	host, _ := os.Hostname()
 	settings, _ := config.Load(configPath)
-	log.Printf("alerts webhook test (%s)", w.Host())
 	return monitor.Send(ctx, w, monitor.TestMessage(host, settings.PublicURL))
+}
+
+func prefixed(prefix, s string) string {
+	if s == "" {
+		return ""
+	}
+	return prefix + s
+}
+
+func listOrNone(l []string) string {
+	if len(l) == 0 {
+		return "none"
+	}
+	return strings.Join(l, ", ")
+}
+
+func unitVerb(action string) string {
+	switch action {
+	case "stop":
+		return "Stopped"
+	}
+	return strings.ToUpper(action[:1]) + action[1:] + map[bool]string{true: "d", false: "ed"}[strings.HasSuffix(action, "e")]
+}
+
+func procName(pid int) string {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
+	if err != nil {
+		return ""
+	}
+	return " (" + strings.TrimSpace(string(b)) + ")"
+}
+
+func packagesAction(kind string, pkgs []string) string {
+	switch kind {
+	case "refresh":
+		return "Checked for software updates"
+	case "upgrade":
+		return "Installed all software updates"
+	case "update":
+		return "Installed updates: " + listOrNone(pkgs)
+	case "install":
+		return "Installed packages: " + listOrNone(pkgs)
+	case "remove":
+		return "Removed packages: " + listOrNone(pkgs)
+	}
+	return "Packages: " + kind
+}
+
+var dockerPathRE = regexp.MustCompile(`^/(containers|images|volumes)/(.+?)(?:/(\w+))?$`)
+
+// dockerAction names a Docker request, with the container's name rather
+// than its ID.
+func dockerAction(ctx context.Context, req docker.Request) string {
+	if req.Path == "/images/create" {
+		return "Pulled image " + req.Query.Get("fromImage") + prefixed(":", req.Query.Get("tag"))
+	}
+	m := dockerPathRE.FindStringSubmatch(req.Path)
+	if m == nil {
+		return "Docker: " + req.Method + " " + req.Path
+	}
+	kind, name, verb := strings.TrimSuffix(m[1], "s"), m[2], m[3]
+	if name == "prune" {
+		return "Removed unused " + m[1]
+	}
+	if kind == "container" {
+		name = containerName(ctx, name)
+	}
+	if req.Method == "DELETE" {
+		return "Removed " + kind + " " + name
+	}
+	return unitVerb(verb) + " " + kind + " " + name
+}
+
+func containerName(ctx context.Context, id string) string {
+	resp, err := docker.Do(ctx, docker.Request{Method: "GET", Path: "/containers/" + id + "/json"})
+	if err == nil && resp.Status == 200 {
+		var c struct{ Name string }
+		if json.Unmarshal(resp.Body, &c) == nil && c.Name != "" {
+			return strings.TrimPrefix(c.Name, "/")
+		}
+	}
+	if len(id) > 12 {
+		return id[:12]
+	}
+	return id
+}
+
+func dockerError(resp *docker.Response) string {
+	var e struct{ Message string }
+	if json.Unmarshal(resp.Body, &e) == nil && e.Message != "" {
+		return e.Message
+	}
+	return "Docker answered " + strconv.Itoa(resp.Status)
 }

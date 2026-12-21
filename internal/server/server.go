@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"desktop-ultra/internal/audit"
 	"desktop-ultra/internal/auth"
 	"desktop-ultra/internal/config"
 	"desktop-ultra/internal/monitor"
@@ -209,7 +210,7 @@ func Run(cfg Config) error {
 
 	if !cfg.Dev {
 		spawn.PAMService = cfg.PAMService
-		spawn.ExtraEnv = []string{"DU_CONFIG=" + cfg.ConfigPath, "DU_UNIT=" + config.Unit(), "DU_APP_CATALOG=" + cfg.AppCatalog, "DU_LISTEN=" + cfg.Listen}
+		spawn.ExtraEnv = []string{"DU_CONFIG=" + cfg.ConfigPath, "DU_UNIT=" + config.Unit(), "DU_APP_CATALOG=" + cfg.AppCatalog, "DU_LISTEN=" + cfg.Listen, "DU_DATA=" + cfg.DataDir}
 	}
 	s.watchPending()
 
@@ -271,6 +272,11 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 
 	fail := func(reason string) {
 		log.Printf("login failed for %q from %s: %s", req.Username, ip, reason)
+		e := audit.Entry{Kind: audit.SignInFailed, Method: "password", From: ip}
+		if usernameRE.MatchString(req.Username) {
+			e.User = req.Username
+		}
+		s.audit(e)
 		s.limiter.fail(ip, req.Username)
 		time.Sleep(time.Until(start.Add(failTime)))
 		jsonErr(w, http.StatusUnauthorized, "incorrect username or password")
@@ -322,6 +328,12 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	s.startSession(w, u, ip, "password")
 }
 
+func (s *server) audit(e audit.Entry) {
+	if err := audit.Record(s.cfg.DataDir, e); err != nil {
+		log.Printf("audit: %v", err)
+	}
+}
+
 func (s *server) startSession(w http.ResponseWriter, u *sysuser.Info, ip, how string) {
 	worker, err := spawn.Start(u, s.cfg.RunDir, ip)
 	if err != nil {
@@ -335,6 +347,7 @@ func (s *server) startSession(w http.ResponseWriter, u *sysuser.Info, ip, how st
 func (s *server) addSession(w http.ResponseWriter, u *sysuser.Info, worker spawn.Worker, ip, how string) {
 	sess := s.sessions.add(u, worker)
 	log.Printf("login: %s from %s (%s)", u.Name, ip, how)
+	s.audit(audit.Entry{Kind: audit.SignIn, User: u.Name, Method: how, From: ip})
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieName,
 		Value:    sess.id,

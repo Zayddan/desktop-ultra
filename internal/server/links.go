@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"desktop-ultra/internal/audit"
 	"desktop-ultra/internal/auth"
 	"desktop-ultra/internal/sysuser"
 )
@@ -137,6 +138,7 @@ func (s *server) loginLink(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		s.limiter.fail(ip, ":link")
 		log.Printf("sign-in link refused from %s: unknown or expired token", ip)
+		s.audit(audit.Entry{Kind: audit.SignInFailed, Method: "sign-in link", From: ip})
 		jsonErr(w, http.StatusUnauthorized, "this sign-in link has expired or was already used")
 		return
 	}

@@ -134,6 +134,8 @@ func newHandler(env Env) *handler {
 	h.mux.HandleFunc("GET /api/sys/usage", h.usage)
 	h.mux.HandleFunc("PUT /api/sys/alerts/webhook", h.alertsWebhook)
 	h.mux.HandleFunc("GET /api/sys/alerts/webhook", h.alertWebhookSecrets)
+	h.mux.HandleFunc("GET /api/sys/audit", h.auditLog)
+	h.mux.HandleFunc("GET /api/sys/ssh-logins", h.sshLogins)
 	h.mux.HandleFunc("POST /api/sys/alerts/test", h.alertsTest)
 	h.mux.HandleFunc("PUT /api/sys/alerts/rules", h.alertRules)
 	h.mux.HandleFunc("GET /api/sys/updates", h.updates)

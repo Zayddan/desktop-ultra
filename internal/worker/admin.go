@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -172,10 +173,10 @@ func startAdmin(password string) (*adminSession, error) {
 	}
 	var cmd *exec.Cmd
 	if os.Geteuid() == 0 {
-		cmd = exec.Command(exe, "admin")
+		cmd = exec.Command(exe, "admin", dataDir())
 	} else {
 		// -k: always check the password, ignoring cached sudo credentials.
-		cmd = exec.Command("sudo", "-k", "-S", "-p", sudoPrompt, "--", exe, "admin")
+		cmd = exec.Command("sudo", "-k", "-S", "-p", sudoPrompt, "--", exe, "admin", dataDir())
 	}
 	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C", "LANG=C"}
 	stdin, err := cmd.StdinPipe()
@@ -371,6 +372,14 @@ func (h *handler) adminLock(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"unlocked": false})
 }
 
+// dataDir is the daemon's, where the helper keeps the audit trail.
+func dataDir() string {
+	if d := os.Getenv("DU_DATA"); filepath.IsAbs(d) {
+		return d
+	}
+	return admin.DefaultDataDir
+}
+
 // adminCall runs a privileged operation: in-process when already root,
 // otherwise through the sudo helper (errAdminRequired if locked).
 func (h *handler) adminCall(ctx context.Context, op string, args any, out any) error {
@@ -379,7 +388,7 @@ func (h *handler) adminCall(ctx context.Context, op string, args any, out any) e
 	if os.Geteuid() == 0 {
 		b, _ := json.Marshal(args)
 		var data any
-		data, err = admin.Dispatch(ctx, op, b)
+		data, err = admin.Run(ctx, dataDir(), h.env.User, op, b)
 		if err == nil {
 			raw, err = json.Marshal(data)
 		} else {
@@ -408,7 +417,7 @@ const adminIdle = 15 * time.Minute
 // job does, so it isn't locked halfway.
 func passiveOp(op string, raw json.RawMessage) bool {
 	switch op {
-	case "ping", "journal", "accounts-shadow", "firewall", "ports":
+	case "ping", "journal", "accounts-shadow", "firewall", "ports", "audit-log", "ssh-logins":
 		return true
 	case "docker":
 		var r struct{ Method string }
