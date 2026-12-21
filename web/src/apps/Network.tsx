@@ -1,5 +1,5 @@
 // Network: interfaces and addresses, routes and DNS, listening ports and
-// the firewall. Read-only apart from the host name.
+// the firewall, with its rules (ufw, firewalld) and the host name editable.
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { api, formatSize, type NetIface, type NetworkInfo } from "../api";
 import { adminUnlocked, requestAdmin, withAdmin } from "../admin";
@@ -9,6 +9,7 @@ import { askText, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
+import { FirewallPane } from "./FirewallPane";
 
 type Tab = "interfaces" | "ports" | "firewall";
 
@@ -268,29 +269,7 @@ export default function Network(props: { win: WinState }) {
             </div>
           }
         >
-          {(fw) => (
-            <div class="net-fw">
-              <div class="acct-admin">
-                <div>
-                  <strong>{fw().tool ? fw().tool : "No firewall tool found"}</strong>
-                  <p class="muted">
-                    {fw().tool
-                      ? fw().active
-                        ? "Active: only the traffic its rules allow gets in."
-                        : "Installed but inactive: every open port above is reachable."
-                      : "Neither ufw, firewalld nor nftables is set up: every open port above is reachable."}
-                  </p>
-                </div>
-                <span class={["pill", fw().active ? "ok" : "warn"]}>
-                  <span class={["dot", fw().active ? "ok" : "warn"]} />
-                  {fw().active ? "Active" : "Inactive"}
-                </span>
-              </div>
-              <Show when={fw().rules}>
-                <pre class="unit-file">{fw().rules}</pre>
-              </Show>
-            </div>
-          )}
+          {(fw) => <FirewallPane fw={fw()} reload={load} />}
         </Show>
       </Show>
     </div>

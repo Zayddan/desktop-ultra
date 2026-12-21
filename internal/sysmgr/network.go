@@ -314,39 +314,6 @@ func socketOwners() map[string]int {
 	return out
 }
 
-type Firewall struct {
-	Tool   string `json:"tool"`   // ufw, firewalld, nftables or ""
-	Active bool   `json:"active"` //
-	Rules  string `json:"rules"`  // the tool's own listing
-}
-
-func FirewallStatus(ctx context.Context) Firewall {
-	out := func(name string, args ...string) (string, error) {
-		cmd := exec.CommandContext(ctx, name, args...)
-		cmd.Env = append(os.Environ(), "LC_ALL=C")
-		b, err := cmd.CombinedOutput()
-		return strings.TrimSpace(string(b)), err
-	}
-	if _, err := exec.LookPath("ufw"); err == nil {
-		s, err := out("ufw", "status", "verbose")
-		if err == nil {
-			return Firewall{Tool: "ufw", Active: strings.Contains(s, "Status: active"), Rules: s}
-		}
-	}
-	if _, err := exec.LookPath("firewall-cmd"); err == nil {
-		if st, _ := out("firewall-cmd", "--state"); st == "running" {
-			s, _ := out("firewall-cmd", "--list-all")
-			return Firewall{Tool: "firewalld", Active: true, Rules: s}
-		}
-	}
-	if _, err := exec.LookPath("nft"); err == nil {
-		if s, err := out("nft", "list", "ruleset"); err == nil {
-			return Firewall{Tool: "nftables", Active: strings.TrimSpace(s) != "", Rules: s}
-		}
-	}
-	return Firewall{}
-}
-
 var hostnameRE = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
 
 func SetHostname(ctx context.Context, name string) error {

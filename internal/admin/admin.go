@@ -261,7 +261,39 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		return sysmgr.DirUsage(ctx, a.Path)
 	case "firewall":
-		return sysmgr.FirewallStatus(ctx), nil
+		var a struct{ Keep []int }
+		json.Unmarshal(args, &a)
+		return sysmgr.FirewallStatus(ctx, a.Keep), nil
+	case "firewall-add":
+		var a struct {
+			Rule sysmgr.FwChange
+			Keep []int
+		}
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		log.Printf("firewall %s %s/%s from %q", a.Rule.Action, a.Rule.Port, a.Rule.Proto, a.Rule.From)
+		return nil, sysmgr.AddFirewallRule(ctx, a.Rule, a.Keep)
+	case "firewall-remove":
+		var a struct {
+			ID   string
+			Keep []int
+		}
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		log.Printf("firewall delete %s", a.ID)
+		return nil, sysmgr.RemoveFirewallRule(ctx, a.ID, a.Keep)
+	case "firewall-enable":
+		var a struct {
+			On   bool
+			Keep []int
+		}
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		log.Printf("firewall enable %v", a.On)
+		return nil, sysmgr.SetUfw(ctx, a.On, a.Keep)
 	case "ports":
 		return sysmgr.ListeningPorts(), nil
 	case "packages-job":

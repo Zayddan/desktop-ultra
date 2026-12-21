@@ -441,7 +441,7 @@ export interface NetworkInfo {
   };
   ports: ListeningPort[];
   admin: boolean;
-  firewall?: { tool: string; active: boolean; rules: string };
+  firewall?: Firewall;
 }
 
 export interface Filesystem {
@@ -476,6 +476,38 @@ export interface DiskUsage {
   unreadable: number;
   partial: boolean;
 }
+
+export interface FwRule {
+  id: string;
+  action: "allow" | "deny" | "reject" | "limit";
+  port: string;
+  proto: string;
+  from: string;
+  service?: string;
+  out?: boolean;
+  /** the last rule letting in a port the server is reached on */
+  keeps?: boolean;
+}
+
+export interface Firewall {
+  tool: string;
+  active: boolean;
+  rules: string;
+  /** ufw and firewalld: rules can be changed here */
+  managed: boolean;
+  list: FwRule[] | null;
+  protected: number[] | null;
+}
+
+export interface FwChange {
+  port: string;
+  proto: "" | "tcp" | "udp";
+  from: string;
+  action: "allow" | "deny";
+}
+
+/** the port this page came through: a reverse proxy's, or the server's */
+const browserPort = () => location.port || (location.protocol === "https:" ? "443" : "80");
 
 export interface BlockDev {
   name: string;
@@ -698,7 +730,10 @@ export const api = {
   createGroup: (name: string) => json<void>("POST", "/api/sys/groups", { name }),
   deleteGroup: (name: string) => json<void>("DELETE", `/api/sys/groups/${q(name)}`),
   setGroupMembers: (name: string, members: string[]) => json<void>("PUT", `/api/sys/groups/${q(name)}/members`, { members }),
-  network: () => json<NetworkInfo>("GET", "/api/sys/network"),
+  network: () => json<NetworkInfo>("GET", `/api/sys/network?port=${browserPort()}`),
+  firewallAdd: (rule: FwChange) => json<void>("POST", "/api/sys/firewall/rules", { ...rule, browserPort: browserPort() }),
+  firewallRemove: (id: string) => json<void>("POST", "/api/sys/firewall/remove", { id, browserPort: browserPort() }),
+  firewallEnable: (on: boolean) => json<void>("POST", "/api/sys/firewall/enable", { on, browserPort: browserPort() }),
   setHostname: (name: string) => json<void>("POST", "/api/sys/hostname", { name }),
   serverClock: () => json<ServerClock>("GET", "/api/sys/clock"),
   timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),

@@ -3,8 +3,10 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"desktop-ultra/internal/config"
@@ -131,7 +133,7 @@ func (h *handler) network(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.isAdmin() {
 		var fw sysmgr.Firewall
-		if h.adminCall(r.Context(), "firewall", nil, &fw) == nil {
+		if h.adminCall(r.Context(), "firewall", map[string]any{"keep": keepPorts(r.URL.Query().Get("port"))}, &fw) == nil {
 			out["firewall"] = fw
 		}
 	}
@@ -200,6 +202,66 @@ func (h *handler) usage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, u)
+}
+
+// keepPorts are the ports the firewall must leave open: the one the server
+// listens on, and the one this browser came through (a proxy's)
+func keepPorts(browser string) []int {
+	var out []int
+	if _, p, err := net.SplitHostPort(os.Getenv("DU_LISTEN")); err == nil {
+		if n, err := strconv.Atoi(p); err == nil {
+			out = append(out, n)
+		}
+	}
+	if n, err := strconv.Atoi(browser); err == nil {
+		out = append(out, n)
+	}
+	return out
+}
+
+func (h *handler) firewallAdd(w http.ResponseWriter, r *http.Request) {
+	var a struct {
+		sysmgr.FwChange
+		BrowserPort string `json:"browserPort"`
+	}
+	if !decode(w, r, &a) {
+		return
+	}
+	if err := h.adminCall(r.Context(), "firewall-add", map[string]any{"rule": a.FwChange, "keep": keepPorts(a.BrowserPort)}, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) firewallRemove(w http.ResponseWriter, r *http.Request) {
+	var a struct {
+		ID          string `json:"id"`
+		BrowserPort string `json:"browserPort"`
+	}
+	if !decode(w, r, &a) {
+		return
+	}
+	if err := h.adminCall(r.Context(), "firewall-remove", map[string]any{"id": a.ID, "keep": keepPorts(a.BrowserPort)}, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) firewallEnable(w http.ResponseWriter, r *http.Request) {
+	var a struct {
+		On          bool   `json:"on"`
+		BrowserPort string `json:"browserPort"`
+	}
+	if !decode(w, r, &a) {
+		return
+	}
+	if err := h.adminCall(r.Context(), "firewall-enable", map[string]any{"on": a.On, "keep": keepPorts(a.BrowserPort)}, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *handler) duSettings(w http.ResponseWriter, r *http.Request) {
