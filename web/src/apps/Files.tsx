@@ -43,7 +43,10 @@ export default function Files(props: { win: WinState }) {
   const [showHidden, setShowHidden] = createSignal(false);
   const [sort, setSort] = createSignal<{ key: SortKey; asc: boolean }>({ key: "name", asc: true });
   const [filter, setFilter] = createSignal("");
-  const [search, setSearch] = createSignal<{ query: string; results: Entry[] } | null>(null);
+  const [search, setSearch] = createSignal<{ query: string; results: Entry[]; truncated: boolean } | null>(null);
+  const [searching, setSearching] = createSignal(false);
+  // results come best first: sorted only once a column is clicked
+  const [searchSorted, setSearchSorted] = createSignal(false);
   const [renaming, setRenaming] = createSignal<string | null>(null);
   const [dropTarget, setDropTarget] = createSignal<string | null>(null);
   const [back, setBack] = createSignal<string[]>([]);
@@ -64,6 +67,7 @@ export default function Files(props: { win: WinState }) {
     if (!showHidden()) list = list.filter((e) => !e.name.startsWith("."));
     const f = filter().trim().toLowerCase();
     if (f && !s) list = list.filter((e) => e.name.toLowerCase().includes(f));
+    if (s && !searchSorted()) return list;
     const { key, asc } = sort();
     const dir = asc ? 1 : -1;
     return list.sort((a, b) => {
@@ -244,12 +248,19 @@ export default function Files(props: { win: WinState }) {
 
   const trashSelection = () => (isTrash() ? deleteForever(selectedPaths()) : moveToTrash(selectedPaths()));
 
+  let searchSeq = 0;
   function runSearch(q: string) {
     if (!q.trim()) return setSearch(null);
-    api.search(q.trim(), cwd()).then(
-      (r) => setSearch({ query: q.trim(), results: r.results }),
-      () => {}
-    );
+    const mine = ++searchSeq;
+    setSearching(true);
+    setSearchSorted(false);
+    api
+      .search(q.trim(), cwd())
+      .then(
+        (r) => mine === searchSeq && setSearch({ query: q.trim(), results: r.results, truncated: r.truncated }),
+        () => {}
+      )
+      .finally(() => mine === searchSeq && setSearching(false));
   }
 
   function entryMenu(e: MouseEvent, entry: Entry) {
@@ -617,7 +628,10 @@ export default function Files(props: { win: WinState }) {
     return out;
   };
 
-  const sortBy = (key: SortKey) => setSort((s) => ({ key, asc: s.key === key ? !s.asc : true }));
+  const sortBy = (key: SortKey) => {
+    if (search()) setSearchSorted(true);
+    setSort((s) => ({ key, asc: s.key === key ? !s.asc : true }));
+  };
   const sortMark = (key: SortKey) => (sort().key === key ? (sort().asc ? "⌃" : "⌄") : "");
 
   const itemProps = (entry: () => Entry) => ({
@@ -856,7 +870,7 @@ export default function Files(props: { win: WinState }) {
           </Show>
 
           <Show when={listing() && !error() && !entries().length}>
-            <div class="empty-hint">{search() ? "No results" : isTrash() ? "Trash is empty" : filter() ? "No matching items" : "This folder is empty"}</div>
+            <div class="empty-hint">{search() ? (searching() ? "Searching…" : "No results") : isTrash() ? "Trash is empty" : filter() ? "No matching items" : "This folder is empty"}</div>
           </Show>
         </div>
 
@@ -879,6 +893,7 @@ export default function Files(props: { win: WinState }) {
           <span class="muted">
             {selected().size ? `${selected().size} of ${entries().length} selected` : `${entries().length} item${entries().length === 1 ? "" : "s"}`}
             {loading() ? " · Loading…" : ""}
+            {searching() ? " · Searching…" : search()?.truncated ? " · Best matches only: search a smaller folder to see more" : ""}
           </span>
         </footer>
       </section>

@@ -128,62 +128,6 @@ func (h *handler) fsTrashInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"path": files, "count": len(des)})
 }
 
-const (
-	maxSearchResults = 60
-	maxSearchVisits  = 50000
-	searchTimeout    = 3 * time.Second
-)
-
-// fsSearch finds names containing q (case-insensitive) under root (default
-// home), skipping hidden directories. Bounded in results, visits and time.
-func (h *handler) fsSearch(w http.ResponseWriter, r *http.Request) {
-	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	if q == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"results": []entry{}})
-		return
-	}
-	root := h.env.Home
-	if rt := r.URL.Query().Get("root"); rt != "" {
-		p, err := absPath(rt)
-		if err != nil {
-			writeErr(w, err)
-			return
-		}
-		root = p
-	}
-	deadline := time.Now().Add(searchTimeout)
-	results := []entry{}
-	visits := 0
-	stop := errors.New("stop")
-	filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		visits++
-		if visits > maxSearchVisits || len(results) >= maxSearchResults || time.Now().After(deadline) {
-			return stop
-		}
-		if err != nil {
-			if d != nil && d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if p == root {
-			return nil
-		}
-		name := d.Name()
-		if strings.HasPrefix(name, ".") {
-			if d.IsDir() {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if strings.Contains(strings.ToLower(name), q) {
-			results = append(results, makeEntry(filepath.Dir(p), name))
-		}
-		return nil
-	})
-	writeJSON(w, http.StatusOK, map[string]any{"results": results, "truncated": visits > maxSearchVisits || len(results) >= maxSearchResults})
-}
-
 const maxThumbSize = 25 << 20
 
 // fsThumb serves raster images inline so the UI can show previews. The
