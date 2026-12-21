@@ -16,6 +16,14 @@ async function check() {
   setState(sessionStorage.getItem(KEY) === build ? "stale" : "new");
 }
 
+/** signed out, nothing to lose: take the new version at once */
+export async function reloadIfOutdated() {
+  const { build } = await api.build().catch(() => ({ build: "" }));
+  if (!build || !mine() || build === mine() || sessionStorage.getItem(KEY) === build) return;
+  sessionStorage.setItem(KEY, build);
+  location.reload();
+}
+
 async function reload() {
   const { build } = await api.build().catch(() => ({ build: "" }));
   if (build) sessionStorage.setItem(KEY, build);

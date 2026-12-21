@@ -4,15 +4,18 @@ import "@fontsource-variable/inter";
 import { api, onUnauthorized } from "./api";
 import { session, setLinkToken, setSession } from "./state";
 import { closeAllWindows } from "./wm/store";
+import { reloadIfOutdated } from "./ui/reload";
 import Login from "./Login";
 import Desktop from "./Desktop";
 import "./styles.css";
 
 function App() {
   onSettled(() => {
+    // a restart of the service ends every session, an update included
     onUnauthorized(() => {
       closeAllWindows();
       setSession(null);
+      reloadIfOutdated();
     });
     // Sign-in link (desktop-ultra login): take the token out of the address
     // bar at once, then let the lock screen ask for confirmation. Also when
