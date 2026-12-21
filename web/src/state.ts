@@ -49,6 +49,8 @@ export interface UiPrefs {
   clockSeconds: boolean;
   clockDate: boolean;
   weekStart: WeekStart;
+  /** Terminal's text size, in pixels */
+  termFontSize: number;
 }
 
 export type WeekStart = "auto" | "sunday" | "monday" | "saturday";
@@ -71,6 +73,7 @@ const defaultUi: UiPrefs = {
   clockSeconds: false,
   clockDate: true,
   weekStart: "auto",
+  termFontSize: 13,
 };
 const defaultDesktop: DesktopPrefs = { positions: {}, apps: [] };
 

@@ -158,6 +158,7 @@ export default function Window(props: { win: WinState }) {
       class={[
         "window",
         `chrome-${app().chrome}`,
+        `win-${props.win.app}`,
         {
           active: activeId() === props.win.id,
           maximized: props.win.maximized,

@@ -1,24 +1,41 @@
-import { createEffect } from "solid-js";
-import { Terminal as XTerm } from "@xterm/xterm";
+import { createEffect, untrack } from "solid-js";
+import { Terminal as XTerm, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "../api";
+import { accentHex, setUiPref, uiPrefs } from "../state";
 import { activeId, closeWindow, requestClose, setWindowTitle, type WinState } from "../wm/store";
 import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 
-const theme = {
-  background: "#0b0e17",
-  foreground: "#d7dcef",
-  cursor: "#7c9cff",
-  cursorAccent: "#0b0e17",
-  selectionBackground: "#7c9cff55",
-  black: "#1b1f2e", red: "#ff6b81", green: "#5ee6a0", yellow: "#ffd166",
-  blue: "#7c9cff", magenta: "#c792ea", cyan: "#5ad7e6", white: "#d7dcef",
-  brightBlack: "#5b6178", brightRed: "#ff8fa0", brightGreen: "#86f0bd", brightYellow: "#ffe08f",
-  brightBlue: "#a3b9ff", brightMagenta: "#dcb2f5", brightCyan: "#8be7f0", brightWhite: "#ffffff",
-};
+// keep in step with --term-bg in styles.css
+const BG = "#14131a";
+
+function theme(accent: string): ITheme {
+  return {
+    background: BG,
+    foreground: "#e2e1ea",
+    cursor: accent,
+    cursorAccent: BG,
+    selectionBackground: accent + "59",
+    selectionInactiveBackground: accent + "2e",
+    scrollbarSliderBackground: "#ffffff1f",
+    scrollbarSliderHoverBackground: "#ffffff33",
+    scrollbarSliderActiveBackground: "#ffffff47",
+    black: "#2b2935", red: "#ff6b7d", green: "#7ddb9c", yellow: "#f2c66d",
+    blue: "#7ca6ff", magenta: "#c49bff", cyan: "#6ad4e4", white: "#d4d3de",
+    brightBlack: "#6d6a80", brightRed: "#ff929f", brightGreen: "#a3ebbb", brightYellow: "#f7d898",
+    brightBlue: "#a4c1ff", brightMagenta: "#dabeff", brightCyan: "#97e3ee", brightWhite: "#ffffff",
+  };
+}
+
+const accentColor = () => accentHex();
+
+const FONT = '"JetBrains Mono Variable"';
+const FALLBACK = '"Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace';
+const fontSize = () => Math.max(9, Math.min(28, uiPrefs.termFontSize || 13));
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -38,11 +55,15 @@ export default function Terminal(props: { win: WinState }) {
   createEffect(
     () => ({ id: props.win.id, cwd: props.win.props.cwd as string | undefined, run: props.win.props.run as string | undefined }),
     ({ id, cwd, run }) => {
+    // later changes come through the effect below
+    const size = untrack(fontSize);
     const t = new XTerm({
-      theme,
-      fontFamily: '"JetBrains Mono", "Cascadia Code", "Fira Code", Menlo, Consolas, monospace',
-      fontSize: 14,
+      theme: theme(untrack(accentColor)),
+      fontFamily: FALLBACK,
+      fontSize: size,
+      lineHeight: 1.25,
       cursorBlink: true,
+      cursorInactiveStyle: "outline",
       scrollback: 10000,
       allowProposedApi: true,
     });
@@ -52,12 +73,46 @@ export default function Terminal(props: { win: WinState }) {
     t.loadAddon(new WebLinksAddon());
     t.open(host!);
     for (const [k, v] of [["data-bwignore", "true"], ["data-1p-ignore", "true"], ["data-lpignore", "true"]]) t.textarea?.setAttribute(k, v);
-    fit.fit();
-    fitNow = () => fit.fit();
+    try {
+      const gl = new WebglAddon();
+      gl.onContextLoss(() => gl.dispose());
+      t.loadAddon(gl);
+    } catch {
+      // no WebGL: xterm draws with the DOM
+    }
+    // whole cells only: what's left over is shared on both sides, so the text
+    // sits in the middle of the window
+    const fitCentered = () => {
+      const el = t.element;
+      const screen = el?.querySelector(".xterm-screen");
+      if (!el || !screen || !host) return;
+      el.style.padding = "0";
+      fit.fit();
+      const h = host.getBoundingClientRect();
+      const sc = screen.getBoundingClientRect();
+      el.style.padding = `${Math.floor((h.bottom - sc.bottom) / 2)}px 0 0 ${Math.floor((h.right - sc.right) / 2)}px`;
+    };
+    fitCentered();
+    fitNow = fitCentered;
+    // measured again once the bundled font is there, or the cells are too wide
+    document.fonts.load(`${size}px ${FONT}`).then(
+      () => {
+        if (term !== t) return;
+        t.options.fontFamily = `${FONT}, ${FALLBACK}`;
+        fitCentered();
+      },
+      () => {}
+    );
 
     // Ctrl+C still interrupts without a selection; pasting is left to the
     // browser's paste event, which needs no clipboard permission
     t.attachCustomKeyEventHandler((ev) => {
+      // text size, instead of the browser's zoom
+      if (ev.type === "keydown" && (isMac ? ev.metaKey : ev.ctrlKey) && !ev.altKey && ["=", "+", "-", "0"].includes(ev.key)) {
+        ev.preventDefault();
+        setUiPref("termFontSize", ev.key === "0" ? 13 : Math.max(9, Math.min(28, fontSize() + (ev.key === "-" ? -1 : 1))));
+        return false;
+      }
       if (isMac || ev.type !== "keydown" || !ev.ctrlKey || ev.altKey || ev.metaKey) return true;
       const k = ev.key.toLowerCase();
       if (k === "c" && (ev.shiftKey || t.hasSelection())) {
@@ -79,7 +134,7 @@ export default function Terminal(props: { win: WinState }) {
     ws.onclose = () => {
       if (ended) return;
       ended = true;
-      t.write("\r\n\x1b[90m[Process completed — press any key to close]\x1b[0m\r\n");
+      t.write("\r\n\x1b[2m— Session ended. Press any key to close this window. —\x1b[0m\r\n");
     };
     const send = (data: string | Uint8Array<ArrayBuffer>) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(data);
@@ -90,7 +145,7 @@ export default function Terminal(props: { win: WinState }) {
     t.onTitleChange((title) => setWindowTitle(id, title || "Terminal"));
 
     const ro = new ResizeObserver(() => {
-      if (host && host.offsetWidth > 0 && host.offsetHeight > 0) fit.fit();
+      if (host && host.offsetWidth > 0 && host.offsetHeight > 0) fitCentered();
     });
     ro.observe(host!);
     t.focus();
@@ -105,11 +160,20 @@ export default function Terminal(props: { win: WinState }) {
     }
   );
 
-  const setFontSize = (n: number) => {
-    if (!term) return;
-    term.options.fontSize = Math.max(9, Math.min(28, n));
-    requestAnimationFrame(() => fitNow?.());
-  };
+  const setFontSize = (n: number) => setUiPref("termFontSize", Math.max(9, Math.min(28, n)));
+
+  // the text size and accent apply to every open terminal at once
+  createEffect(
+    () => ({ size: fontSize(), accent: accentColor() }),
+    ({ size, accent }) => {
+      if (!term) return;
+      term.options.theme = theme(accent);
+      if (term.options.fontSize !== size) {
+        term.options.fontSize = size;
+        requestAnimationFrame(() => fitNow?.());
+      }
+    }
+  );
 
   createEffect(
     () => props.win.id,
@@ -153,9 +217,9 @@ export default function Terminal(props: { win: WinState }) {
         {
           label: "View",
           items: () => [
-            { label: "Bigger", action: () => setFontSize((term?.options.fontSize ?? 14) + 1) },
-            { label: "Smaller", action: () => setFontSize((term?.options.fontSize ?? 14) - 1) },
-            { label: "Actual Size", action: () => setFontSize(14) },
+            { label: "Bigger", hint: isMac ? "⌘+" : "Ctrl +", action: () => setFontSize(fontSize() + 1) },
+            { label: "Smaller", hint: isMac ? "⌘-" : "Ctrl -", action: () => setFontSize(fontSize() - 1) },
+            { label: "Actual Size", hint: isMac ? "⌘0" : "Ctrl 0", action: () => setFontSize(13) },
           ],
         },
       ])
@@ -169,5 +233,11 @@ export default function Terminal(props: { win: WinState }) {
     }
   );
 
-  return <div class="terminal-host" ref={host} />;
+  // fit measures the terminal's parent, padding included: the padding goes on
+  // an outer box
+  return (
+    <div class="terminal-host">
+      <div class="terminal-inner" ref={host} />
+    </div>
+  );
 }

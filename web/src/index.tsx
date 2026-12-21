@@ -1,6 +1,7 @@
 import { Match, onSettled, Switch } from "solid-js";
 import { render } from "@solidjs/web";
 import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
 import { api, onUnauthorized } from "./api";
 import { session, setLinkToken, setSession } from "./state";
 import { closeAllWindows } from "./wm/store";
