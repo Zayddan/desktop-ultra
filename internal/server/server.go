@@ -211,6 +211,9 @@ func Run(cfg Config) error {
 	if !cfg.Dev {
 		spawn.PAMService = cfg.PAMService
 		spawn.ExtraEnv = []string{"DU_CONFIG=" + cfg.ConfigPath, "DU_UNIT=" + config.Unit(), "DU_APP_CATALOG=" + cfg.AppCatalog, "DU_LISTEN=" + cfg.Listen, "DU_DATA=" + cfg.DataDir}
+		if cfg.BehindProxy {
+			spawn.ExtraEnv = append(spawn.ExtraEnv, "DU_BEHIND_PROXY=1")
+		}
 	}
 	s.watchPending()
 

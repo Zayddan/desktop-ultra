@@ -2,6 +2,7 @@ package sysmgr
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -67,10 +68,17 @@ func fwOut(ctx context.Context, name string, args ...string) (string, error) {
 	return strings.TrimSpace(string(b)), err
 }
 
+// KeepPort is a port the firewall must leave open: to everyone, or only
+// from a network (Docker's, for a proxy in a container).
+type KeepPort struct {
+	Port int    `json:"port"`
+	From string `json:"from,omitempty"`
+}
+
 // FirewallStatus reads the firewall; keep are the ports Desktop Ultra is
 // reached on, protected with SSH's.
-func FirewallStatus(ctx context.Context, keep []int) Firewall {
-	protected := protectedPorts(keep)
+func FirewallStatus(ctx context.Context, keep []KeepPort) Firewall {
+	protected := portsOf(protectedPorts(keep))
 	if has("ufw") {
 		if s, err := fwOut(ctx, "ufw", "status", "verbose"); err == nil {
 			fw := Firewall{Tool: "ufw", Active: strings.Contains(s, "Status: active"), Rules: s, Managed: true, Protected: protected}
@@ -118,26 +126,35 @@ func coveredWithout(rules []FwRule, skip, port int) bool {
 
 var sshPortRE = regexp.MustCompile(`(?im)^\s*Port\s+(\d+)`)
 
-func protectedPorts(keep []int) []int {
-	var ports []int
+func portsOf(keep []KeepPort) []int {
+	var out []int
+	for _, k := range keep {
+		out = append(out, k.Port)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func protectedPorts(keep []KeepPort) []KeepPort {
+	var ports []KeepPort
 	files, _ := filepath.Glob("/etc/ssh/sshd_config.d/*.conf")
 	for _, f := range append([]string{"/etc/ssh/sshd_config"}, files...) {
 		b, _ := os.ReadFile(f)
 		for _, m := range sshPortRE.FindAllStringSubmatch(string(b), -1) {
 			if n, _ := strconv.Atoi(m[1]); n > 0 {
-				ports = append(ports, n)
+				ports = append(ports, KeepPort{Port: n})
 			}
 		}
 	}
 	if len(ports) == 0 {
-		ports = []int{22}
+		ports = []KeepPort{{Port: 22}}
 	}
-	for _, p := range keep {
-		if p > 0 && p < 65536 {
-			ports = append(ports, p)
+	for _, k := range keep {
+		if k.Port > 0 && k.Port < 65536 {
+			ports = append(ports, k)
 		}
 	}
-	slices.Sort(ports)
+	slices.SortFunc(ports, func(a, b KeepPort) int { return cmp.Or(a.Port-b.Port, strings.Compare(a.From, b.From)) })
 	return slices.Compact(ports)
 }
 
@@ -364,12 +381,12 @@ func (c FwChange) check() error {
 }
 
 // AddFirewallRule opens (or closes) a port, refusing to close one of keep.
-func AddFirewallRule(ctx context.Context, c FwChange, keep []int) error {
+func AddFirewallRule(ctx context.Context, c FwChange, keep []KeepPort) error {
 	if err := c.check(); err != nil {
 		return err
 	}
 	if c.Action == "deny" {
-		for _, p := range protectedPorts(keep) {
+		for _, p := range portsOf(protectedPorts(keep)) {
 			for _, r := range toRanges(c.Port, c.Proto) {
 				if r.lo <= p && p <= r.hi && r.proto != "udp" {
 					return fmt.Errorf("port %d is how you reach this server: it can't be closed from here", p)
@@ -412,7 +429,7 @@ func AddFirewallRule(ctx context.Context, c FwChange, keep []int) error {
 
 // RemoveFirewallRule deletes a rule listed by FirewallStatus, unless it is
 // the last one letting a protected port in.
-func RemoveFirewallRule(ctx context.Context, id string, keep []int) error {
+func RemoveFirewallRule(ctx context.Context, id string, keep []KeepPort) error {
 	fw := FirewallStatus(ctx, keep)
 	i := slices.IndexFunc(fw.List, func(r FwRule) bool { return r.ID == id })
 	if i < 0 {
@@ -436,7 +453,7 @@ func RemoveFirewallRule(ctx context.Context, id string, keep []int) error {
 
 // SetUfw turns ufw on or off. Before turning it on, it lets the protected
 // ports in, so that the server stays reachable.
-func SetUfw(ctx context.Context, on bool, keep []int) error {
+func SetUfw(ctx context.Context, on bool, keep []KeepPort) error {
 	if !has("ufw") {
 		return errors.New("ufw isn't installed")
 	}
@@ -444,11 +461,16 @@ func SetUfw(ctx context.Context, on bool, keep []int) error {
 		return runTool(ctx, "", "ufw", "disable")
 	}
 	rules := ufwRules(ctx)
-	for _, p := range protectedPorts(keep) {
-		if !coveredWithout(rules, -1, p) {
-			if err := runTool(ctx, "", "ufw", "allow", strconv.Itoa(p)+"/tcp"); err != nil {
-				return err
-			}
+	for _, k := range protectedPorts(keep) {
+		if coveredWithout(rules, -1, k.Port) {
+			continue
+		}
+		args := []string{"allow", strconv.Itoa(k.Port) + "/tcp"}
+		if k.From != "" {
+			args = []string{"allow", "from", k.From, "to", "any", "port", strconv.Itoa(k.Port), "proto", "tcp"}
+		}
+		if err := runTool(ctx, "", "ufw", args...); err != nil {
+			return err
 		}
 	}
 	return runTool(ctx, "", "ufw", "--force", "enable")

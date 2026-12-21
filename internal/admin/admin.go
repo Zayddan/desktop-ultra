@@ -326,13 +326,13 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		return sysmgr.DirUsage(ctx, a.Path)
 	case "firewall":
-		var a struct{ Keep []int }
+		var a struct{ Keep []sysmgr.KeepPort }
 		json.Unmarshal(args, &a)
 		return sysmgr.FirewallStatus(ctx, a.Keep), nil
 	case "firewall-add":
 		var a struct {
 			Rule sysmgr.FwChange
-			Keep []int
+			Keep []sysmgr.KeepPort
 		}
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
@@ -342,7 +342,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 	case "firewall-remove":
 		var a struct {
 			ID   string
-			Keep []int
+			Keep []sysmgr.KeepPort
 		}
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")
@@ -352,7 +352,7 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 	case "firewall-enable":
 		var a struct {
 			On   bool
-			Keep []int
+			Keep []sysmgr.KeepPort
 		}
 		if err := json.Unmarshal(args, &a); err != nil {
 			return nil, errors.New("bad arguments")

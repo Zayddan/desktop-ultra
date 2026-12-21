@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"strconv"
 	"time"
@@ -205,17 +206,30 @@ func (h *handler) usage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
-// keepPorts are the ports the firewall must leave open: the one the server
-// listens on, and the one this browser came through (a proxy's)
-func keepPorts(browser string) []int {
-	var out []int
-	if _, p, err := net.SplitHostPort(os.Getenv("DU_LISTEN")); err == nil {
+// dockerNets is where a proxy in a container comes from (the installer opens
+// the port to the same range).
+const dockerNets = "172.16.0.0/12"
+
+// keepPorts are the ports the firewall must leave open: the one this browser
+// came through (a proxy's), and the server's own when it is the way in.
+// Behind a proxy on this machine it listens on loopback, which the firewall
+// doesn't filter; behind one in Docker, only Docker's networks need it.
+func keepPorts(browser string) []sysmgr.KeepPort {
+	var out []sysmgr.KeepPort
+	if host, p, err := net.SplitHostPort(os.Getenv("DU_LISTEN")); err == nil {
 		if n, err := strconv.Atoi(p); err == nil {
-			out = append(out, n)
+			ip, _ := netip.ParseAddr(host)
+			switch {
+			case ip.IsLoopback() || host == "localhost":
+			case os.Getenv("DU_BEHIND_PROXY") != "":
+				out = append(out, sysmgr.KeepPort{Port: n, From: dockerNets})
+			default:
+				out = append(out, sysmgr.KeepPort{Port: n})
+			}
 		}
 	}
 	if n, err := strconv.Atoi(browser); err == nil {
-		out = append(out, n)
+		out = append(out, sysmgr.KeepPort{Port: n})
 	}
 	return out
 }
