@@ -1,5 +1,5 @@
 import { createUniqueId } from "solid-js";
-import { accentFolderColor, FOLDER_COLORS, FOLDER_GLYPHS } from "../folders";
+import { accentFolder, FOLDER_COLORS, FOLDER_GLYPHS } from "../folders";
 import type { JSX } from "@solidjs/web";
 
 type P = { size?: number; class?: string };
@@ -87,7 +87,7 @@ function Tile(p: P & { from: string; to: string; children: JSX.Element; stroke?:
 }
 
 /** the accent color's shades, for the system's own icons (Files, Apps…) */
-const accentShades = () => FOLDER_COLORS[accentFolderColor()];
+const accentShades = accentFolder;
 
 export function FilesAppIcon(p: P) {
   return (
@@ -155,7 +155,7 @@ export function TrashIcon(p: P & { full?: boolean }) {
 /** A folder, in one of the folder colors, with an optional icon drawn on it. */
 export function FolderIcon(p: P & { color?: string; glyph?: string }) {
   const id = createUniqueId();
-  const c = () => FOLDER_COLORS[p.color ?? ""] ?? FOLDER_COLORS[accentFolderColor()];
+  const c = () => FOLDER_COLORS[p.color ?? ""] ?? accentFolder();
   const glyph = () => (p.glyph ? FOLDER_GLYPHS[p.glyph]?.d : undefined);
   return (
     <svg class={p.class} width={p.size ?? 48} height={p.size ?? 48} viewBox="0 0 100 100" aria-hidden="true">

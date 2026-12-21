@@ -5,7 +5,8 @@ import type { JSX } from "@solidjs/web";
 import { api, isImage } from "../api";
 import { resetDock } from "../applist";
 import { upload } from "../fileops";
-import { ACCENTS, homeDir, regionWeekStart, setTheme, setUiPref, setWallpaper, uiPrefs, type Theme, type WeekStart } from "../state";
+import { ColorPicker } from "../ui/colorpicker";
+import { ACCENTS, accentHex, accentName, homeDir, regionWeekStart, setTheme, setUiPref, setWallpaper, uiPrefs, type Theme, type WeekStart } from "../state";
 import { customId, isCustomWallpaper, wallpaperClass, wallpaperDir, wallpaperName, wallpaperStyle, WALLPAPERS } from "../shell/wallpapers";
 import { Group, Hero, Row, Switch } from "../ui/form";
 import { G } from "../ui/glyphs";
@@ -101,6 +102,7 @@ function PaneScroll(props: { title: string; children: JSX.Element }) {
 }
 
 function AppearancePane() {
+  const [picking, setPicking] = createSignal(false);
   const themes: { id: Theme; label: string; icon: () => JSX.Element }[] = [
     { id: "light", label: "Light", icon: () => <IconSun size={16} /> },
     { id: "dark", label: "Dark", icon: () => <IconMoon size={16} /> },
@@ -108,7 +110,7 @@ function AppearancePane() {
   ];
   return (
     <PaneScroll title="Appearance">
-      <Hero glyph={G.palette} title="Appearance" subtitle={`${uiPrefs.theme === "auto" ? "Automatic" : uiPrefs.theme === "dark" ? "Dark" : "Light"} theme · ${ACCENTS[uiPrefs.accent]?.name ?? ""} accent. Saved with your account, so every device looks the same.`} />
+      <Hero glyph={G.palette} title="Appearance" subtitle={`${uiPrefs.theme === "auto" ? "Automatic" : uiPrefs.theme === "dark" ? "Dark" : "Light"} theme · ${accentName()} accent. Saved with your account, so every device looks the same.`} />
       <Group title="Theme" note="Automatic follows your device's light or dark setting.">
         <div class="theme-cards">
           <For each={themes} keyed={(t) => t.id}>
@@ -141,7 +143,27 @@ function AppearancePane() {
               />
             )}
           </For>
-          <span class="muted accent-name">{ACCENTS[uiPrefs.accent]?.name}</span>
+          <span class="accent-custom-wrap">
+            <button
+              class={["accent-swatch", "accent-custom", { on: !ACCENTS[uiPrefs.accent] }]}
+              style={ACCENTS[uiPrefs.accent] ? undefined : { background: accentHex() }}
+              title="Custom Color…"
+              aria-label="Custom Color"
+              aria-expanded={picking() ? "true" : "false"}
+              data-color-picker-toggle
+              onClick={() => setPicking((v) => !v)}
+            />
+            <Show when={picking()}>
+              <ColorPicker value={accentHex()} onChange={(hex) => setUiPref("accent", hex)} onClose={() => setPicking(false)} />
+            </Show>
+          </span>
+          <span class="muted accent-name">
+            {accentName()}
+            <Show when={!ACCENTS[uiPrefs.accent]}>
+              {" "}
+              <code>{accentHex()}</code>
+            </Show>
+          </span>
         </div>
       </Group>
     </PaneScroll>

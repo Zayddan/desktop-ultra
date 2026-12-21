@@ -3,7 +3,7 @@
 // Saved as the "folders" preference.
 import { createSignal } from "solid-js";
 import { api } from "./api";
-import { homeDir, uiPrefs } from "./state";
+import { accentHex, accentName, homeDir, uiPrefs } from "./state";
 
 export interface SidebarSection {
   id: string;
@@ -41,8 +41,26 @@ export const FOLDER_COLORS: Record<string, FolderColor> = {
   graphite: { name: "Graphite", back: ["#a0a4ad", "#5f636b"], front: ["#c6c9d0", "#868a93"], glyph: "#33363c" },
   brown: { name: "Brown", back: ["#c79a6b", "#8a5a2e"], front: ["#ddb98f", "#a8774a"], glyph: "#4a2c10" },
 };
-/** Folders without a color of their own follow the accent color (Settings → Appearance). */
-export const accentFolderColor = () => (FOLDER_COLORS[uiPrefs.accent] ? uiPrefs.accent : "violet");
+function mix(hex: string, to: number, t: number) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number) => Math.round(v + (to - v) * t).toString(16).padStart(2, "0");
+  return `#${ch(n >> 16)}${ch((n >> 8) & 255)}${ch(n & 255)}`;
+}
+
+/** Folders without a color of their own follow the accent color (Settings →
+ * Appearance): a preset's own shades, or made from a color of one's own like the presets'. */
+export function accentFolder(): FolderColor {
+  const preset = FOLDER_COLORS[uiPrefs.accent];
+  if (preset) return preset;
+  const c = accentHex();
+  if (c === accentHex("violet")) return FOLDER_COLORS.violet;
+  return {
+    name: accentName(),
+    back: [mix(c, 255, 0.2), mix(c, 0, 0.1)],
+    front: [mix(c, 255, 0.45), mix(c, 255, 0.1)],
+    glyph: mix(c, 0, 0.5),
+  };
+}
 
 /** Icons drawn on the front of a folder (strokes in its 100×100 box). */
 export const FOLDER_GLYPHS: Record<string, { name: string; d: string }> = {

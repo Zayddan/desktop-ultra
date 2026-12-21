@@ -1479,6 +1479,37 @@ body.dock-settling .dock-item { transition: none !important; }
 .accent-swatch { width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; cursor: default; box-shadow: 0 0 0 var(--hair) rgba(0,0,0,.25) inset; }
 .accent-swatch.on { box-shadow: 0 0 0 2px var(--window-bg), 0 0 0 4px currentColor; color: var(--accent); }
 .accent-name { font-size: 12px; margin-left: 4px; }
+.accent-name code { font: 11px var(--mono); }
+/* a color of one's own: the rainbow until one is chosen, then that color */
+.accent-custom-wrap { position: relative; display: flex; }
+.accent-swatch.accent-custom { background: conic-gradient(#ff3b30, #ffcc00, #34c759, #00c7be, #0a84ff, #af52de, #ff2d55, #ff3b30); }
+
+.color-picker {
+  position: absolute; top: calc(100% + 10px); left: 50%; z-index: 20; width: 232px; padding: 12px;
+  display: flex; flex-direction: column; gap: 12px; transform: translateX(-50%);
+  border-radius: 14px; background: var(--glass-strong);
+  backdrop-filter: blur(40px) saturate(1.8); -webkit-backdrop-filter: blur(40px) saturate(1.8);
+  box-shadow: var(--shadow-pop), 0 0 0 var(--hair) var(--glass-ring) inset, 0 0 0 var(--hair) rgba(0, 0, 0, 0.16);
+  animation: fade 0.1s;
+}
+.cp-square {
+  position: relative; height: 150px; border-radius: 9px; touch-action: none; cursor: crosshair;
+  background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+  box-shadow: 0 0 0 var(--hair) rgba(0, 0, 0, 0.2) inset;
+}
+.cp-hue {
+  position: relative; height: 12px; border-radius: 6px; touch-action: none;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+.cp-thumb {
+  position: absolute; width: 16px; height: 16px; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  box-shadow: 0 0 0 2.5px #fff, 0 1px 4px 2px rgba(0, 0, 0, 0.35);
+}
+.cp-hue .cp-thumb { top: 50%; }
+.cp-foot { display: flex; align-items: center; gap: 8px; }
+.cp-preview { flex: none; width: 28px; height: 28px; border-radius: 8px; box-shadow: 0 0 0 var(--hair) rgba(0, 0, 0, 0.25) inset; }
+.input.cp-hex { flex: 1; min-width: 0; text-transform: lowercase; }
+.cp-dropper { flex: none; width: 30px; padding: 0; justify-content: center; }
 .wp-current-preview, .wp-thumb { position: relative; display: block; overflow: hidden; border-radius: 9px; box-shadow: 0 0 0 var(--hair) var(--separator), 0 2px 6px rgba(0,0,0,.12); }
 .wp-current-preview { width: 176px; height: 110px; flex: none; }
 .wp-current-preview .wallpaper, .wp-thumb .wallpaper { position: absolute; inset: 0; }

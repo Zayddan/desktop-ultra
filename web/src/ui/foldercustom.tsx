@@ -1,7 +1,7 @@
 // "Customize Folder…": pick a folder's color and the icon drawn on it.
 import { createSignal, For, Show, untrack } from "solid-js";
 import { baseName } from "../api";
-import { accentFolderColor, FOLDER_COLORS, FOLDER_GLYPHS, lookOf, setLook } from "../folders";
+import { accentFolder, FOLDER_COLORS, FOLDER_GLYPHS, lookOf, setLook } from "../folders";
 import { Sheet } from "./form";
 import { FolderIcon } from "./icons";
 
@@ -32,7 +32,7 @@ function CustomizeSheet(props: { path: string }) {
           <button
             type="button"
             class={["fc-color", "fc-accent", { on: !color() }]}
-            title={`Accent Color (now ${FOLDER_COLORS[accentFolderColor()].name})`}
+            title={`Accent Color (now ${accentFolder().name})`}
             onClick={() => setColor(undefined)}
           />
           <span class="fc-sep" />

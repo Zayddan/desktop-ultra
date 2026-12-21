@@ -36,7 +36,7 @@ export type Theme = "auto" | "light" | "dark";
 
 export interface UiPrefs {
   theme: Theme;
-  /** accent color name (ACCENTS) */
+  /** accent color name (ACCENTS), or a color of one's own as #rrggbb */
   accent: string;
   /** built-in wallpaper id, or "custom:<path>" */
   wallpaper: string;
@@ -177,6 +177,15 @@ export const ACCENTS: Record<string, { name: string; color: string }> = {
   graphite: { name: "Graphite", color: "#7a7d85" },
 };
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** the accent's color, for a name or a color of one's own */
+export function accentHex(accent = uiPrefs.accent): string {
+  return ACCENTS[accent]?.color ?? (HEX.test(accent) ? accent : ACCENTS.violet.color);
+}
+
+export const accentName = (accent = uiPrefs.accent) => ACCENTS[accent]?.name ?? (HEX.test(accent) ? "Custom" : ACCENTS.violet.name);
+
 createRoot(() => {
   createEffect(
     () => darkMode(),
@@ -188,7 +197,7 @@ createRoot(() => {
     () => uiPrefs.accent,
     (accent) => {
       const st = document.documentElement.style;
-      const c = ACCENTS[accent]?.color;
+      const c = ACCENTS[accent]?.color ?? (HEX.test(accent) ? accent : undefined);
       const vars = ["--accent", "--accent-hover", "--accent-soft", "--accent-ring", "--accent-grad"];
       if (!c || accent === "violet") return vars.forEach((v) => st.removeProperty(v));
       st.setProperty("--accent", c);
