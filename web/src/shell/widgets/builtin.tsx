@@ -1,13 +1,13 @@
 // The desktop's own widgets. Each belongs to an app (System to Activity,
 // Storage to Disks…): the gallery lists them under it, a click opens it,
 // and hiding the app hides them.
-import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { api, formatSize, type Container, type ContainerStats, type Filesystem, type ProcSnapshot, type Service } from "../../api";
 import { launch } from "../../apps/registry";
 import { session, uiPrefs, weekStartDay } from "../../state";
 import type { MenuItem } from "../../ui/overlays";
-import type { WidgetInst, WidgetSize } from "../../widgets";
+import { editingWidgets, type WidgetInst, type WidgetSize } from "../../widgets";
 
 export interface WidgetProps {
   inst: WidgetInst;
@@ -687,8 +687,13 @@ export const NOTE_COLORS: Record<string, { name: string; light: string; dark: st
 
 function Note(p: WidgetProps) {
   const initial = untrack(() => (typeof p.inst.config?.text === "string" ? (p.inst.config.text as string) : ""));
+  let ref: HTMLTextAreaElement | undefined;
+  createEffect(editingWidgets, (on) => {
+    if (on) ref?.blur();
+  });
   return (
     <textarea
+      ref={ref}
       class="wg-note"
       placeholder="Write a note…"
       value={initial}

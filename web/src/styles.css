@@ -1522,6 +1522,8 @@ body.widget-dragging iframe { pointer-events: none; }
 }
 .wg-note::placeholder { color: currentColor; opacity: 0.45; }
 .widget.in-gallery .wg-note { cursor: default; }
+/* the text takes the pointer: while editing, the note is moved like the others */
+.widget-layer.editing .wg-note { pointer-events: none; cursor: inherit; }
 
 .widget-gallery {
   position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%);
