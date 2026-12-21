@@ -48,6 +48,9 @@ Requirements:
 - Architecture
   - ✅ amd64 (x86_64)
   - ✅ arm64 (aarch64)
+- Resources
+  - About 25 MB of memory and next to no CPU when no one is signed in, plus about 35 MB for each person signed in
+  - A single binary under 20 MB: no database, no runtime to install, and a week of history fits in 400 KB
 
 > [!TIP]
 > Keep the sign-in page off the open Internet: reach it through a **VPN**
