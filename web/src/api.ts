@@ -456,6 +456,27 @@ export interface Filesystem {
   inodesFree: number;
 }
 
+export interface UsageItem {
+  name: string;
+  path: string;
+  dir: boolean;
+  /** bytes really used on the disk, everything under it included */
+  size: number;
+  files: number;
+  /** another filesystem mounted there, not counted */
+  mount?: boolean;
+}
+
+export interface DiskUsage {
+  path: string;
+  size: number;
+  items: UsageItem[];
+  others: number;
+  othersSize: number;
+  unreadable: number;
+  partial: boolean;
+}
+
 export interface BlockDev {
   name: string;
   path: string;
@@ -683,6 +704,7 @@ export const api = {
   timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),
   setTimeZone: (zone: string) => json<void>("POST", "/api/sys/timezone", { zone }),
   disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
+  usage: (path: string) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`),
   updates: () => json<UpdatesInfo>("GET", "/api/sys/updates"),
   installedPackages: () => json<{ manager: string; packages: Package[] }>("GET", "/api/sys/packages"),
   searchPackages: (q: string) => json<{ packages: Package[] }>("GET", `/api/sys/packages/search?q=${encodeURIComponent(q)}`),

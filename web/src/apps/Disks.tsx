@@ -1,12 +1,13 @@
 // Disks: mounted filesystems with their usage, and the block devices
-// (disks, partitions, LVM, RAID…) behind them. Read-only.
-import { createSignal, For, onSettled, Show } from "solid-js";
+// (disks, partitions, LVM, RAID…) behind them, and what takes space on each.
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 import { api, formatSize, type BlockDev, type Filesystem } from "../api";
 import { errText } from "../ui/form";
 import { launch } from "./registry";
 import { Toolbar } from "../ui/frame";
 import { useMenus } from "../wm/menus";
 import type { WinState } from "../wm/store";
+import { DiskUsage } from "./DiskUsage";
 
 const pct = (f: Filesystem) => (f.size ? Math.round(((f.size - f.avail) / f.size) * 100) : 0);
 const level = (p: number) => (p >= 90 ? "crit" : p >= 75 ? "warn" : "");
@@ -31,6 +32,15 @@ export default function Disks(props: { win: WinState }) {
   const [devs, setDevs] = createSignal<BlockDev[]>([]);
   const [error, setError] = createSignal("");
   const [loaded, setLoaded] = createSignal(false);
+  const [usageOf, setUsageOf] = createSignal<string | null>(null);
+
+  // opened from an alert about a full disk
+  createEffect(
+    () => props.win.props.usage as string | undefined,
+    (m) => {
+      if (m) setUsageOf(m);
+    }
+  );
 
   async function load() {
     try {
@@ -65,7 +75,10 @@ export default function Disks(props: { win: WinState }) {
   return (
     <div class="disks-app">
     <Toolbar app="disks" subtitle={loaded() ? `${fs().length} file system${fs().length === 1 ? "" : "s"} · ${devs().length} device${devs().length === 1 ? "" : "s"}` : "Loading…"} />
-    <div class="disks">
+    <Show when={usageOf()} keyed>
+      {(m) => <DiskUsage mount={m} onClose={() => setUsageOf(null)} />}
+    </Show>
+    <div class="disks" hidden={!!usageOf()}>
       <Show when={error()}>
         <div class="banner banner-err">
           <span>{error()}</span>
@@ -98,6 +111,9 @@ export default function Disks(props: { win: WinState }) {
                   <span class="toolbar-spacer" />
                   <span class="muted">{formatSize(f().avail)} free</span>
                 </footer>
+                <button class="link-btn disk-usage-link" onClick={() => setUsageOf(f().mount)}>
+                  What's Using Space
+                </button>
                 <div class="net-meta muted">
                   {f().device} · {f().type}
                   {f().inodes ? ` · ${Math.round(((f().inodes - f().inodesFree) / f().inodes) * 100)}% of inodes` : ""}

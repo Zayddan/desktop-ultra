@@ -254,6 +254,12 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		log.Printf("timezone %s", a.Zone)
 		return nil, sysmgr.SetTimeZone(ctx, a.Zone)
+	case "usage":
+		var a struct{ Path string }
+		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) {
+			return nil, errors.New("bad arguments")
+		}
+		return sysmgr.DirUsage(ctx, a.Path)
 	case "firewall":
 		return sysmgr.FirewallStatus(ctx), nil
 	case "ports":

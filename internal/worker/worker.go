@@ -128,6 +128,7 @@ func newHandler(env Env) *handler {
 	h.mux.HandleFunc("GET /api/sys/timezones", h.timeZones)
 	h.mux.HandleFunc("POST /api/sys/timezone", h.setTimeZone)
 	h.mux.HandleFunc("GET /api/sys/disks", h.disks)
+	h.mux.HandleFunc("GET /api/sys/usage", h.usage)
 	h.mux.HandleFunc("GET /api/sys/updates", h.updates)
 	h.mux.HandleFunc("GET /api/sys/du-update", h.duUpdate)
 	h.mux.HandleFunc("POST /api/sys/du-update", h.startDuUpdate)

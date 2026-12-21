@@ -1,9 +1,11 @@
 package worker
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
+	"time"
 
 	"desktop-ultra/internal/config"
 	"desktop-ultra/internal/sysmgr"
@@ -175,6 +177,29 @@ func (h *handler) disks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"filesystems": fs, "devices": sysmgr.BlockDevices(r.Context())})
+}
+
+// usage counts as root when administrative access is unlocked, so that
+// every folder is seen; otherwise with the user's own rights
+func (h *handler) usage(w http.ResponseWriter, r *http.Request) {
+	p, err := absPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
+	defer cancel()
+	var u *sysmgr.Usage
+	if os.Geteuid() == 0 || h.admin.current() != nil {
+		err = h.adminCall(ctx, "usage", map[string]string{"path": p}, &u)
+	} else {
+		u, err = sysmgr.DirUsage(ctx, p)
+	}
+	if err != nil {
+		sysErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
 }
 
 func (h *handler) duSettings(w http.ResponseWriter, r *http.Request) {

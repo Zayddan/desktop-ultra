@@ -35,6 +35,7 @@ function diskAlerts(fss: Filesystem[]): Alert[] {
       id: `disk:${f.mount}`,
       text: `“${f.mount}” is ${Math.floor(used * 100)}% full`,
       app: "disks",
+      props: { usage: f.mount },
       critical: used >= CRITICAL,
     });
   }

@@ -1130,6 +1130,26 @@ body > :not(#root) { color-scheme: light; }
 .disk-fs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .disk-mount { border: 0; background: none; padding: 0; font-weight: 600; font-size: 13px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .disk-mount:hover { color: var(--accent); }
+.disk-usage-link { align-self: flex-start; }
+.disks[hidden] { display: none; }
+.du-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; overflow: auto; }
+.du-view > .banner { margin: 0; }
+.du-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.du-back { gap: 4px; }
+.du-crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.du-crumb { border: 0; background: none; padding: 2px 4px; border-radius: 5px; font: inherit; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.du-crumb:hover { color: var(--accent); }
+.du-crumb.current { color: var(--text); }
+.du-total { margin: 0; font-size: 12px; }
+.du-list { display: flex; flex-direction: column; }
+.du-row { display: grid; grid-template-columns: 22px minmax(120px, 1fr) minmax(80px, 30%) 72px 40px 96px; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 7px; font-size: 13px; }
+.du-row:hover { background: var(--control-hover); }
+.du-row.clickable { cursor: pointer; }
+.du-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.du-bar { height: 6px; border-radius: 3px; background: var(--control-hover); overflow: hidden; }
+.du-bar > span { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: var(--accent); }
+.du-size, .du-share, .du-files { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.du-files { font-size: 12px; }
 .disk-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
 .disk-none { margin: 0 4px; font-size: 12px; }
 .disk-tree { border-radius: 12px; overflow: hidden; background: var(--titlebar-bg); box-shadow: 0 0 0 var(--hair) var(--separator) inset; }
