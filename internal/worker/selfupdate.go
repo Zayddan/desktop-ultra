@@ -22,12 +22,13 @@ var latest struct {
 }
 
 // duUpdate: GET /api/sys/du-update[?refresh=1] -> the installed version, the
-// latest release (asked from GitHub at most every 6 hours) and the last update job.
+// latest release (asked from GitHub at most every hour: the desktop asks each
+// time it opens) and the last update job.
 func (h *handler) duUpdate(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"current": Version, "dev": selfupdate.IsDev(Version)}
 	if !selfupdate.IsDev(Version) {
 		latest.Lock()
-		if latest.checked.IsZero() || time.Since(latest.checked) > 6*time.Hour || r.URL.Query().Get("refresh") == "1" {
+		if latest.checked.IsZero() || time.Since(latest.checked) > time.Hour || r.URL.Query().Get("refresh") == "1" {
 			rel, err := selfupdate.Latest(r.Context())
 			latest.rel, latest.err, latest.checked = rel, "", time.Now()
 			if err != nil {

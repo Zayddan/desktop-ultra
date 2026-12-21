@@ -5,7 +5,7 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { api, formatDate, type DuUpdateInfo, type PackageUpdate } from "../api";
 import { withAdmin } from "../admin";
-import { jobRunning, loadUpdates, onJobDone, startPackageJob, updatesInfo } from "../packages";
+import { jobRunning, loadUpdates, onJobDone, setDuUpdate, startPackageJob, updatesInfo } from "../packages";
 import JobCard from "../ui/jobcard";
 import { BrandIcon, IconWarning } from "../ui/icons";
 import { confirmAction, toast, toastError } from "../ui/overlays";
@@ -207,6 +207,7 @@ function DuCard() {
     try {
       const d = await api.duUpdate(refresh);
       setInfo(d);
+      setDuUpdate(d);
       if (d.job?.running) follow();
     } catch {
       /* the card stays hidden */

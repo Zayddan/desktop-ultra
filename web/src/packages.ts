@@ -2,15 +2,25 @@
 // available updates, and the package manager's job (one at a time on the
 // server), followed from here so every window shows the same progress.
 import { createSignal } from "solid-js";
-import { api, type PackageJob, type UpdatesInfo } from "./api";
+import { api, type DuUpdateInfo, type PackageJob, type UpdatesInfo } from "./api";
 import { withAdmin } from "./admin";
 import { toast, toastError } from "./ui/overlays";
 
 const [info, setInfo] = createSignal<UpdatesInfo | null>(null);
 export const updatesInfo = info;
 
+// a newer Desktop Ultra, counted with the packages
+const [duNewer, setDuNewer] = createSignal(false);
+export function setDuUpdate(d: DuUpdateInfo) {
+  setDuNewer(!!d.newer);
+}
+
 /** what the Dock shows on Software Update's icon */
-export const updatesBadge = () => info()?.updates.length ?? 0;
+export const updatesBadge = () => (info()?.updates.length ?? 0) + (duNewer() ? 1 : 0);
+
+function checkDu() {
+  api.duUpdate().then(setDuUpdate, () => {});
+}
 
 const [job, setJob] = createSignal<PackageJob | null>(null);
 const [log, setLog] = createSignal<string[]>([]);
@@ -54,8 +64,15 @@ let watching: ReturnType<typeof setInterval> | undefined;
 /** keep the count fresh while the desktop is open (every 30 minutes) */
 export function watchUpdates() {
   if (watching) return;
-  setTimeout(loadUpdates, 4000); // after the desktop is up
-  watching = setInterval(loadUpdates, 30 * 60 * 1000);
+  // after the desktop is up; each time the page opens, Desktop Ultra too
+  setTimeout(() => {
+    loadUpdates();
+    checkDu();
+  }, 4000);
+  watching = setInterval(() => {
+    loadUpdates();
+    checkDu();
+  }, 30 * 60 * 1000);
 }
 
 const doneListeners = new Set<(j: PackageJob) => void>();
