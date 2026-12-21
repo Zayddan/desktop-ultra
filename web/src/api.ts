@@ -509,6 +509,26 @@ export interface FwChange {
 /** the port this page came through: a reverse proxy's, or the server's */
 const browserPort = () => location.port || (location.protocol === "https:" ? "443" : "80");
 
+export type HistorySpan = "1h" | "24h" | "7d";
+
+export interface HistoryPoint {
+  t: number;
+  /** per metric, in the order of HistoryRange.metrics */
+  avg: number[];
+  max: number[];
+}
+
+export interface HistoryRange {
+  from: number;
+  to: number;
+  step: number;
+  /** the oldest sample kept, 0 when none yet */
+  since: number;
+  metrics: string[];
+  memTotal: number;
+  points: HistoryPoint[];
+}
+
 export interface BlockDev {
   name: string;
   path: string;
@@ -740,6 +760,7 @@ export const api = {
   setTimeZone: (zone: string) => json<void>("POST", "/api/sys/timezone", { zone }),
   disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
   usage: (path: string) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`),
+  history: (span: HistorySpan) => json<HistoryRange>("GET", `/api/du/history?range=${span}`),
   updates: () => json<UpdatesInfo>("GET", "/api/sys/updates"),
   installedPackages: () => json<{ manager: string; packages: Package[] }>("GET", "/api/sys/packages"),
   searchPackages: (q: string) => json<{ packages: Package[] }>("GET", `/api/sys/packages/search?q=${encodeURIComponent(q)}`),

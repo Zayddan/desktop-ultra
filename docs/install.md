@@ -65,7 +65,8 @@ sudo /usr/local/share/desktop-ultra/uninstall.sh
 This stops the service and removes the binary, the systemd unit, the PAM file
 and `/usr/local/share/desktop-ultra`, and closes the firewall ports the
 installer opened. Your settings (`/etc/desktop-ultra`) and data
-(`/var/lib/desktop-ultra`: certificate, passkeys) are kept, so reinstalling
+(`/var/lib/desktop-ultra`: certificate, passkeys, a week of activity
+history) are kept, so reinstalling
 picks up where you left off. To remove them too:
 
 ```sh
@@ -225,6 +226,13 @@ that way in the systemd unit shows as locked in the app.
 
 Running the installer again keeps the file (binary update only), unless
 `DU_RECONFIGURE=1` or other `DU_*` variables are set.
+
+## Activity history
+
+Desktop Ultra keeps a record of the server even when no one is signed in:
+every minute it records CPU, memory, network and disk activity, kept for 7
+days in `/var/lib/desktop-ultra/history.dat` (about 400 KB). **Activity**
+shows it over the last hour, day or week.
 
 ## Signing in
 

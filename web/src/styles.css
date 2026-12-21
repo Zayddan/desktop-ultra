@@ -909,7 +909,7 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 .p-warn { box-shadow: inset 3px 0 0 var(--st-warn); }
 
 /* ---------- Activity ---------- */
-.activity { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.activity { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
 .act-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 14px 10px; flex: none; }
 .act-card { padding: 12px 14px 10px; border-radius: 12px; background: var(--titlebar-bg); box-shadow: 0 0 0 var(--hair) var(--separator) inset; min-width: 0; }
 .act-card header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
@@ -933,6 +933,17 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 .act-head button { border: 0; background: none; padding: 0; text-align: left; font-size: 12px; font-weight: 500; color: var(--text-2); cursor: default; }
 .act-head button.num { text-align: right; }
 .act-head button span { font-size: 10px; margin-left: 3px; }
+.act-charts[hidden] { display: none; }
+.act-span { display: flex; align-items: center; gap: 10px; padding: 12px 14px 0; font-size: 12px; flex: none; }
+.act-hist { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.act-hist > .placeholder { grid-column: 1 / -1; min-height: 120px; }
+.act-value small { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--text-3); }
+.act-keys { display: flex; gap: 12px; align-items: center; }
+.tc-key { display: inline-block; width: 12px; height: 0; margin-right: 5px; vertical-align: middle; border-top: 2px solid var(--accent); }
+.tc-key.second { border-top: 2px dashed var(--text-2); }
+.chart-line.second { stroke: var(--text-2); stroke-dasharray: 4 3; }
+.chart-tip-row { display: flex; justify-content: space-between; gap: 10px; }
+@container (max-width: 1100px) { .act-hist { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 720px) { .act-charts { grid-template-columns: 1fr; } }
 
 /* chart: one series, fixed scale */

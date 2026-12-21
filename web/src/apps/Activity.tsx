@@ -1,8 +1,9 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { api, formatSize, type Process, type ProcSnapshot } from "../api";
+import { api, formatSize, type HistoryRange, type HistorySpan, type Process, type ProcSnapshot } from "../api";
 import { withAdmin } from "../admin";
-import { session } from "../state";
+import { session, uiPrefs } from "../state";
 import AreaChart, { type Point } from "../ui/chart";
+import TimeChart, { niceMax, type Series } from "../ui/timechart";
 import { IconSearch, IconStop } from "../ui/icons";
 import { confirmAction, openMenu, openMenuAt, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
@@ -11,6 +12,15 @@ import { editMenu, useMenus } from "../wm/menus";
 
 const HISTORY = 60; // samples kept (2 s apart = 2 minutes)
 const PERIOD = 2000;
+
+type Span = "live" | HistorySpan;
+
+const SPANS: { id: Span; label: string }[] = [
+  { id: "live", label: "Live" },
+  { id: "1h", label: "1 Hour" },
+  { id: "24h", label: "24 Hours" },
+  { id: "7d", label: "7 Days" },
+];
 
 type SortKey = "name" | "user" | "cpu" | "rss" | "threads" | "pid";
 
@@ -33,6 +43,29 @@ export default function Activity(props: { win: WinState }) {
   const [selected, setSelected] = createSignal<number | null>(null);
   const [error, setError] = createSignal("");
   let inflight = false;
+  const [span, setSpan] = createSignal<Span>("live");
+  const [hist, setHist] = createSignal<HistoryRange | null>(null);
+  const [histError, setHistError] = createSignal("");
+
+  async function loadHistory(sp = span()) {
+    if (sp === "live") return;
+    try {
+      const h = await api.history(sp);
+      if (span() === sp) {
+        setHist(h);
+        setHistError("");
+      }
+    } catch (e) {
+      setHistError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function chooseSpan(sp: Span) {
+    if (sp === span()) return;
+    setHist(null);
+    setSpan(sp);
+    loadHistory(sp);
+  }
 
   async function sample(showAll: boolean) {
     if (inflight) return;
@@ -59,7 +92,14 @@ export default function Activity(props: { win: WinState }) {
     const t = setInterval(() => {
       if (!props.win.minimized) sample(all());
     }, PERIOD);
-    return () => clearInterval(t);
+    // the server adds a point every minute
+    const h = setInterval(() => {
+      if (!props.win.minimized) loadHistory();
+    }, 60_000);
+    return () => {
+      clearInterval(t);
+      clearInterval(h);
+    };
   });
 
   const rows = createMemo(() => {
@@ -135,6 +175,10 @@ export default function Activity(props: { win: WinState }) {
           { label: "All Processes", checked: all(), action: () => showMine(false) },
           "separator",
           {
+            label: "History",
+            submenu: SPANS.map((sp) => ({ label: sp.label, checked: span() === sp.id, action: () => chooseSpan(sp.id) })),
+          },
+          {
             label: "Sort By",
             submenu: COLUMNS.map((c) => ({ label: c.label, checked: sort().key === c.key, action: () => setSortKey(c.key) })),
           },
@@ -183,7 +227,24 @@ export default function Activity(props: { win: WinState }) {
           <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="Search" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
         </label>
       </Toolbar>
-      <div class="act-charts">
+      <div class="act-span">
+        <div class="segmented segmented-text">
+          <For each={SPANS}>
+            {(sp) => (
+              <button class={{ on: span() === sp.id }} onClick={() => chooseSpan(sp.id)}>
+                {sp.label}
+              </button>
+            )}
+          </For>
+        </div>
+        <span class="muted">
+          <Show when={span() !== "live" && hist()?.since && hist()!.since > hist()!.from + hist()!.step}>Kept since {sinceText(hist()!.since)}</Show>
+        </span>
+      </div>
+      <Show when={span() !== "live"}>
+        <HistoryCharts range={hist()} error={histError()} />
+      </Show>
+      <div class="act-charts" hidden={span() !== "live"}>
         <section class="act-card">
           <header>
             <span class="act-title">CPU</span>
@@ -268,5 +329,108 @@ export default function Activity(props: { win: WinState }) {
         <span>Updated every 2 seconds</span>
       </div>
     </div>
+  );
+}
+
+const sinceText = (t: number) =>
+  new Intl.DateTimeFormat("en", { weekday: "short", month: "short", day: "numeric", hour: uiPrefs.clock24 ? "2-digit" : "numeric", minute: "2-digit", hourCycle: uiPrefs.clock24 ? "h23" : "h12" }).format(t);
+
+const rate = (v: number) => `${formatSize(v)}/s`;
+
+function HistoryCharts(props: { range: HistoryRange | null; error: string }) {
+  const time = createMemo(() => {
+    const r = props.range;
+    const week = r ? r.to - r.from > 2 * 86400_000 : false;
+    return new Intl.DateTimeFormat("en", {
+      weekday: week ? "short" : undefined,
+      month: week ? "short" : undefined,
+      day: week ? "numeric" : undefined,
+      hour: uiPrefs.clock24 ? "2-digit" : "numeric",
+      minute: "2-digit",
+      hourCycle: uiPrefs.clock24 ? "h23" : "h12",
+    });
+  });
+  const col = (name: string) => props.range?.metrics.indexOf(name) ?? -1;
+  const series = (name: string): Point[] => {
+    const i = col(name);
+    return i < 0 ? [] : (props.range?.points ?? []).map((p) => ({ t: p.t, v: p.avg[i] }));
+  };
+  const peak = (name: string) => {
+    const i = col(name);
+    let best: { v: number; t: number } | null = null;
+    for (const p of props.range?.points ?? []) if (i >= 0 && (!best || p.max[i] > best.v)) best = { v: p.max[i], t: p.t };
+    return best;
+  };
+  const average = (name: string) => {
+    const pts = series(name);
+    return pts.length ? pts.reduce((a, p) => a + p.v, 0) / pts.length : 0;
+  };
+  const peakText = (name: string, fmt: (v: number) => string) => {
+    const p = peak(name);
+    return p ? `peak ${fmt(p.v)} at ${time().format(p.t)}` : "";
+  };
+
+  return (
+    <Show
+      when={props.range}
+      fallback={<div class="act-charts act-hist"><div class="placeholder">{props.error || "Loading…"}</div></div>}
+    >
+      {(r) => (
+        <Show
+          when={r().points.length}
+          fallback={<div class="act-charts act-hist"><div class="placeholder">The server keeps a point every minute: the first ones appear in a few minutes.</div></div>}
+        >
+          <div class="act-charts act-hist">
+            <section class="act-card">
+              <header>
+                <span class="act-title">CPU</span>
+                <span class="act-value">{average("cpu").toFixed(0)}%<small> average</small></span>
+              </header>
+              <TimeChart from={r().from} to={r().to} step={r().step} series={[{ label: "CPU", points: series("cpu") }]} max={100} ticks={[50, 100]} format={(v) => `${v.toFixed(v < 10 && v > 0 ? 1 : 0)}%`} time={time()} label="CPU usage history" />
+              <footer class="muted">{peakText("cpu", (v) => `${v.toFixed(0)}%`)}</footer>
+            </section>
+            <section class="act-card">
+              <header>
+                <span class="act-title">Memory</span>
+                <span class="act-value">{formatSize(average("mem"))}<small> average</small></span>
+              </header>
+              <TimeChart from={r().from} to={r().to} step={r().step} series={[{ label: "Memory", points: series("mem") }]} max={r().memTotal || 1} ticks={[r().memTotal / 2, r().memTotal]} format={(v) => formatSize(v)} time={time()} label="Memory used history" />
+              <footer class="muted">{peakText("mem", formatSize)} · of {formatSize(r().memTotal)}</footer>
+            </section>
+            <PairCard title="Network" r={r()} time={time()} a={["Received", "netRx"]} b={["Sent", "netTx"]} series={series} average={average} />
+            <PairCard title="Disk" r={r()} time={time()} a={["Read", "diskRead"]} b={["Written", "diskWrite"]} series={series} average={average} />
+          </div>
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+function PairCard(props: {
+  title: string;
+  r: HistoryRange;
+  time: Intl.DateTimeFormat;
+  a: [string, string];
+  b: [string, string];
+  series: (name: string) => Point[];
+  average: (name: string) => number;
+}) {
+  const data = createMemo((): Series[] => [
+    { label: props.a[0], points: props.series(props.a[1]) },
+    { label: props.b[0], points: props.series(props.b[1]) },
+  ]);
+  const max = createMemo(() => niceMax(Math.max(0, ...data().flatMap((s) => s.points.map((p) => p.v)))));
+  return (
+    <section class="act-card">
+      <header>
+        <span class="act-title">{props.title}</span>
+      </header>
+      <TimeChart from={props.r.from} to={props.r.to} step={props.r.step} series={data()} max={max()} ticks={[max() / 2, max()]} format={rate} time={props.time} label={`${props.title} history`} />
+      <footer class="muted act-keys">
+        <span><i class="tc-key" />{props.a[0]} {rate(props.average(props.a[1]))}</span>
+        <span><i class="tc-key second" />{props.b[0]} {rate(props.average(props.b[1]))}</span>
+        <span>average</span>
+      </footer>
+    </section>
   );
 }
