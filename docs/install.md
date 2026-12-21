@@ -66,7 +66,7 @@ This stops the service and removes the binary, the systemd unit, the PAM file
 and `/usr/local/share/desktop-ultra`, and closes the firewall ports the
 installer opened. Your settings (`/etc/desktop-ultra`) and data
 (`/var/lib/desktop-ultra`: certificate, passkeys, a week of activity
-history) are kept, so reinstalling
+history, the audit trail) are kept, so reinstalling
 picks up where you left off. To remove them too:
 
 ```sh
@@ -348,7 +348,7 @@ Once signed in (with a password or a link), add a passkey from the logo menu →
 Everything that needs root (starting a service, reading the whole journal,
 ending another user's process) goes through "Unlock Administrative Access".
 The user types their password again, and their worker runs
-`sudo -k -S -- desktop-ultra admin`.
+`sudo -k -S -- desktop-ultra admin /var/lib/desktop-ultra`.
 
 - **sudo** decides: only accounts sudoers allows (usually the `sudo` or
   `wheel` group) get access, and sudo logs every use as usual.
@@ -361,6 +361,20 @@ The user types their password again, and their worker runs
   actions, reading the journal, signals…). No arbitrary command.
 - Without administrative access, you can already look at the services, your
   own logs and your own processes.
+
+### Who signed in, and what they did
+
+**Logs → Sign-ins** lists who signed in over SSH (read from sshd's journal) and
+to Desktop Ultra, for the last 30 days, and the refused attempts grouped by
+address with the accounts they tried. **Logs → Admin Actions** lists each use
+of administrative access: who unlocked it, and every change made with it
+("Restarted nginx.service", "Firewall: allow 443/tcp from anywhere"), with its
+error when it failed. Looking (the journal, the containers) isn't recorded.
+
+Both need administrative access to read. Desktop Ultra keeps its part in
+`/var/lib/desktop-ultra/audit.log` (root, 0600, about 2 MB at most). It is a
+record, not a safeguard: an administrator can edit it like any of root's
+files, and sudo's own log stays the reference.
 
 ### Security
 

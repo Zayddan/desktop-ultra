@@ -107,12 +107,12 @@ export const apps: Record<AppId, AppDef> = {
   },
   logs: {
     name: "Logs",
-    description: "Read and search the system journal.",
+    description: "Read the system journal, and see who signed in and what was done with administrative access.",
     uses: ["admin"],
     icon: LogsAppIcon,
-    size: { w: 980, h: 600 },
+    size: { w: 1060, h: 620 },
     title: () => "Logs",
-    chrome: "toolbar",
+    chrome: "sidebar",
   },
   users: {
     name: "Users & Groups",

@@ -531,6 +531,39 @@ export interface HistoryRange {
 
 export type WebhookFormat = "json" | "slack" | "discord" | "ntfy";
 
+export type AuditKind = "signin" | "signin-failed" | "unlock" | "action";
+
+export interface AuditEntry {
+  time: number;
+  kind: AuditKind;
+  user?: string;
+  action?: string;
+  method?: string;
+  from?: string;
+  error?: string;
+}
+
+export interface SSHLogin {
+  time: number;
+  user: string;
+  from: string;
+  method: string;
+}
+
+export interface SSHFailures {
+  from: string;
+  count: number;
+  last: number;
+  users: string[];
+}
+
+export interface SSHReport {
+  logins: SSHLogin[];
+  failures: SSHFailures[];
+  failed: number;
+  days: number;
+}
+
 export interface WebhookStatus {
   set: boolean;
   host?: string;
@@ -804,6 +837,8 @@ export const api = {
   alertsState: () => json<AlertsState>("GET", "/api/du/alerts"),
   setAlertWebhook: (w: { url: string; format: WebhookFormat; resolved: boolean; template?: string; headers?: string; clear?: boolean }) =>
     json<void>("PUT", "/api/sys/alerts/webhook", w),
+  auditLog: () => json<AuditEntry[]>("GET", "/api/sys/audit"),
+  sshLogins: () => json<SSHReport>("GET", "/api/sys/ssh-logins"),
   alertWebhookSecrets: () => json<{ template: string; headers: string }>("GET", "/api/sys/alerts/webhook"),
   setAlertRules: (rules: AlertRules) => json<void>("PUT", "/api/sys/alerts/rules", rules),
   testAlertWebhook: (w: { url: string; format: WebhookFormat; template?: string; headers?: string }) => json<void>("POST", "/api/sys/alerts/test", w),

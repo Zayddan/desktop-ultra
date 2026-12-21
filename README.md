@@ -23,7 +23,7 @@ to use.
 - **Activity**, **Disks**, **Network**, **Users & Groups**, and desktop widgets for them
 - See **what fills a disk**, folder by folder, and open or close ports in the **firewall** (ufw, firewalld)
 - A week of **activity history**, and **alerts** you choose (CPU, disks, services, containers, updates) sent to Slack, Discord, ntfy or any webhook, even when no one is signed in
-- **Administrative access** through `sudo`, only when you unlock it
+- **Administrative access** through `sudo`, only when you unlock it, and a record of **who signed in** (SSH included) and **what was done** with it
 - Sign in with a **passkey**, a one-time link from SSH, or a password where SSH accepts one
 - Community **apps**, each in its own sandbox
 - Light and dark themes, your own accent color and wallpapers
