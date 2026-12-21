@@ -707,7 +707,12 @@ const appSDK = `// Desktop Ultra app SDK: talks to the desktop through postMessa
       async json(path, init = {}) {
         const body = init.body !== undefined && typeof init.body !== "string" ? JSON.stringify(init.body) : init.body;
         const r = await call("backend.fetch", { path, method: init.method, body, contentType: body !== undefined ? "application/json" : undefined });
-        if (r.status >= 400) throw new Error((r.body && (() => { try { return JSON.parse(r.body).error; } catch { return r.body; } })()) || "HTTP " + r.status);
+        if (r.status >= 400) {
+          // {"error", "code", "args"}: code and args let the app say it in its own words
+          let j = {};
+          try { j = JSON.parse(r.body) || {}; } catch { j = { error: r.body }; }
+          throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status, code: j.code, args: j.args });
+        }
         return r.body ? JSON.parse(r.body) : null;
       },
     },

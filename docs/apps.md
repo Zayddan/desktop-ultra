@@ -304,8 +304,10 @@ const r = await du.backend.fetch("export.csv", { method: "GET" });              
 ```
 
 `backend.json` rejects if the status is 400 or higher, using the `error` field
-of a JSON body as the message when there is one. `backend.fetch` returns text
-bodies only.
+of a JSON body as the message when there is one. The error also carries the
+status, and the body's `code` and `args` when it has them (since 0.5.0), so the
+window can word it in the user's language: `du.t("errors." + e.code, e.args)`.
+`backend.fetch` returns text bodies only.
 
 ## Translating your app
 
@@ -359,6 +361,11 @@ du.locale;                               // "fr", for Intl.DateTimeFormat and th
 
 `<html lang>` is set to the language. When the user changes it, the whole
 desktop reloads, your app included: there is nothing to listen to.
+
+**What your backend says** stays in one language. Have it answer with codes
+and values (`{"error": "No command", "code": "no_command"}`, or
+`{"every": "day", "at": "03:00"}` for data) and let the window put them in words
+with `du.t`. The Cron Jobs example does it this way.
 
 ## Widgets
 
