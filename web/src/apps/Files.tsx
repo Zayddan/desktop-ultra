@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { api, isImage, baseName, dirName, entryTitle, formatDate, formatSize, kindOf, type Entry, type Listing } from "../api";
+import { api, isArchive, isImage, baseName, dirName, entryTitle, formatDate, formatSize, kindOf, type Entry, type Listing } from "../api";
 import { clipboard, homeDir, onFsChange, session, trashDir } from "../state";
 import { launch } from "./registry";
 import { Sidebar } from "../ui/frame";
@@ -20,7 +20,7 @@ import { EntryIcon, InlineRename } from "../ui/fileicon";
 import { startMarquee } from "../ui/marquee";
 import { allowDrop, dropInto, endDrag, isInternal, draggedPaths, startDrag, accepts } from "../dnd";
 import {
-  copyToClipboard, deleteForever, download, duplicate, emptyTrash, inTrash, moveToTrash, newFolder, newTextFile,
+  compress, copyToClipboard, deleteForever, download, duplicate, extract, emptyTrash, inTrash, moveToTrash, newFolder, newTextFile,
   openEntry, paste, pickAndUpload, putBack, rename,
 } from "../fileops";
 import {
@@ -200,7 +200,18 @@ export default function Files(props: { win: WinState }) {
   function open(entry: Entry) {
     if (inTrash(entry.path)) return; // like desktop OSes: put it back first
     if (entry.dir) go(entry.path);
+    else if (isArchive(entry.name)) unpack(entry);
     else openEntry(entry);
+  }
+
+  async function pack(sel: Entry[]) {
+    const e = await compress(sel);
+    if (e) select([e.path], e.path);
+  }
+
+  async function unpack(entry: Entry) {
+    const e = await extract(entry);
+    if (e) select([e.path], e.path);
   }
 
   async function createFolder() {
@@ -285,6 +296,8 @@ export default function Files(props: { win: WinState }) {
       "separator",
       { label: "Rename", icon: () => <IconRename />, action: () => startRename(entry), disabled: !single, hint: "F2" },
       { label: "Duplicate", action: () => duplicate(sel) },
+      { label: single ? `Compress “${entry.name}”` : `Compress ${sel.length} Items`, action: () => pack(sel) },
+      ...(single && !entry.dir && isArchive(entry.name) ? [{ label: "Extract", action: () => unpack(entry) }] : []),
       { label: "Download", icon: () => <IconDownload />, action: () => download(sel) },
       "separator",
       { label: single ? `Copy “${entry.name}”` : `Copy ${sel.length} Items`, icon: () => <IconCopy />, action: () => copyToClipboard(paths, "copy"), hint: "Ctrl C" },
@@ -348,6 +361,7 @@ export default function Files(props: { win: WinState }) {
               "separator",
               { label: "Rename", hint: "F2", disabled: !one, action: () => one && startRename(one) },
               { label: "Duplicate", disabled: !sel.length || isTrash(), action: () => duplicate(sel) },
+              { label: "Compress", disabled: !sel.length || isTrash(), action: () => pack(sel) },
               isTrash()
                 ? { label: "Delete Immediately…", hint: "Delete", disabled: !sel.length, action: trashSelection }
                 : { label: "Move to Trash", hint: "Delete", disabled: !sel.length, action: trashSelection },

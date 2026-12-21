@@ -1,7 +1,7 @@
 // File operations shared by the desktop, Files windows, the Dock and search.
 // Every mutation bumps fsVersion so all views refresh together.
 import { createSignal } from "solid-js";
-import { api, baseName, dirName, joinPath, previewKind, type Entry, type UploadItem } from "./api";
+import { api, baseName, dirName, isArchive, joinPath, previewKind, type Entry, type UploadItem } from "./api";
 import { bumpFs, clipboard, setClipboard, trashDir } from "./state";
 import { confirmAction, toast, toastError } from "./ui/overlays";
 import { launch } from "./apps/registry";
@@ -27,6 +27,7 @@ export function openEntry(e: Entry, opts: { newWindow?: boolean } = {}) {
     if (opts.newWindow !== false) launch("files", { path: e.path });
     return;
   }
+  if (isArchive(e.name)) return void extract(e);
   launch(previewKind(e.name) ? "preview" : "editor", { path: e.path });
 }
 
@@ -68,6 +69,23 @@ export const duplicate = (entries: Entry[]) =>
   run(async () => {
     for (const e of entries) await api.copy([e.path], dirName(e.path));
   });
+
+// big folders take a while: say so if it isn't done at once
+async function slow<T>(label: string, op: () => Promise<T>) {
+  const t = setTimeout(() => toast(label), 1000);
+  try {
+    return await run(op);
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+export const compress = (entries: Entry[]) =>
+  slow(entries.length === 1 ? `Compressing “${entries[0].name}”…` : `Compressing ${entries.length} items…`, () =>
+    api.compress(entries.map((e) => e.path))
+  );
+
+export const extract = (e: Entry) => slow(`Extracting “${e.name}”…`, () => api.extract(e.path));
 
 export async function moveToTrash(paths: string[]) {
   if (!paths.length) return;

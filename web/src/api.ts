@@ -634,6 +634,8 @@ export const api = {
   rename: (from: string, to: string) => json<Entry>("POST", "/api/fs/rename", { from, to }),
   move: (paths: string[], dest: string) => json("POST", "/api/fs/move", { paths, dest }),
   copy: (paths: string[], dest: string) => json("POST", "/api/fs/copy", { paths, dest }),
+  compress: (paths: string[]) => json<Entry>("POST", "/api/fs/compress", { paths }),
+  extract: (path: string) => json<Entry>("POST", "/api/fs/extract", { path }),
   remove: (paths: string[]) => json("POST", "/api/fs/delete", { paths }),
   trash: (paths: string[]) => json("POST", "/api/fs/trash", { paths }),
   restore: (paths: string[]) => json("POST", "/api/fs/restore", { paths }),
@@ -833,6 +835,9 @@ export function dirName(p: string) {
   const i = p.replace(/\/+$/, "").lastIndexOf("/");
   return i <= 0 ? "/" : p.slice(0, i);
 }
+
+/** what Files can extract: the same list as the server's */
+export const isArchive = (name: string) => /.(\.zip|\.tar|\.tgz|\.tbz2?|\.txz|\.tzst|\.gz|\.tar\.(bz2|xz|zst))$/i.test(name);
 
 export function extOf(name: string) {
   const i = name.lastIndexOf(".");

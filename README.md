@@ -15,7 +15,7 @@ to use.
 ## Features
 
 - Sign in with your **Linux account**: you see exactly what you could see over SSH
-- **Files** with drag and drop, uploads and a Trash; your home folder is the desktop
+- **Files** with drag and drop, uploads, zip archives and a Trash; your home folder is the desktop
 - **Terminal**, **text editor**, and a full code editor if you want one
 - **Services** and **Logs**: start, stop and follow systemd services and the journal
 - **Containers**: Docker containers, images, volumes and **Compose** projects, with a live-checked editor

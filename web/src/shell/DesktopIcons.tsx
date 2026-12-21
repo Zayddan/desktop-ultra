@@ -2,7 +2,7 @@
 // folder is an icon that can be moved around (positions are saved), renamed,
 // dragged into folders or windows, and receives drops from anywhere.
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { api, baseName, dirName, entryTitle, extOf, isImage, type Entry } from "../api";
+import { api, baseName, dirName, entryTitle, extOf, isArchive, isImage, type Entry } from "../api";
 import { launch } from "../apps/registry";
 import { appMenuItems, builtinVisible, findApp, isHidden, onDesktop, setOnDesktop, visibleApps, type AppItem } from "../applist";
 import { launchApp } from "../installed";
@@ -11,7 +11,7 @@ import { customizeFolder } from "../ui/foldercustom";
 import { appOpeners } from "../installed";
 import { allowDrop, dropInto, endDrag, hasOsFiles, isInternal, draggedPaths, startDrag, accepts, setDraggingApps, osDropItems } from "../dnd";
 import {
-  copyToClipboard, download, duplicate, moveToTrash, newFolder, newTextFile, openEntry, paste, pickAndUpload,
+  compress, copyToClipboard, download, duplicate, extract, moveToTrash, newFolder, newTextFile, openEntry, paste, pickAndUpload,
   rename, upload,
 } from "../fileops";
 import { clipboard, desktopPrefs, homeDir, onFsChange, saveDesktopPrefs, setDesktopPrefs, setWallpaper, uiPrefs } from "../state";
@@ -262,6 +262,8 @@ export default function DesktopIcons() {
       "separator",
       { label: "Rename", icon: () => <IconRename />, action: () => setRenaming(it.key), disabled: !single },
       { label: "Duplicate", action: () => duplicate(files) },
+      { label: single ? `Compress “${it.entry.name}”` : `Compress ${files.length} Items`, action: () => compress(files) },
+      ...(single && !it.entry.dir && isArchive(it.entry.name) ? [{ label: "Extract", action: () => extract(it.entry) }] : []),
       { label: "Download", icon: () => <IconDownload />, action: () => download(files) },
       "separator",
       { label: single ? `Copy “${it.entry.name}”` : `Copy ${files.length} Items`, icon: () => <IconCopy />, action: () => copyToClipboard(paths, "copy") },

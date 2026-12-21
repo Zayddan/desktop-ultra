@@ -156,43 +156,7 @@ func attachment(name string) string {
 func zipDir(w io.Writer, root string) {
 	zw := zip.NewWriter(w)
 	defer zw.Close()
-	base := filepath.Dir(root)
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil // skip unreadable entries
-		}
-		rel, _ := filepath.Rel(base, p)
-		rel = filepath.ToSlash(rel)
-		info, err := d.Info()
-		if err != nil {
-			return nil
-		}
-		hdr, err := zip.FileInfoHeader(info)
-		if err != nil {
-			return nil
-		}
-		hdr.Name = rel
-		if d.IsDir() {
-			hdr.Name += "/"
-			_, err = zw.CreateHeader(hdr)
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return nil // skip symlinks, sockets, devices
-		}
-		hdr.Method = zip.Deflate
-		f, err := os.Open(p)
-		if err != nil {
-			return nil
-		}
-		defer f.Close()
-		fw, err := zw.CreateHeader(hdr)
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(fw, f)
-		return err
-	})
+	_ = zipTree(zw, root, filepath.Dir(root), "")
 }
 
 func (h *handler) fsRead(w http.ResponseWriter, r *http.Request) {

@@ -97,6 +97,8 @@ func newHandler(env Env) *handler {
 	h.mux.HandleFunc("POST /api/fs/rename", h.fsRename)
 	h.mux.HandleFunc("POST /api/fs/move", h.fsMove)
 	h.mux.HandleFunc("POST /api/fs/copy", h.fsCopy)
+	h.mux.HandleFunc("POST /api/fs/compress", h.fsCompress)
+	h.mux.HandleFunc("POST /api/fs/extract", h.fsExtract)
 	h.mux.HandleFunc("POST /api/fs/delete", h.fsDelete)
 	h.mux.HandleFunc("POST /api/fs/trash", h.fsTrash)
 	h.mux.HandleFunc("POST /api/fs/restore", h.fsRestore)
