@@ -23,6 +23,9 @@ type Alert struct {
 	App      string         `json:"app"`
 	Props    map[string]any `json:"props,omitempty"`
 	Critical bool           `json:"critical,omitempty"`
+	// Code and Args let the interface show Text in its own language
+	Code string         `json:"code,omitempty"`
+	Args map[string]any `json:"args,omitempty"`
 }
 
 const every = 2 * time.Minute
@@ -180,12 +183,12 @@ func (w *Watcher) check(ctx context.Context) {
 	var next []Alert
 	now := time.Now()
 	if rules.CPU.On {
-		if a, ok := w.sustained("cpu", "cpu", "CPU at %d%% for %d minutes", rules.CPU, 100, firing["cpu"], now); ok {
+		if a, ok := w.sustained("cpu", "cpu", "cpu_high", "CPU at %d%% for %d minutes", rules.CPU, 100, firing["cpu"], now); ok {
 			next = append(next, a)
 		}
 	}
 	if rules.Memory.On {
-		if a, ok := w.sustained("mem", "memory", "Memory %d%% used for %d minutes", rules.Memory, float64(sysmgr.ReadCounters().MemTotal), firing["memory"], now); ok {
+		if a, ok := w.sustained("mem", "memory", "memory_high", "Memory %d%% used for %d minutes", rules.Memory, float64(sysmgr.ReadCounters().MemTotal), firing["memory"], now); ok {
 			next = append(next, a)
 		}
 	}
@@ -198,7 +201,7 @@ func (w *Watcher) check(ctx context.Context) {
 		if svcs, err := sysmgr.ListServices(ctx); err == nil {
 			for _, s := range svcs {
 				if s.Active == "failed" {
-					next = append(next, Alert{ID: "service:" + s.Name, Text: "Service “" + strings.TrimSuffix(s.Name, ".service") + "” failed", App: "services", Props: map[string]any{"unit": s.Name}, Critical: true})
+					next = append(next, Alert{ID: "service:" + s.Name, Text: "Service “" + strings.TrimSuffix(s.Name, ".service") + "” failed", App: "services", Props: map[string]any{"unit": s.Name}, Critical: true, Code: "service_failed", Args: map[string]any{"name": strings.TrimSuffix(s.Name, ".service")}})
 				}
 			}
 		}
@@ -227,7 +230,7 @@ func (w *Watcher) check(ctx context.Context) {
 // sustained: the average over the rule's minutes is above its threshold. Once
 // on, an alert stays until the average is 5 points below, so that a value
 // hovering around the threshold doesn't send it again and again.
-func (w *Watcher) sustained(metric, id, text string, r Rule, total float64, on bool, now time.Time) (Alert, bool) {
+func (w *Watcher) sustained(metric, id, code, text string, r Rule, total float64, on bool, now time.Time) (Alert, bool) {
 	if w.history == nil || total <= 0 {
 		return Alert{}, false
 	}
@@ -249,6 +252,8 @@ func (w *Watcher) sustained(metric, id, text string, r Rule, total float64, on b
 		Text:     fmt.Sprintf(text, int(pct), r.Minutes),
 		App:      "activity",
 		Critical: pct >= 98,
+		Code:     code,
+		Args:     map[string]any{"pct": int(pct), "minutes": r.Minutes},
 	}, true
 }
 
@@ -268,6 +273,8 @@ func diskAlerts(fss []sysmgr.Filesystem, threshold int) []Alert {
 			App:      "disks",
 			Props:    map[string]any{"usage": f.Mount},
 			Critical: used >= 0.97,
+			Code:     "disk_full",
+			Args:     map[string]any{"mount": f.Mount, "pct": int(used * 100)},
 		})
 	}
 	return out
@@ -295,7 +302,7 @@ func (w *Watcher) updateAlerts(ctx context.Context) []Alert {
 		if n > 1 {
 			s = "s"
 		}
-		out = append(out, Alert{ID: "updates:all", Text: fmt.Sprintf("%d update%s to install", n, s), App: "updates"})
+		out = append(out, Alert{ID: "updates:all", Text: fmt.Sprintf("%d update%s to install", n, s), App: "updates", Code: "updates_all", Args: map[string]any{"count": n}})
 	}
 	security := 0
 	for _, u := range info.Updates {
@@ -308,10 +315,10 @@ func (w *Watcher) updateAlerts(ctx context.Context) []Alert {
 		if security > 1 {
 			s = "s"
 		}
-		out = append(out, Alert{ID: "updates:security", Text: fmt.Sprintf("%d security update%s to install", security, s), App: "updates"})
+		out = append(out, Alert{ID: "updates:security", Text: fmt.Sprintf("%d security update%s to install", security, s), App: "updates", Code: "updates_security", Args: map[string]any{"count": security}})
 	}
 	if info.RebootRequired {
-		out = append(out, Alert{ID: "updates:reboot", Text: "Restart the server to finish updating", App: "updates"})
+		out = append(out, Alert{ID: "updates:reboot", Text: "Restart the server to finish updating", App: "updates", Code: "updates_reboot"})
 	}
 	w.updates, w.updatesKey, w.updatesAt = out, key, time.Now()
 	return out

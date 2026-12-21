@@ -188,7 +188,7 @@ func TestSustained(t *testing.T) {
 	w := &Watcher{history: h}
 	r := Rule{On: true, Threshold: 90, Minutes: 10}
 	cpu := func(on bool) bool {
-		_, ok := w.sustained("cpu", "cpu", "CPU at %d%% for %d minutes", r, 100, on, now)
+		_, ok := w.sustained("cpu", "cpu", "cpu_high", "CPU at %d%% for %d minutes", r, 100, on, now)
 		return ok
 	}
 	add(95, 3)

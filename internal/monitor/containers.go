@@ -56,12 +56,12 @@ func containerAlerts(list []containerInfo) []Alert {
 	var out []Alert
 	for _, c := range list {
 		name := c.name()
-		a := Alert{ID: "container:" + name, App: "containers", Critical: true}
+		a := Alert{ID: "container:" + name, App: "containers", Critical: true, Args: map[string]any{"name": name}}
 		switch {
 		case c.State == "restarting":
-			a.Text = fmt.Sprintf("Container “%s” keeps restarting", name)
+			a.Text, a.Code = fmt.Sprintf("Container “%s” keeps restarting", name), "container_restarting"
 		case c.State == "dead":
-			a.Text = fmt.Sprintf("Container “%s” is dead", name)
+			a.Text, a.Code = fmt.Sprintf("Container “%s” is dead", name), "container_dead"
 		case c.State == "exited":
 			m := exitedRe.FindStringSubmatch(c.Status)
 			if m == nil {
@@ -72,12 +72,13 @@ func containerAlerts(list []containerInfo) []Alert {
 				continue
 			}
 			if code == 137 {
-				a.Text = fmt.Sprintf("Container “%s” was killed (out of memory?)", name)
+				a.Text, a.Code = fmt.Sprintf("Container “%s” was killed (out of memory?)", name), "container_oom"
 			} else {
-				a.Text = fmt.Sprintf("Container “%s” stopped with error %d", name, code)
+				a.Text, a.Code = fmt.Sprintf("Container “%s” stopped with error %d", name, code), "container_exited"
+				a.Args["code"] = code
 			}
 		case c.State == "running" && strings.Contains(c.Status, "(unhealthy)"):
-			a.Text = fmt.Sprintf("Container “%s” is unhealthy", name)
+			a.Text, a.Code = fmt.Sprintf("Container “%s” is unhealthy", name), "container_unhealthy"
 			a.Critical = false
 		default:
 			continue
@@ -130,7 +131,7 @@ func (w *Watcher) imageAlerts(ctx context.Context, list []containerInfo) []Alert
 			}
 		}
 		if ch.newer {
-			out = append(out, Alert{ID: "image:" + ref, Text: fmt.Sprintf("A newer “%s” image is available", ref), App: "containers"})
+			out = append(out, Alert{ID: "image:" + ref, Text: fmt.Sprintf("A newer “%s” image is available", ref), App: "containers", Code: "image_newer", Args: map[string]any{"ref": ref}})
 		}
 	}
 	return out
