@@ -70,7 +70,7 @@ func (s *server) proxyGate(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if a := remoteAddr(r); !s.trusted(a) {
 			s.logRefused(a)
-			jsonErr(w, http.StatusForbidden, "direct access is disabled: open "+s.cfg.PublicURL)
+			apiErr(w, http.StatusForbidden, "direct_access_disabled", "direct access is disabled: open "+s.cfg.PublicURL, "url", s.cfg.PublicURL)
 			return
 		}
 		h.ServeHTTP(w, r)

@@ -118,7 +118,7 @@ func (s *server) linkURL(tok string) string {
 // by someone else cannot silently log the victim into another account.
 func (s *server) loginLink(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get(csrfHeader) == "" {
-		jsonErr(w, http.StatusForbidden, "missing CSRF header")
+		apiErr(w, http.StatusForbidden, "csrf", "missing CSRF header")
 		return
 	}
 	var req struct {
@@ -126,12 +126,12 @@ func (s *server) loginLink(w http.ResponseWriter, r *http.Request) {
 		Peek  bool
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-		jsonErr(w, http.StatusBadRequest, "invalid request")
+		apiErr(w, http.StatusBadRequest, "bad_request", "invalid request")
 		return
 	}
 	ip := s.clientIP(r)
 	if wait := s.limiter.blocked(ip, ":link"); wait > 0 {
-		jsonErr(w, http.StatusTooManyRequests, "too many attempts, try again in "+wait.Round(time.Second).String())
+		tooMany(w, wait)
 		return
 	}
 	u := s.links.get(req.Token, !req.Peek)
@@ -139,7 +139,7 @@ func (s *server) loginLink(w http.ResponseWriter, r *http.Request) {
 		s.limiter.fail(ip, ":link")
 		log.Printf("sign-in link refused from %s: unknown or expired token", ip)
 		s.audit(audit.Entry{Kind: audit.SignInFailed, Method: "sign-in link", From: ip})
-		jsonErr(w, http.StatusUnauthorized, "this sign-in link has expired or was already used")
+		apiErr(w, http.StatusUnauthorized, "link_expired", "this sign-in link has expired or was already used")
 		return
 	}
 	if req.Peek {
@@ -150,12 +150,12 @@ func (s *server) loginLink(w http.ResponseWriter, r *http.Request) {
 	// the account may have changed since the link was issued
 	fresh, err := sysuser.Lookup(u.Name)
 	if err != nil || fresh.UID != u.UID || !fresh.CanLogin() || (fresh.UID == "0" && !s.cfg.AllowRoot) {
-		jsonErr(w, http.StatusUnauthorized, "this account cannot sign in")
+		apiErr(w, http.StatusUnauthorized, "account_cannot_sign_in", "this account cannot sign in")
 		return
 	}
 	if err := auth.CheckAccount(s.cfg.PAMService, fresh.Name); err != nil {
 		log.Printf("sign-in link refused for %s: %v", fresh.Name, err)
-		jsonErr(w, http.StatusUnauthorized, "this account cannot sign in")
+		apiErr(w, http.StatusUnauthorized, "account_cannot_sign_in", "this account cannot sign in")
 		return
 	}
 	s.limiter.success(ip, ":link")

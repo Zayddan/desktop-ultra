@@ -290,7 +290,7 @@ func (h *handler) duSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	path := os.Getenv("DU_CONFIG")
 	if path == "" {
-		writeErr(w, badRequest("settings can't be changed in this mode"))
+		writeErr(w, badCode("settings_mode", "settings can't be changed in this mode"))
 		return
 	}
 	var res map[string]any
@@ -316,7 +316,7 @@ func (h *handler) alertsWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	path := os.Getenv("DU_CONFIG")
 	if path == "" {
-		writeErr(w, badRequest("alerts can't be set up in this mode"))
+		writeErr(w, badCode("alerts_mode", "alerts can't be set up in this mode"))
 		return
 	}
 	args := map[string]any{"path": path, "clear": a.Clear, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Resolved: a.Resolved, Template: a.Template, Headers: a.Headers}}
@@ -339,7 +339,7 @@ func (h *handler) alertsTest(w http.ResponseWriter, r *http.Request) {
 	}
 	path := os.Getenv("DU_CONFIG")
 	if path == "" {
-		writeErr(w, badRequest("alerts can't be set up in this mode"))
+		writeErr(w, badCode("alerts_mode", "alerts can't be set up in this mode"))
 		return
 	}
 	args := map[string]any{"path": path, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Template: a.Template, Headers: a.Headers}}
@@ -361,7 +361,7 @@ func (h *handler) alertRules(w http.ResponseWriter, r *http.Request) {
 	}
 	path := os.Getenv("DU_CONFIG")
 	if path == "" {
-		writeErr(w, badRequest("alerts can't be set up in this mode"))
+		writeErr(w, badCode("alerts_mode", "alerts can't be set up in this mode"))
 		return
 	}
 	if err := h.adminCall(r.Context(), "alerts-rules", map[string]any{"path": path, "rules": rules}, nil); err != nil {
@@ -376,7 +376,7 @@ func (h *handler) alertRules(w http.ResponseWriter, r *http.Request) {
 func (h *handler) alertWebhookSecrets(w http.ResponseWriter, r *http.Request) {
 	path := os.Getenv("DU_CONFIG")
 	if path == "" {
-		writeErr(w, badRequest("alerts can't be set up in this mode"))
+		writeErr(w, badCode("alerts_mode", "alerts can't be set up in this mode"))
 		return
 	}
 	var out map[string]string

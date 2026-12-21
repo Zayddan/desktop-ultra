@@ -391,7 +391,7 @@ func (h *handler) projectAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(list) == 0 {
-		writeErr(w, httpError{http.StatusNotFound, "no container in project " + name})
+		writeErr(w, httpError{status: http.StatusNotFound, msg: "no container in project " + name})
 		return
 	}
 	var (
@@ -419,7 +419,7 @@ func (h *handler) projectAction(w http.ResponseWriter, r *http.Request) {
 	wg.Wait()
 	if len(errs) > 0 {
 		sort.Strings(errs)
-		writeErr(w, httpError{http.StatusBadGateway, strings.Join(errs, "; ")})
+		writeErr(w, httpError{status: http.StatusBadGateway, msg: strings.Join(errs, "; ")})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -731,7 +731,7 @@ func (h *handler) pullImage(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := strings.TrimSpace(body.Image)
 	if !validImageRef(ref) {
-		writeErr(w, badRequest("invalid image name: try nginx, nginx:alpine or ghcr.io/owner/app:tag"))
+		writeErr(w, badCode("bad_image_name", "invalid image name: try nginx, nginx:alpine or ghcr.io/owner/app:tag"))
 		return
 	}
 	// administrative access is needed now, not when the pull is under way
@@ -744,7 +744,7 @@ func (h *handler) pullImage(w http.ResponseWriter, r *http.Request) {
 	for _, o := range h.docker.pulls {
 		if o.Image == ref && o.Running {
 			h.docker.mu.Unlock()
-			writeErr(w, httpError{http.StatusConflict, ref + " is already being pulled"})
+			writeErr(w, httpError{status: http.StatusConflict, msg: ref + " is already being pulled"})
 			return
 		}
 	}

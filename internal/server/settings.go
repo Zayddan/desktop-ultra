@@ -104,7 +104,7 @@ func dockerBridge() string {
 func (s *server) settingsGet(w http.ResponseWriter, r *http.Request) {
 	sess := s.current(r)
 	if sess == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	locked := map[string]bool{}
@@ -137,19 +137,19 @@ func (s *server) settingsGet(w http.ResponseWriter, r *http.Request) {
 func (s *server) settingsConfirm(w http.ResponseWriter, r *http.Request) {
 	sess := s.current(r)
 	if sess == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	if r.Header.Get(csrfHeader) == "" {
-		jsonErr(w, http.StatusForbidden, "missing CSRF header")
+		apiErr(w, http.StatusForbidden, "csrf", "missing CSRF header")
 		return
 	}
 	if !config.Pending(s.cfg.ConfigPath) {
-		jsonErr(w, http.StatusConflict, "no change is waiting for confirmation")
+		apiErr(w, http.StatusConflict, "no_pending_change", "no change is waiting for confirmation")
 		return
 	}
 	if by := config.PendingBy(s.cfg.ConfigPath); by != "" && by != sess.user.Name && sess.user.UID != "0" {
-		jsonErr(w, http.StatusForbidden, by+" made this change: they confirm it")
+		apiErr(w, http.StatusForbidden, "change_by_other", by+" made this change: they confirm it", "user", by)
 		return
 	}
 	if r.PathValue("action") == "revert" {

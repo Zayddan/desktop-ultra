@@ -25,7 +25,7 @@ import (
 // we know exactly when (and how many times) it asks. No % escapes.
 const sudoPrompt = "[desktop-ultra-sudo-prompt]"
 
-var errAdminRequired = httpError{http.StatusForbidden, "administrative access required"}
+var errAdminRequired = httpError{status: http.StatusForbidden, msg: "administrative access required", code: "admin_required"}
 
 // adminSession is the root helper started through sudo for this session.
 type adminSession struct {
@@ -136,7 +136,7 @@ func (s *adminSession) call(ctx context.Context, op string, args any) (json.RawM
 	select {
 	case r := <-ch:
 		if r.Error != "" {
-			return nil, httpError{http.StatusUnprocessableEntity, r.Error}
+			return nil, httpError{status: http.StatusUnprocessableEntity, msg: r.Error}
 		}
 		return json.Marshal(r.Data)
 	case <-ctx.Done():
@@ -193,7 +193,7 @@ func startAdmin(password string) (*adminSession, error) {
 	}
 	if err := cmd.Start(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return nil, httpError{http.StatusNotImplemented, "sudo is not installed on this system"}
+			return nil, httpError{status: http.StatusNotImplemented, msg: "sudo is not installed on this system", code: "no_sudo"}
 		}
 		return nil, err
 	}
@@ -224,18 +224,18 @@ func startAdmin(password string) (*adminSession, error) {
 					if prompts == 1 {
 						io.WriteString(stdin, password+"\n")
 					} else {
-						report(httpError{http.StatusForbidden, "incorrect password"})
+						report(httpError{status: http.StatusForbidden, msg: "incorrect password", code: "bad_password"})
 					}
 				}
 				low := strings.ToLower(text)
 				switch {
 				case strings.Contains(low, "not in the sudoers"), strings.Contains(low, "is not allowed to"),
 					strings.Contains(low, "may not run sudo"), strings.Contains(low, "not allowed to execute"):
-					report(httpError{http.StatusForbidden, "your account is not allowed to use sudo"})
+					report(httpError{status: http.StatusForbidden, msg: "your account is not allowed to use sudo", code: "sudo_not_allowed"})
 				case strings.Contains(low, "a terminal is required"), strings.Contains(low, "no tty present"):
-					report(httpError{http.StatusForbidden, "sudo on this system requires a terminal (requiretty)"})
+					report(httpError{status: http.StatusForbidden, msg: "sudo on this system requires a terminal (requiretty)", code: "sudo_requiretty"})
 				case strings.Contains(low, "incorrect password attempt"):
-					report(httpError{http.StatusForbidden, "incorrect password"})
+					report(httpError{status: http.StatusForbidden, msg: "incorrect password", code: "bad_password"})
 				}
 				if buf.Len() > 64*1024 {
 					buf.Reset()
@@ -254,7 +254,7 @@ func startAdmin(password string) (*adminSession, error) {
 			ready <- sc
 			return
 		}
-		report(httpError{http.StatusForbidden, "could not get administrative access"})
+		report(httpError{status: http.StatusForbidden, msg: "could not get administrative access", code: "admin_failed"})
 	}()
 
 	select {
@@ -337,7 +337,7 @@ func (h *handler) adminUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	a.failures = recent
 	if len(recent) >= 3 && time.Since(recent[len(recent)-1]) < time.Minute {
-		writeErr(w, httpError{http.StatusTooManyRequests, "too many attempts, try again in a minute"})
+		writeErr(w, httpError{status: http.StatusTooManyRequests, msg: "too many attempts, try again in a minute", code: "too_many_attempts_minute"})
 		return
 	}
 	s, err := startAdmin(req.Password)
@@ -346,7 +346,7 @@ func (h *handler) adminUnlock(w http.ResponseWriter, r *http.Request) {
 		if errors.As(err, &he) && he.msg == "incorrect password" {
 			a.failures = append(a.failures, time.Now())
 			if req.Password == "" {
-				err = httpError{http.StatusForbidden, "sudo asks for a password on this account"}
+				err = httpError{status: http.StatusForbidden, msg: "sudo asks for a password on this account", code: "sudo_needs_password"}
 			}
 		}
 		log.Printf("administrative access refused: %v", err)
@@ -392,7 +392,7 @@ func (h *handler) adminCall(ctx context.Context, op string, args any, out any) e
 		if err == nil {
 			raw, err = json.Marshal(data)
 		} else {
-			err = httpError{http.StatusUnprocessableEntity, err.Error()}
+			err = httpError{status: http.StatusUnprocessableEntity, msg: err.Error()}
 		}
 	} else {
 		s := h.admin.current()

@@ -14,11 +14,6 @@ func sysErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error(), "code": "no_systemd"})
 		return
 	}
-	var he httpError
-	if errors.As(err, &he) && he == errAdminRequired {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": he.msg, "code": "admin_required"})
-		return
-	}
 	writeErr(w, err)
 }
 
@@ -94,7 +89,7 @@ func (h *handler) journal(w http.ResponseWriter, r *http.Request) {
 func (h *handler) processes(w http.ResponseWriter, r *http.Request) {
 	snap, err := h.sampler.Sample()
 	if err != nil {
-		sysErr(w, httpError{http.StatusNotImplemented, err.Error()})
+		sysErr(w, httpError{status: http.StatusNotImplemented, msg: err.Error()})
 		return
 	}
 	snap.Processes = filterProcs(snap.Processes, r.URL.Query().Get("all") != "1")
@@ -128,7 +123,7 @@ func (h *handler) signal(w http.ResponseWriter, r *http.Request) {
 	}
 	owner, err := sysmgr.ProcessOwner(pid)
 	if err != nil {
-		writeErr(w, httpError{http.StatusNotFound, err.Error()})
+		writeErr(w, httpError{status: http.StatusNotFound, msg: err.Error()})
 		return
 	}
 	if owner == os.Getuid() {

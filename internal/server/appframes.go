@@ -78,16 +78,16 @@ func (f *appFrames) sweep() {
 func (s *server) appFrameURL(w http.ResponseWriter, r *http.Request) {
 	sess := s.current(r)
 	if sess == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	if r.Header.Get(csrfHeader) == "" {
-		jsonErr(w, http.StatusForbidden, "missing CSRF header")
+		apiErr(w, http.StatusForbidden, "csrf", "missing CSRF header")
 		return
 	}
 	var a struct{ ID string }
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&a) != nil || !apps.ValidID(a.ID) {
-		jsonErr(w, http.StatusBadRequest, "invalid app id")
+		apiErr(w, http.StatusBadRequest, "bad_app_id", "invalid app id")
 		return
 	}
 	writeJSON(w, map[string]string{"base": "/a/" + s.frames.token(sess, a.ID) + "/"})

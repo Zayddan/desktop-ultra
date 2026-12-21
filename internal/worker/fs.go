@@ -45,7 +45,7 @@ func absPath(p string) (string, error) {
 		return "", badRequest("invalid path")
 	}
 	if !filepath.IsAbs(p) {
-		return "", badRequest("path must be absolute")
+		return "", badCode("path_not_absolute", "path must be absolute")
 	}
 	return filepath.Clean(p), nil
 }
@@ -171,11 +171,11 @@ func (h *handler) fsRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if st.IsDir() {
-		writeErr(w, badRequest("is a directory"))
+		writeErr(w, badCode("is_directory", "is a directory"))
 		return
 	}
 	if st.Size() > maxReadSize {
-		writeErr(w, httpError{http.StatusRequestEntityTooLarge, "file too large for the editor"})
+		writeErr(w, httpError{status: http.StatusRequestEntityTooLarge, msg: "file too large for the editor", code: "file_too_large"})
 		return
 	}
 	data, err := os.ReadFile(p)
@@ -184,7 +184,7 @@ func (h *handler) fsRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !isText(data) {
-		writeErr(w, httpError{http.StatusUnsupportedMediaType, "binary file"})
+		writeErr(w, httpError{status: http.StatusUnsupportedMediaType, msg: "binary file", code: "binary_file"})
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -531,7 +531,7 @@ func (h *handler) fsMove(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		if isWithin(dst, src) {
-			return badRequest("cannot move a folder into itself")
+			return badCode("move_into_itself", "cannot move a folder into itself")
 		}
 		return moveOne(src, dst)
 	})
@@ -541,7 +541,7 @@ func (h *handler) fsCopy(w http.ResponseWriter, r *http.Request) {
 	h.batch(w, r, func(src, dest string) error {
 		dst := uniquePath(dest, filepath.Base(src))
 		if isWithin(dst, src) {
-			return badRequest("cannot copy a folder into itself")
+			return badCode("copy_into_itself", "cannot copy a folder into itself")
 		}
 		return copyTree(src, dst)
 	})
@@ -550,7 +550,7 @@ func (h *handler) fsCopy(w http.ResponseWriter, r *http.Request) {
 func (h *handler) fsDelete(w http.ResponseWriter, r *http.Request) {
 	h.batch(w, r, func(src, _ string) error {
 		if src == "/" {
-			return badRequest("refusing to delete /")
+			return badCode("delete_root", "refusing to delete /")
 		}
 		if _, err := os.Lstat(src); err != nil {
 			return err
@@ -689,7 +689,7 @@ func (h *handler) fsRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	ctype, ok := viewable[strings.ToLower(filepath.Ext(p))]
 	if !ok {
-		writeErr(w, httpError{http.StatusUnsupportedMediaType, "this kind of file can't be previewed"})
+		writeErr(w, httpError{status: http.StatusUnsupportedMediaType, msg: "this kind of file can't be previewed", code: "not_previewable"})
 		return
 	}
 	f, err := os.Open(p)
@@ -704,7 +704,7 @@ func (h *handler) fsRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if st.IsDir() {
-		writeErr(w, badRequest("is a directory"))
+		writeErr(w, badCode("is_directory", "is a directory"))
 		return
 	}
 	hd := w.Header()
@@ -730,7 +730,7 @@ func realPath(p string) (string, error) {
 			return filepath.Join(r, rest), nil
 		}
 		if _, err := os.Lstat(cur); err == nil {
-			return "", badRequest(cur + " is a link that leads nowhere")
+			return "", badCode("broken_link", cur+" is a link that leads nowhere", "path", cur)
 		}
 		parent := filepath.Dir(cur)
 		if parent == cur {

@@ -2,6 +2,7 @@ package worker
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -51,7 +52,7 @@ func readPackagesBody(w http.ResponseWriter, r *http.Request) (*packagesBody, bo
 	}
 	for _, p := range b.Packages {
 		if !sysmgr.ValidPackage(p) {
-			writeErr(w, badRequest("invalid package name"))
+			writeErr(w, badCode("bad_package_name", "invalid package name"))
 			return nil, false
 		}
 	}
@@ -97,7 +98,7 @@ func (h *handler) packageJob(w http.ResponseWriter, r *http.Request) {
 	since = max(since, 0)
 	var j *sysmgr.PackageJob
 	if err := h.adminCall(r.Context(), "packages-job-status", map[string]int{"since": since}, &j); err != nil {
-		if err != errAdminRequired {
+		if !errors.Is(err, errAdminRequired) {
 			sysErr(w, err)
 			return
 		}

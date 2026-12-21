@@ -35,10 +35,10 @@ func (h *handler) fsTrash(w http.ResponseWriter, r *http.Request) {
 	}
 	h.batch(w, r, func(src, _ string) error {
 		if src == "/" || src == h.env.Home {
-			return badRequest("refusing to trash " + src)
+			return badCode("trash_refused", "refusing to trash "+src, "path", src)
 		}
 		if isWithin(src, filepath.Dir(files)) {
-			return badRequest("already in the Trash")
+			return badCode("already_in_trash", "already in the Trash")
 		}
 		if _, err := os.Lstat(src); err != nil {
 			return err
@@ -72,7 +72,7 @@ func (h *handler) fsRestore(w http.ResponseWriter, r *http.Request) {
 	files, info := h.trashDirs()
 	h.batch(w, r, func(src, _ string) error {
 		if filepath.Dir(src) != files {
-			return badRequest("not in the Trash: " + src)
+			return badCode("not_in_trash", "not in the Trash: "+src, "path", src)
 		}
 		name := filepath.Base(src)
 		orig, err := readTrashInfo(filepath.Join(info, name+".trashinfo"))
@@ -147,7 +147,7 @@ func (h *handler) fsThumb(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil || st.IsDir() || st.Size() > maxThumbSize {
-		writeErr(w, httpError{http.StatusUnsupportedMediaType, "not a previewable image"})
+		writeErr(w, httpError{status: http.StatusUnsupportedMediaType, msg: "not a previewable image", code: "not_previewable"})
 		return
 	}
 	head := make([]byte, 512)
@@ -156,7 +156,7 @@ func (h *handler) fsThumb(w http.ResponseWriter, r *http.Request) {
 	switch ctype {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp":
 	default:
-		writeErr(w, httpError{http.StatusUnsupportedMediaType, "not a previewable image"})
+		writeErr(w, httpError{status: http.StatusUnsupportedMediaType, msg: "not a previewable image", code: "not_previewable"})
 		return
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {

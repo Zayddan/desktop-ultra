@@ -9,12 +9,12 @@ import (
 
 func (s *server) historyGet(w http.ResponseWriter, r *http.Request) {
 	if s.current(r) == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	out, ok := s.history.Query(r.URL.Query().Get("range"), time.Now())
 	if !ok {
-		jsonErr(w, http.StatusBadRequest, "range: 1h, 24h or 7d")
+		apiErr(w, http.StatusBadRequest, "bad_range", "range: 1h, 24h or 7d")
 		return
 	}
 	writeJSON(w, out)
@@ -22,7 +22,7 @@ func (s *server) historyGet(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) alertsGet(w http.ResponseWriter, r *http.Request) {
 	if s.current(r) == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	s.watcher.Refresh()

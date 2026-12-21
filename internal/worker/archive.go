@@ -44,7 +44,7 @@ func (h *handler) fsCompress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.Paths) == 0 {
-		writeErr(w, badRequest("nothing to compress"))
+		writeErr(w, badCode("nothing_to_compress", "nothing to compress"))
 		return
 	}
 	var srcs []string
@@ -55,7 +55,7 @@ func (h *handler) fsCompress(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if src == "/" {
-			writeErr(w, badRequest("refusing to compress /"))
+			writeErr(w, badCode("compress_root", "refusing to compress /"))
 			return
 		}
 		if _, err := os.Lstat(src); err != nil {
@@ -155,7 +155,7 @@ func (h *handler) fsExtract(w http.ResponseWriter, r *http.Request) {
 	}
 	kind, base := archiveKind(filepath.Base(src))
 	if kind == "" {
-		writeErr(w, badRequest("not an archive Files can open"))
+		writeErr(w, badCode("not_archive", "not an archive Files can open"))
 		return
 	}
 	dir := filepath.Dir(src)
@@ -174,7 +174,7 @@ func (h *handler) fsExtract(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		msg := strings.ReplaceAll(cleanErr(err), tmp+string(filepath.Separator), "")
-		writeErr(w, badRequest(fmt.Sprintf("can't extract %s: %s", filepath.Base(src), msg)))
+		writeErr(w, badCode("extract_failed", fmt.Sprintf("can't extract %s: %s", filepath.Base(src), msg), "name", filepath.Base(src), "detail", msg))
 		return
 	}
 	des, err := os.ReadDir(tmp)
@@ -185,7 +185,7 @@ func (h *handler) fsExtract(w http.ResponseWriter, r *http.Request) {
 	var dst string
 	switch len(des) {
 	case 0:
-		writeErr(w, badRequest("the archive is empty"))
+		writeErr(w, badCode("archive_empty", "the archive is empty"))
 		return
 	case 1:
 		dst = uniqueName(dir, des[0].Name(), des[0].IsDir())

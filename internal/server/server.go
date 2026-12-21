@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -257,19 +258,19 @@ const failTime = 3500 * time.Millisecond
 
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get(csrfHeader) == "" {
-		jsonErr(w, http.StatusForbidden, "missing CSRF header")
+		apiErr(w, http.StatusForbidden, "csrf", "missing CSRF header")
 		return
 	}
 	var req struct{ Username, Password string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-		jsonErr(w, http.StatusBadRequest, "invalid request")
+		apiErr(w, http.StatusBadRequest, "bad_request", "invalid request")
 		return
 	}
 	ip := s.clientIP(r)
 	start := time.Now()
 	if wait := s.limiter.blocked(ip, req.Username); wait > 0 {
 		w.Header().Set("Retry-After", itoa(int(wait.Seconds())+1))
-		jsonErr(w, http.StatusTooManyRequests, "too many attempts, try again in "+wait.Round(time.Second).String())
+		tooMany(w, wait)
 		return
 	}
 
@@ -282,7 +283,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		s.audit(e)
 		s.limiter.fail(ip, req.Username)
 		time.Sleep(time.Until(start.Add(failTime)))
-		jsonErr(w, http.StatusUnauthorized, "incorrect username or password")
+		apiErr(w, http.StatusUnauthorized, "bad_credentials", "incorrect username or password")
 	}
 
 	var u *sysuser.Info
@@ -341,7 +342,7 @@ func (s *server) startSession(w http.ResponseWriter, u *sysuser.Info, ip, how st
 	worker, err := spawn.Start(u, s.cfg.RunDir, ip)
 	if err != nil {
 		log.Printf("cannot start worker for %s: %v", u.Name, err)
-		jsonErr(w, http.StatusInternalServerError, "could not start your session")
+		apiErr(w, http.StatusInternalServerError, "session_start_failed", "could not start your session")
 		return
 	}
 	s.addSession(w, u, worker, ip, how)
@@ -382,7 +383,7 @@ func (s *server) hello(w http.ResponseWriter, r *http.Request) {
 // no touch(): polling must not keep an idle session alive
 func (s *server) buildInfo(w http.ResponseWriter, r *http.Request) {
 	if s.current(r) == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -406,7 +407,7 @@ func entryScript(dist fs.FS) string {
 func (s *server) sessionInfo(w http.ResponseWriter, r *http.Request) {
 	sess := s.current(r)
 	if sess == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	sess.touch()
@@ -436,16 +437,16 @@ func (s *server) current(r *http.Request) *session {
 func (s *server) proxy(w http.ResponseWriter, r *http.Request) {
 	sess := s.current(r)
 	if sess == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	if isWebSocket(r) {
 		if !s.sameOrigin(r) {
-			jsonErr(w, http.StatusForbidden, "bad origin")
+			apiErr(w, http.StatusForbidden, "bad_origin", "bad origin")
 			return
 		}
 	} else if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(csrfHeader) == "" {
-		jsonErr(w, http.StatusForbidden, "missing CSRF header")
+		apiErr(w, http.StatusForbidden, "csrf", "missing CSRF header")
 		return
 	}
 	sess.touch()
@@ -563,6 +564,28 @@ func jsonErr(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+// apiErr sends msg in English with a code the interface translates
+// ("errors.<code>" in web/src/locales), args filling its {placeholders}.
+// args are key, value pairs.
+func apiErr(w http.ResponseWriter, status int, code, msg string, args ...any) {
+	body := map[string]any{"error": msg, "code": code}
+	if len(args) > 0 {
+		m := map[string]any{}
+		for i := 0; i+1 < len(args); i += 2 {
+			m[fmt.Sprint(args[i])] = args[i+1]
+		}
+		body["args"] = m
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(body)
+}
+
+func tooMany(w http.ResponseWriter, wait time.Duration) {
+	secs := int(wait.Round(time.Second).Seconds())
+	apiErr(w, http.StatusTooManyRequests, "too_many_attempts", "too many attempts, try again in "+wait.Round(time.Second).String(), "seconds", secs)
 }
 
 func itoa(n int) string {

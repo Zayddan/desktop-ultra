@@ -103,7 +103,7 @@ func (h *handler) composeValidate(w http.ResponseWriter, r *http.Request) {
 	err = cmd.Run()
 	msg := strings.TrimSpace(out.String())
 	if errors.Is(err, exec.ErrNotFound) {
-		writeErr(w, httpError{http.StatusServiceUnavailable, "the docker command isn't installed"})
+		writeErr(w, httpError{status: http.StatusServiceUnavailable, msg: "the docker command isn't installed", code: "no_docker_cli"})
 		return
 	}
 	if err != nil {
@@ -132,7 +132,7 @@ func (h *handler) composeAction(w http.ResponseWriter, r *http.Request) {
 	}
 	p := b.Project
 	if _, err := os.Stat(p.File); errors.Is(err, os.ErrNotExist) {
-		writeErr(w, badRequest("there's no "+p.File))
+		writeErr(w, badCode("no_compose_file", "there's no "+p.File, "file", p.File))
 		return
 	}
 	h.docker.mu.Lock()
@@ -141,7 +141,7 @@ func (h *handler) composeAction(w http.ResponseWriter, r *http.Request) {
 	}
 	if j := h.docker.compose[p.Name]; j != nil && j.Running && !j.admin {
 		h.docker.mu.Unlock()
-		writeErr(w, httpError{http.StatusConflict, p.Name + " is busy with another job"})
+		writeErr(w, httpError{status: http.StatusConflict, msg: p.Name + " is busy with another job"})
 		return
 	}
 	h.docker.mu.Unlock()
@@ -191,7 +191,7 @@ func (h *handler) composeAction(w http.ResponseWriter, r *http.Request) {
 func (h *handler) composeJobStatus(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("project")
 	if !docker.ValidProjectName(name) {
-		writeErr(w, badRequest("invalid project name"))
+		writeErr(w, badCode("bad_project_name", "invalid project name"))
 		return
 	}
 	since, _ := strconv.Atoi(r.URL.Query().Get("since"))

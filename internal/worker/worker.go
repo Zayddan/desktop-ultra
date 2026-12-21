@@ -6,6 +6,7 @@ package worker
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
@@ -208,30 +209,87 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// writeErr sends the error in English, with a code the interface
+// translates ("errors.<code>" in web/src/locales) when it has one.
 func writeErr(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
+	code := ""
+	var args map[string]any
 	var he httpError
 	switch {
 	case errors.As(err, &he):
-		status = he.status
+		status, code, args = he.status, he.code, he.args
 	case errors.Is(err, fs.ErrNotExist):
-		status = http.StatusNotFound
+		status, code = http.StatusNotFound, "not_found"
 	case errors.Is(err, fs.ErrPermission):
-		status = http.StatusForbidden
+		status, code = http.StatusForbidden, "permission_denied"
 	case errors.Is(err, fs.ErrExist):
-		status = http.StatusConflict
+		status, code = http.StatusConflict, "exists"
+	case errors.Is(err, syscall.ENOSPC):
+		code = "no_space"
+	case errors.Is(err, syscall.ENOTEMPTY):
+		status, code = http.StatusConflict, "not_empty"
 	}
-	writeJSON(w, status, map[string]string{"error": cleanErr(err)})
+	if code != "" && args == nil {
+		if p := errPath(err); p != "" {
+			args = map[string]any{"path": p}
+		}
+	}
+	body := map[string]any{"error": cleanErr(err)}
+	if code != "" {
+		body["code"] = code
+	}
+	if args != nil {
+		body["args"] = args
+	}
+	writeJSON(w, status, body)
+}
+
+func errPath(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Path
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) {
+		return le.New
+	}
+	return ""
 }
 
 type httpError struct {
 	status int
 	msg    string
+	code   string
+	args   map[string]any
+}
+
+// codedError: msg in English, code and args for the interface's translation.
+func codedError(status int, code, msg string, args map[string]any) error {
+	return httpError{status, msg, code, args}
 }
 
 func (e httpError) Error() string { return e.msg }
 
-func badRequest(msg string) error { return httpError{http.StatusBadRequest, msg} }
+// Is matches errors by code (httpError holds a map, so == can't compare them).
+func (e httpError) Is(target error) bool {
+	t, ok := target.(httpError)
+	return ok && t.code != "" && t.code == e.code
+}
+
+func badRequest(msg string) error { return httpError{status: http.StatusBadRequest, msg: msg} }
+
+// badCode is a bad request the interface can translate: args are key/value pairs.
+func badCode(code, msg string, args ...any) error {
+	var a map[string]any
+	if len(args) > 0 {
+		a = map[string]any{}
+		for i := 0; i+1 < len(args); i += 2 {
+			a[fmt.Sprint(args[i])] = args[i+1]
+		}
+	}
+	return httpError{status: http.StatusBadRequest, msg: msg, code: code, args: a}
+}
 
 // cleanErr turns *PathError & co into a short message.
 func cleanErr(err error) string {

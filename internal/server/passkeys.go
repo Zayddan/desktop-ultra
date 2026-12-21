@@ -221,11 +221,11 @@ func newWebAuthn(origin, rpID string) (*webauthn.WebAuthn, error) {
 
 func (s *server) passkeyReady(w http.ResponseWriter, r *http.Request) (*webauthn.WebAuthn, string, string, bool) {
 	if r.Header.Get(csrfHeader) == "" {
-		jsonErr(w, http.StatusForbidden, "missing CSRF header")
+		apiErr(w, http.StatusForbidden, "csrf", "missing CSRF header")
 		return nil, "", "", false
 	}
 	if s.passkeys.broken != nil {
-		jsonErr(w, http.StatusServiceUnavailable, "passkeys are unavailable on this server (see the daemon log)")
+		apiErr(w, http.StatusServiceUnavailable, "passkeys_unavailable", "passkeys are unavailable on this server (see the daemon log)")
 		return nil, "", "", false
 	}
 	origin, rpID, err := s.passkeyOrigin(r)
@@ -235,7 +235,7 @@ func (s *server) passkeyReady(w http.ResponseWriter, r *http.Request) (*webauthn
 	}
 	wa, err := newWebAuthn(origin, rpID)
 	if err != nil {
-		jsonErr(w, http.StatusBadRequest, "passkeys are not available at this address: "+err.Error())
+		apiErr(w, http.StatusBadRequest, "passkey_bad_address", "passkeys are not available at this address: "+err.Error(), "detail", err.Error())
 		return nil, "", "", false
 	}
 	return wa, origin, rpID, true
@@ -247,7 +247,7 @@ func (s *server) passkeyLoginBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if wait := s.limiter.blocked(s.clientIP(r), ":passkey"); wait > 0 {
-		jsonErr(w, http.StatusTooManyRequests, "too many attempts, try again in "+wait.Round(time.Second).String())
+		tooMany(w, wait)
 		return
 	}
 	assertion, data, err := wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationRequired))
@@ -265,7 +265,7 @@ func (s *server) passkeyLoginBegin(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get(csrfHeader) == "" {
-		jsonErr(w, http.StatusForbidden, "missing CSRF header")
+		apiErr(w, http.StatusForbidden, "csrf", "missing CSRF header")
 		return
 	}
 	var req struct {
@@ -273,33 +273,33 @@ func (s *server) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		Credential json.RawMessage
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, passkeyBodyMax)).Decode(&req); err != nil {
-		jsonErr(w, http.StatusBadRequest, "invalid request")
+		apiErr(w, http.StatusBadRequest, "bad_request", "invalid request")
 		return
 	}
 	ip := s.clientIP(r)
 	if wait := s.limiter.blocked(ip, ":passkey"); wait > 0 {
-		jsonErr(w, http.StatusTooManyRequests, "too many attempts, try again in "+wait.Round(time.Second).String())
+		tooMany(w, wait)
 		return
 	}
-	fail := func(reason, msg string) {
+	fail := func(reason, code, msg string) {
 		log.Printf("passkey sign-in refused from %s: %s", ip, reason)
 		s.audit(audit.Entry{Kind: audit.SignInFailed, Method: "passkey", From: ip})
 		s.limiter.fail(ip, ":passkey")
-		jsonErr(w, http.StatusUnauthorized, msg)
+		apiErr(w, http.StatusUnauthorized, code, msg)
 	}
 	c := s.passkeys.takeCeremony(req.ID)
 	if c == nil || c.register {
-		fail("unknown or expired request", "the passkey request expired, try again")
+		fail("unknown or expired request", "passkey_expired", "the passkey request expired, try again")
 		return
 	}
 	wa, err := newWebAuthn(c.origin, c.rpID)
 	if err != nil {
-		fail(err.Error(), "passkeys are not available at this address")
+		fail(err.Error(), "passkey_bad_address", "passkeys are not available at this address")
 		return
 	}
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(req.Credential)
 	if err != nil {
-		fail("parse: "+err.Error(), "the passkey response was invalid")
+		fail("parse: "+err.Error(), "passkey_invalid", "the passkey response was invalid")
 		return
 	}
 
@@ -327,14 +327,14 @@ func (s *server) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	_, cred, err := wa.ValidatePasskeyLogin(handler, c.data, parsed)
 	if err != nil || found == nil {
 		if unknown {
-			fail("unknown passkey", "this passkey is not registered on this server (it may have been removed)")
+			fail("unknown passkey", "passkey_unknown", "this passkey is not registered on this server (it may have been removed)")
 		} else {
-			fail(fmt.Sprint(err), "this passkey was not accepted")
+			fail(fmt.Sprint(err), "passkey_refused", "this passkey was not accepted")
 		}
 		return
 	}
 	if cred.Authenticator.CloneWarning {
-		fail("signature counter went backwards for "+found.u.Name+": possible cloned authenticator", "this passkey was refused (possible copy of the authenticator); sign in another way and remove it")
+		fail("signature counter went backwards for "+found.u.Name+": possible cloned authenticator", "passkey_cloned", "this passkey was refused (possible copy of the authenticator); sign in another way and remove it")
 		return
 	}
 
@@ -357,18 +357,18 @@ func (s *server) passkeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 	var fresh *sysuser.Info
 	if s.cfg.Dev {
 		if found.u.Name != s.devUser.Name {
-			fail("dev mode only accepts "+s.devUser.Name, "this account cannot sign in")
+			fail("dev mode only accepts "+s.devUser.Name, "account_cannot_sign_in", "this account cannot sign in")
 			return
 		}
 		fresh = s.devUser
 	} else {
 		fresh, err = sysuser.Lookup(found.u.Name)
 		if err != nil || fresh.UID != found.uid || !fresh.CanLogin() || (fresh.UID == "0" && !s.cfg.AllowRoot) {
-			fail("account "+found.u.Name+" can no longer sign in", "this account cannot sign in")
+			fail("account "+found.u.Name+" can no longer sign in", "account_cannot_sign_in", "this account cannot sign in")
 			return
 		}
 		if err := auth.CheckAccount(s.cfg.PAMService, fresh.Name); err != nil {
-			fail("account "+fresh.Name+": "+err.Error(), "this account cannot sign in")
+			fail("account "+fresh.Name+": "+err.Error(), "account_cannot_sign_in", "this account cannot sign in")
 			return
 		}
 	}
@@ -397,7 +397,7 @@ func info(k *passkey) passkeyInfo {
 func (s *server) passkeyList(w http.ResponseWriter, r *http.Request) {
 	sess := s.current(r)
 	if sess == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	out := []passkeyInfo{}
@@ -414,7 +414,7 @@ func (s *server) passkeyList(w http.ResponseWriter, r *http.Request) {
 func (s *server) passkeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	sess := s.current(r)
 	if sess == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	wa, origin, rpID, ok := s.passkeyReady(w, r)
@@ -431,7 +431,7 @@ func (s *server) passkeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	user.u.Name = sess.user.Name
 	s.passkeys.mu.Unlock()
 	if len(user.u.Keys) >= maxPasskeys {
-		jsonErr(w, http.StatusBadRequest, fmt.Sprintf("you already have %d passkeys: remove one first", maxPasskeys))
+		apiErr(w, http.StatusBadRequest, "passkey_limit", fmt.Sprintf("you already have %d passkeys: remove one first", maxPasskeys), "max", maxPasskeys)
 		return
 	}
 	creation, data, err := wa.BeginRegistration(user,
@@ -451,11 +451,11 @@ func (s *server) passkeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
 func (s *server) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	sess := s.current(r)
 	if sess == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	if r.Header.Get(csrfHeader) == "" {
-		jsonErr(w, http.StatusForbidden, "missing CSRF header")
+		apiErr(w, http.StatusForbidden, "csrf", "missing CSRF header")
 		return
 	}
 	var req struct {
@@ -464,12 +464,12 @@ func (s *server) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 		Credential json.RawMessage
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, passkeyBodyMax)).Decode(&req); err != nil {
-		jsonErr(w, http.StatusBadRequest, "invalid request")
+		apiErr(w, http.StatusBadRequest, "bad_request", "invalid request")
 		return
 	}
 	c := s.passkeys.takeCeremony(req.ID)
 	if c == nil || !c.register || c.uid != sess.user.UID {
-		jsonErr(w, http.StatusBadRequest, "the passkey request expired, try again")
+		apiErr(w, http.StatusBadRequest, "passkey_expired", "the passkey request expired, try again")
 		return
 	}
 	wa, err := newWebAuthn(c.origin, c.rpID)
@@ -479,14 +479,14 @@ func (s *server) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(req.Credential)
 	if err != nil {
-		jsonErr(w, http.StatusBadRequest, "the passkey response was invalid")
+		apiErr(w, http.StatusBadRequest, "passkey_invalid", "the passkey response was invalid")
 		return
 	}
 	user := &waUser{uid: c.uid, u: *c.user, rpID: c.rpID}
 	cred, err := wa.CreateCredential(user, c.data, parsed)
 	if err != nil {
 		log.Printf("passkey registration failed for %s: %v", sess.user.Name, err)
-		jsonErr(w, http.StatusBadRequest, "the passkey could not be added")
+		apiErr(w, http.StatusBadRequest, "passkey_not_added", "the passkey could not be added")
 		return
 	}
 	k := &passkey{
@@ -504,27 +504,27 @@ func (s *server) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 		u = &pkUser{Name: sess.user.Name, Handle: c.user.Handle}
 		s.passkeys.users[c.uid] = u
 	} else if !bytes.Equal(u.Handle, c.user.Handle) {
-		jsonErr(w, http.StatusConflict, "your passkeys changed meanwhile, try again")
+		apiErr(w, http.StatusConflict, "passkeys_changed", "your passkeys changed meanwhile, try again")
 		return
 	}
 	u.Name = sess.user.Name
 	for _, x := range s.passkeys.users {
 		for _, y := range x.Keys {
 			if y.ID == k.ID {
-				jsonErr(w, http.StatusConflict, "this passkey is already registered")
+				apiErr(w, http.StatusConflict, "passkey_exists", "this passkey is already registered")
 				return
 			}
 		}
 	}
 	if len(u.Keys) >= maxPasskeys {
-		jsonErr(w, http.StatusBadRequest, fmt.Sprintf("you already have %d passkeys: remove one first", maxPasskeys))
+		apiErr(w, http.StatusBadRequest, "passkey_limit", fmt.Sprintf("you already have %d passkeys: remove one first", maxPasskeys), "max", maxPasskeys)
 		return
 	}
 	u.Keys = append(u.Keys, k)
 	if err := s.passkeys.save(); err != nil {
 		u.Keys = u.Keys[:len(u.Keys)-1]
 		log.Printf("passkeys: save: %v", err)
-		jsonErr(w, http.StatusInternalServerError, "could not save the passkey")
+		apiErr(w, http.StatusInternalServerError, "passkey_save_failed", "could not save the passkey")
 		return
 	}
 	log.Printf("passkey %q added for %s (%s)", k.Name, sess.user.Name, k.RPID)
@@ -537,18 +537,18 @@ func (s *server) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 func (s *server) passkeyEdit(w http.ResponseWriter, r *http.Request) {
 	sess := s.current(r)
 	if sess == nil {
-		jsonErr(w, http.StatusUnauthorized, "not logged in")
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
 		return
 	}
 	if r.Header.Get(csrfHeader) == "" {
-		jsonErr(w, http.StatusForbidden, "missing CSRF header")
+		apiErr(w, http.StatusForbidden, "csrf", "missing CSRF header")
 		return
 	}
 	var name string
 	if r.Method == http.MethodPatch {
 		var req struct{ Name string }
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-			jsonErr(w, http.StatusBadRequest, "invalid request")
+			apiErr(w, http.StatusBadRequest, "bad_request", "invalid request")
 			return
 		}
 		name = cleanName(req.Name)
@@ -567,7 +567,7 @@ func (s *server) passkeyEdit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if idx < 0 {
-		jsonErr(w, http.StatusNotFound, "no such passkey")
+		apiErr(w, http.StatusNotFound, "passkey_not_found", "no such passkey")
 		return
 	}
 	k := u.Keys[idx]
@@ -584,7 +584,7 @@ func (s *server) passkeyEdit(w http.ResponseWriter, r *http.Request) {
 			*k = before
 		}
 		log.Printf("passkeys: save: %v", err)
-		jsonErr(w, http.StatusInternalServerError, "could not save the change")
+		apiErr(w, http.StatusInternalServerError, "save_failed", "could not save the change")
 		return
 	}
 	if r.Method == http.MethodDelete {
