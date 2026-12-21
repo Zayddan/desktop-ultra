@@ -21,6 +21,7 @@ to use.
 - **Containers**: Docker containers, images, volumes and **Compose** projects, with a live-checked editor
 - **Software Update** and **Packages** with apt or dnf, no command to type
 - **Activity**, **Disks**, **Network**, **Users & Groups**, and desktop widgets for them
+- See **what fills a disk**, folder by folder, and open or close ports in the **firewall** (ufw, firewalld)
 - **Administrative access** through `sudo`, only when you unlock it
 - Sign in with a **passkey**, a one-time link from SSH, or a password where SSH accepts one
 - Community **apps**, each in its own sandbox
