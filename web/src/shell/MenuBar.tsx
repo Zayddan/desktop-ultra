@@ -4,7 +4,8 @@ import { api } from "../api";
 import { apps, launch } from "../apps/registry";
 import { newFolder, newTextFile, pickAndUpload, uploading } from "../fileops";
 import { darkMode, homeDir, session, setSession, setTheme, setWallpaper, uiPrefs, setUiPrefs, saveUiPrefs, type Theme } from "../state";
-import { IconAuto, IconMoon, IconSearch, IconSliders, IconSun, IconUnlock, LogoMark } from "../ui/icons";
+import { IconAuto, IconMoon, IconSearch, IconSliders, IconSun, IconUnlock, IconWarning, LogoMark } from "../ui/icons";
+import { alerts, askNotifications, canAskNotifications, openAlert } from "../alerts";
 import { openPasskeys } from "../passkeys";
 import { adminStatus, adminUnlocked, lockAdmin, requestAdmin } from "../admin";
 import { closeMenu, confirmAction, menuOpen, openMenuAt, type MenuItem } from "../ui/overlays";
@@ -374,6 +375,22 @@ export default function MenuBar() {
           >
             <IconUnlock size={13} />
             <span>Admin</span>
+          </button>
+        </Show>
+        <Show when={alerts().length}>
+          <button
+            class={["mb-item mb-alerts", { critical: alerts().some((a) => a.critical) }]}
+            title="Alerts"
+            onClick={(e) =>
+              open("alerts", e.currentTarget, [
+                { header: "Alerts" },
+                ...alerts().map((a): MenuItem => ({ label: a.text, action: () => openAlert(a) })),
+                ...(canAskNotifications() ? ["separator" as const, { label: "Notify Me in the Background…", action: askNotifications }] : []),
+              ])
+            }
+          >
+            <IconWarning size={13} />
+            <span>{alerts().length}</span>
           </button>
         </Show>
         <button class="mb-item mb-icon" onClick={openSpotlight} aria-label="Search">

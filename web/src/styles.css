@@ -851,6 +851,9 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 
 .mb-admin { background: var(--accent); color: #fff; gap: 5px; padding: 0 9px; font-size: 12px; font-weight: 600; text-shadow: none; }
 .mb-admin:hover, .mb-admin.open { background: var(--accent-hover); }
+.mb-alerts { gap: 4px; padding: 0 8px; font-size: 12px; font-weight: 600; color: var(--warn); }
+.mb-alerts.critical { color: var(--danger); }
+.mb-alerts.open { color: #fff; }
 .admin-modal { width: 320px; }
 .admin-modal.shake { animation: shake 0.45s; }
 .admin-error { margin: 0; font-size: 12px; font-weight: 600; color: var(--st-err); }

@@ -22,6 +22,7 @@ import { loadInstalledApps } from "./installed";
 import { loadAppPrefs } from "./applist";
 import { loadWidgetPrefs, widgetsLoaded } from "./widgets";
 import { watchUpdates } from "./packages";
+import { watchAlerts } from "./alerts";
 import { WidgetGalleryHost, WidgetLayer } from "./shell/widgets/Widgets";
 import { PendingSettingsHost } from "./apps/Settings";
 
@@ -33,6 +34,7 @@ export default function Desktop() {
     loadFolderPrefs();
     loadWidgetPrefs();
     watchUpdates();
+    watchAlerts();
     refreshAdmin();
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
