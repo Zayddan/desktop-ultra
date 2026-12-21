@@ -302,7 +302,7 @@ export default function Containers(props: { win: WinState }) {
 
   const running = () => (list() ?? []).filter(isUp).length;
 
-  useMenus(props.win, () => [
+  useMenus(() => props.win, () => [
     {
       label: "File",
       items: () => [

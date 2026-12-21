@@ -194,7 +194,7 @@ export default function Services(props: { win: WinState }) {
   const since = () => parseTs(isActive() ? detail()?.ActiveEnterTimestamp : detail()?.InactiveEnterTimestamp);
 
   let search: HTMLInputElement | undefined;
-  useMenus(props.win, () => {
+  useMenus(() => props.win, () => {
     const none = !detail() || !!busy();
     return [
       editMenu(() => search?.focus()),

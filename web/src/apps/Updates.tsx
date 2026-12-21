@@ -70,7 +70,7 @@ export default function Updates(props: { win: WinState }) {
     return onJobDone(() => load());
   });
 
-  useMenus(props.win, () => {
+  useMenus(() => props.win, () => {
     const managed = !!info()?.manager;
     return [
       {

@@ -124,7 +124,7 @@ export default function Activity(props: { win: WinState }) {
     sample(!v);
   };
 
-  useMenus(props.win, () => {
+  useMenus(() => props.win, () => {
     const p = selectedProc();
     return [
       editMenu(() => search?.focus()),

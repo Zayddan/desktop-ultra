@@ -106,7 +106,7 @@ export default function Network(props: { win: WinState }) {
   };
 
   let portSearch: HTMLInputElement | undefined;
-  useMenus(props.win, () => [
+  useMenus(() => props.win, () => [
     editMenu(() => {
       setTab("ports");
       queueMicrotask(() => portSearch?.focus());

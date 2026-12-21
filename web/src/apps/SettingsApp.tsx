@@ -38,7 +38,7 @@ export default function SettingsApp(props: { win: WinState }) {
     }
   );
 
-  useMenus(props.win, () => [
+  useMenus(() => props.win, () => [
     editMenu(),
     { label: "View", items: () => PANES.map((p) => ({ label: p.label, checked: pane() === p.id, action: () => setPane(p.id) })) },
   ]);

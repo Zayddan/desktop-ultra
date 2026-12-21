@@ -66,7 +66,7 @@ export default function Code(props: { win: WinState }) {
     }
   );
 
-  useMenus(props.win, () => [
+  useMenus(() => props.win, () => [
     {
       label: "File",
       items: () => [

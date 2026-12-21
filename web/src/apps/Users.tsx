@@ -153,7 +153,7 @@ export default function Users(props: { win: WinState }) {
   }
 
   let search: HTMLInputElement | undefined;
-  useMenus(props.win, () => {
+  useMenus(() => props.win, () => {
     const u = tab() === "users" ? user() : null;
     const g = tab() === "groups" ? group() : null;
     const admin = data()?.adminGroup;

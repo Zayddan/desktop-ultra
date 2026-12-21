@@ -109,7 +109,7 @@ export default function Packages(props: { win: WinState }) {
   });
 
   let searchEl: HTMLInputElement | undefined;
-  useMenus(props.win, () => [
+  useMenus(() => props.win, () => [
     editMenu(() => searchEl?.focus()),
     {
       label: "View",

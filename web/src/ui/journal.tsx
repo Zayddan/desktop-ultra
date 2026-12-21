@@ -139,21 +139,20 @@ export default function JournalView(props: {
   });
 
   let filterEl: HTMLInputElement | undefined;
-  if (props.win)
-    useMenus(props.win, () => [
-      { label: "File", items: () => [{ label: "New Logs Window", action: () => launch("logs") }] },
-      editMenu(() => filterEl?.focus()),
-      {
-        label: "View",
-        items: () => [
-          { label: "Level", submenu: PRIORITIES.map((p) => ({ label: p.label, checked: priority() === p.value, action: () => setPriority(p.value) })) },
-          { label: "Time", submenu: RANGES.map((r) => ({ label: r.label, checked: range() === r.value, action: () => setRange(r.value) })) },
-          "separator",
-          { label: "Follow New Entries", checked: follow(), action: () => (setFollow((v) => !v), toBottom()) },
-          { label: "Jump to Latest", action: toBottom },
-        ],
-      },
-    ]);
+  useMenus(() => props.win, () => [
+    { label: "File", items: () => [{ label: "New Logs Window", action: () => launch("logs") }] },
+    editMenu(() => filterEl?.focus()),
+    {
+      label: "View",
+      items: () => [
+        { label: "Level", submenu: PRIORITIES.map((p) => ({ label: p.label, checked: priority() === p.value, action: () => setPriority(p.value) })) },
+        { label: "Time", submenu: RANGES.map((r) => ({ label: r.label, checked: range() === r.value, action: () => setRange(r.value) })) },
+        "separator",
+        { label: "Follow New Entries", checked: follow(), action: () => (setFollow((v) => !v), toBottom()) },
+        { label: "Jump to Latest", action: toBottom },
+      ],
+    },
+  ]);
 
   async function unlock() {
     try {

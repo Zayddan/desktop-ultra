@@ -152,7 +152,7 @@ export default function AppsApp(props: { win: WinState }) {
     setTab("catalog");
     if (catalog() === null && hasCatalog()) loadCatalog();
   };
-  useMenus(props.win, () => [
+  useMenus(() => props.win, () => [
     {
       label: "File",
       items: () => [

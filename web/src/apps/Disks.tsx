@@ -51,7 +51,7 @@ export default function Disks(props: { win: WinState }) {
     return () => clearInterval(t);
   });
 
-  useMenus(props.win, () => [
+  useMenus(() => props.win, () => [
     { label: "View", items: () => [{ label: "Refresh", action: load }] },
     {
       label: "Go",

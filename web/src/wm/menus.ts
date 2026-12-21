@@ -62,10 +62,10 @@ async function pasteText() {
 }
 
 /** Show these menus while window `win` is in front, for as long as the component lives. */
-export function useMenus(win: { id: number }, menus: () => AppMenu[]) {
+export function useMenus(win: () => { id: number } | undefined, menus: () => AppMenu[]) {
   createEffect(
-    () => win.id,
-    (id) => provideMenus(id, menus)
+    () => win()?.id,
+    (id) => (id === undefined ? undefined : provideMenus(id, menus))
   );
 }
 
