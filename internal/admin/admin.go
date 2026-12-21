@@ -33,6 +33,7 @@ import (
 
 	"desktop-ultra/internal/apps"
 	"desktop-ultra/internal/config"
+	"desktop-ultra/internal/monitor"
 	"desktop-ultra/internal/selfupdate"
 	"desktop-ultra/internal/sysmgr"
 )
@@ -369,6 +370,25 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 			return nil, errors.New("bad arguments")
 		}
 		return applySettings(a.Path, a.Unit, a.Settings)
+	case "alerts-webhook":
+		var a struct {
+			Path    string
+			Webhook monitor.Webhook
+			Clear   bool
+		}
+		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) || filepath.Ext(a.Path) != ".json" {
+			return nil, errors.New("bad arguments")
+		}
+		return nil, saveWebhook(a.Path, a.Webhook, a.Clear)
+	case "alerts-test":
+		var a struct {
+			Path    string
+			Webhook monitor.Webhook
+		}
+		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) || filepath.Ext(a.Path) != ".json" {
+			return nil, errors.New("bad arguments")
+		}
+		return nil, testWebhook(ctx, a.Path, a.Webhook)
 	}
 	return nil, fmt.Errorf("unknown operation %q", op)
 }
@@ -442,4 +462,46 @@ func applySettings(path, unit string, s config.Settings) (any, error) {
 		return nil, fmt.Errorf("could not schedule the restart: %s", strings.TrimSpace(string(out)))
 	}
 	return map[string]any{"restartIn": 2, "confirmWithin": int(config.ConfirmWindow.Seconds())}, nil
+}
+
+// saveWebhook keeps the saved address when none is given: the app never
+// sees it again once saved.
+func saveWebhook(configPath string, w monitor.Webhook, clear bool) error {
+	path := monitor.WebhookPath(configPath)
+	if clear {
+		log.Printf("alerts webhook removed")
+		return monitor.SaveWebhook(path, monitor.Webhook{})
+	}
+	if w.URL == "" {
+		old, err := monitor.LoadWebhook(path)
+		if err != nil {
+			return err
+		}
+		if old.URL == "" {
+			return errors.New("webhook: an http:// or https:// address")
+		}
+		w.URL = old.URL
+	}
+	if err := monitor.SaveWebhook(path, w); err != nil {
+		return err
+	}
+	log.Printf("alerts webhook set (%s, %s)", w.Host(), w.Format)
+	return nil
+}
+
+func testWebhook(ctx context.Context, configPath string, w monitor.Webhook) error {
+	if w.URL == "" {
+		old, err := monitor.LoadWebhook(monitor.WebhookPath(configPath))
+		if err != nil {
+			return err
+		}
+		w.URL = old.URL
+	}
+	if err := w.Validate(); err != nil {
+		return err
+	}
+	host, _ := os.Hostname()
+	settings, _ := config.Load(configPath)
+	log.Printf("alerts webhook test (%s)", w.Host())
+	return monitor.Send(ctx, w, monitor.TestMessage(host, settings.PublicURL))
 }

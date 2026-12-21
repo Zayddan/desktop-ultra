@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"desktop-ultra/internal/config"
+	"desktop-ultra/internal/monitor"
 	"desktop-ultra/internal/sysmgr"
 )
 
@@ -285,4 +286,48 @@ func (h *handler) duSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *handler) alertsWebhook(w http.ResponseWriter, r *http.Request) {
+	var a struct {
+		URL      string `json:"url"`
+		Format   string `json:"format"`
+		Resolved bool   `json:"resolved"`
+		Clear    bool   `json:"clear"`
+	}
+	if !decode(w, r, &a) {
+		return
+	}
+	path := os.Getenv("DU_CONFIG")
+	if path == "" {
+		writeErr(w, badRequest("alerts can't be set up in this mode"))
+		return
+	}
+	args := map[string]any{"path": path, "clear": a.Clear, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Resolved: a.Resolved}}
+	if err := h.adminCall(r.Context(), "alerts-webhook", args, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) alertsTest(w http.ResponseWriter, r *http.Request) {
+	var a struct {
+		URL    string `json:"url"`
+		Format string `json:"format"`
+	}
+	if !decode(w, r, &a) {
+		return
+	}
+	path := os.Getenv("DU_CONFIG")
+	if path == "" {
+		writeErr(w, badRequest("alerts can't be set up in this mode"))
+		return
+	}
+	args := map[string]any{"path": path, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format}}
+	if err := h.adminCall(r.Context(), "alerts-test", args, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

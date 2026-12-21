@@ -529,6 +529,31 @@ export interface HistoryRange {
   points: HistoryPoint[];
 }
 
+export type WebhookFormat = "json" | "slack" | "discord" | "ntfy";
+
+export interface WebhookStatus {
+  set: boolean;
+  host?: string;
+  format?: WebhookFormat;
+  resolved?: boolean;
+  lastSent?: number;
+  lastError?: string;
+}
+
+export interface ServerAlert {
+  id: string;
+  text: string;
+  app: string;
+  props?: Record<string, unknown>;
+  critical?: boolean;
+}
+
+export interface AlertsState {
+  alerts: ServerAlert[];
+  checked: boolean;
+  webhook: WebhookStatus;
+}
+
 export interface BlockDev {
   name: string;
   path: string;
@@ -761,6 +786,9 @@ export const api = {
   disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
   usage: (path: string) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`),
   history: (span: HistorySpan) => json<HistoryRange>("GET", `/api/du/history?range=${span}`),
+  alertsState: () => json<AlertsState>("GET", "/api/du/alerts"),
+  setAlertWebhook: (w: { url: string; format: WebhookFormat; resolved: boolean; clear?: boolean }) => json<void>("PUT", "/api/sys/alerts/webhook", w),
+  testAlertWebhook: (w: { url: string; format: WebhookFormat }) => json<void>("POST", "/api/sys/alerts/test", w),
   updates: () => json<UpdatesInfo>("GET", "/api/sys/updates"),
   installedPackages: () => json<{ manager: string; packages: Package[] }>("GET", "/api/sys/packages"),
   searchPackages: (q: string) => json<{ packages: Package[] }>("GET", `/api/sys/packages/search?q=${encodeURIComponent(q)}`),

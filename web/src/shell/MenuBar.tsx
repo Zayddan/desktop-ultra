@@ -385,7 +385,9 @@ export default function MenuBar() {
               open("alerts", e.currentTarget, [
                 { header: "Alerts" },
                 ...alerts().map((a): MenuItem => ({ label: a.text, action: () => openAlert(a) })),
-                ...(canAskNotifications() ? ["separator" as const, { label: "Notify Me in the Background…", action: askNotifications }] : []),
+                "separator",
+                ...(canAskNotifications() ? [{ label: "Notify Me in the Background…", action: askNotifications }] : []),
+                { label: "Alert Settings…", action: () => launch("settings", { pane: "alerts" }) },
               ])
             }
           >

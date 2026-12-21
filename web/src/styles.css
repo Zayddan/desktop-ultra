@@ -1038,6 +1038,8 @@ body > :not(#root) { color-scheme: light; }
 .pref-row { display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 8px 14px; }
 .pref-row + .pref-row { border-top: 0.5px solid var(--separator); }
 .pref-row.stack { flex-direction: column; align-items: stretch; }
+.pref-row.stack .pref-control { max-width: none; }
+.pref-row.stack .pref-control .input { width: 100%; }
 .pref-label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pref-label > span { font-weight: 500; }
 .pref-label small { font-size: 11.5px; color: var(--text-2); }
@@ -1190,6 +1192,8 @@ body > :not(#root) { color-scheme: light; }
 .settings-warn { background: color-mix(in srgb, var(--st-warn) 13%, transparent) !important; }
 .settings-warn > svg { color: var(--st-warn) !important; }
 .settings-foot { margin: 0 4px; font-size: 11px; }
+.alerts-intro { font-size: 12px; line-height: 1.45; }
+.alerts-host { font-family: var(--mono); font-size: 11.5px; }
 .settings-bar {
   display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex: none;
   border-top: 0.5px solid var(--separator); background: var(--titlebar-bg);

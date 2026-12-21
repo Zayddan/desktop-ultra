@@ -227,12 +227,22 @@ that way in the systemd unit shows as locked in the app.
 Running the installer again keeps the file (binary update only), unless
 `DU_RECONFIGURE=1` or other `DU_*` variables are set.
 
-## Activity history
+## Alerts and history
 
-Desktop Ultra keeps a record of the server even when no one is signed in:
-every minute it records CPU, memory, network and disk activity, kept for 7
-days in `/var/lib/desktop-ultra/history.dat` (about 400 KB). **Activity**
-shows it over the last hour, day or week.
+Desktop Ultra keeps watching the server when no one is signed in:
+- every minute it records CPU, memory, network and disk activity, kept for 7
+  days in `/var/lib/desktop-ultra/history.dat` (about 400 KB): **Activity**
+  shows it over the last hour, day or week;
+- every 2 minutes it looks for disks over 90% full, failed services, security
+  updates to install and a restart needed after an update. They show in the
+  menu bar.
+
+In **Settings → Alerts**, an administrator can also send each new alert to a
+webhook: Slack, Discord, [ntfy](https://ntfy.sh) (push notifications on a
+phone) or any service that accepts JSON. The server sends it itself, once per
+problem, and optionally again when the problem is resolved. The address is
+kept in `/etc/desktop-ultra/alerts.json` (root, 0600) and never shown again in
+the app.
 
 ## Signing in
 

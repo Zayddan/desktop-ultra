@@ -1,11 +1,10 @@
 // Server alerts: what needs looking at (a disk filling up, a failed service,
-// security updates). Each one is announced once, then stays in the menu bar
-// until the problem is gone.
+// security updates), found by the server even when no one is signed in. Each
+// one is announced once, then stays in the menu bar until the problem is gone.
 import { createSignal } from "solid-js";
-import { api, type Filesystem } from "./api";
+import { api } from "./api";
 import { launch } from "./apps/registry";
 import type { AppId } from "./wm/store";
-import { updatesInfo } from "./packages";
 import { toast } from "./ui/overlays";
 
 export interface Alert {
@@ -20,39 +19,11 @@ export interface Alert {
 const [list, setList] = createSignal<Alert[]>([]);
 export const alerts = list;
 
-const FULL = 0.9;
-const CRITICAL = 0.97;
-// memory and pseudo filesystems: full means nothing there
-const SKIP_FS = new Set(["tmpfs", "devtmpfs", "squashfs", "overlay", "ramfs", "efivarfs", "iso9660"]);
-
-function diskAlerts(fss: Filesystem[]): Alert[] {
-  const out: Alert[] = [];
-  for (const f of fss) {
-    if (f.readOnly || !f.size || SKIP_FS.has(f.type)) continue;
-    const used = f.used / f.size;
-    if (used < FULL) continue;
-    out.push({
-      id: `disk:${f.mount}`,
-      text: `“${f.mount}” is ${Math.floor(used * 100)}% full`,
-      app: "disks",
-      props: { usage: f.mount },
-      critical: used >= CRITICAL,
-    });
-  }
-  return out;
-}
-
 async function check() {
-  const [disks, services] = await Promise.all([api.disks().catch(() => null), api.services().catch(() => null)]);
-  const next: Alert[] = [];
-  if (disks) next.push(...diskAlerts(disks.filesystems));
-  for (const s of services?.services ?? []) {
-    if (s.active === "failed") next.push({ id: `service:${s.name}`, text: `${s.name.replace(/\.service$/, "")} failed`, app: "services", props: { unit: s.name }, critical: true });
-  }
-  const up = updatesInfo();
-  const security = up?.updates.filter((u) => u.security).length ?? 0;
-  if (security) next.push({ id: "updates:security", text: `${security} security update${security > 1 ? "s" : ""} to install`, app: "updates" });
-  if (up?.rebootRequired) next.push({ id: "updates:reboot", text: "Restart the server to finish updating", app: "updates" });
+  const st = await api.alertsState().catch(() => null);
+  // the server has just started and not looked yet
+  if (!st?.checked) return void setTimeout(check, 20_000);
+  const next = st.alerts.map((a) => ({ ...a, app: a.app as AppId }));
   announce(next);
   setList(next);
 }
@@ -93,6 +64,6 @@ let timer: ReturnType<typeof setInterval> | undefined;
 
 export function watchAlerts() {
   if (timer) return;
-  setTimeout(check, 8000); // after watchUpdates has loaded the updates
+  setTimeout(check, 3000);
   timer = setInterval(check, 2 * 60 * 1000);
 }

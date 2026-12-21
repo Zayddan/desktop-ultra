@@ -1,5 +1,5 @@
 // Settings: the desktop's look and behavior (appearance, wallpaper, Dock,
-// clock), and Desktop Ultra's own server settings.
+// clock), where alerts go, and Desktop Ultra's own server settings.
 import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { api, isImage } from "../api";
@@ -13,18 +13,20 @@ import { toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import ServerSettings from "./Settings";
 import { ServerTime } from "./ServerTime";
+import { AlertSettings } from "./AlertSettings";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
 import { launch } from "./registry";
 import { pickFile } from "../ui/filepicker";
 import { editMenu, useMenus } from "../wm/menus";
 
-type Pane = "appearance" | "wallpaper" | "dock" | "clock" | "server";
+type Pane = "appearance" | "wallpaper" | "dock" | "clock" | "alerts" | "server";
 
 const PANES: { id: Pane; label: string; color: string; glyph: string }[] = [
   { id: "appearance", label: "Appearance", color: "var(--accent)", glyph: "M12 3a9 9 0 1 0 0 18V3z" },
   { id: "wallpaper", label: "Wallpaper", color: "#14a8a0", glyph: "M4 17l5-6 4 4 3-3 4 5zM8.5 8.5a1.5 1.5 0 1 0 .1 0" },
   { id: "dock", label: "Dock", color: "#0a84ff", glyph: "M3 16h18v4H3zM6 12h3v3H6zM10.5 12h3v3h-3zM15 12h3v3h-3z" },
   { id: "clock", label: "Date & Time", color: "#f57c00", glyph: "M12 4a8 8 0 1 0 .1 0M12 8v4l3 2" },
+  { id: "alerts", label: "Alerts", color: "#e5484d", glyph: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" },
   { id: "server", label: "Server", color: "#7a7d85", glyph: "M4 5h16v6H4zM4 13h16v6H4zM7 8h.1M7 16h.1" },
 ];
 
@@ -76,6 +78,9 @@ export default function SettingsApp(props: { win: WinState }) {
         </Show>
         <Show when={pane() === "clock"}>
           <ClockPane />
+        </Show>
+        <Show when={pane() === "alerts"}>
+          <AlertSettings />
         </Show>
         <Show when={pane() === "server"}>
           <ServerSettings win={props.win} />
