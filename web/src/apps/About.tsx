@@ -4,6 +4,7 @@ import { session } from "../state";
 import { AboutAppIcon } from "../ui/icons";
 import type { WinState } from "../wm/store";
 import { launch } from "./registry";
+import { t } from "../i18n";
 
 /** a used / total bar: the accent, then amber and red as it fills */
 function Gauge(props: { label: string; used: number; total: number; detail: string; onOpen: () => void; open: string }) {
@@ -47,13 +48,13 @@ export default function About(_props: { win: WinState }) {
     const i = info();
     if (!i) return [];
     return [
-      ["Processor", i.cpu ? `${i.cpu}` : "—"],
-      ["Cores", `${i.cpus} · ${i.arch}`],
-      ["Memory", formatSize(i.memTotal)],
-      ["Kernel", i.kernel ? `Linux ${i.kernel}` : "—"],
-      ["Up For", formatDuration(i.uptime)],
+      [t("about.processor"), i.cpu ? `${i.cpu}` : "—"],
+      [t("about.cores"), `${i.cpus} · ${i.arch}`],
+      [t("widgets.memory"), formatSize(i.memTotal)],
+      [t("about.kernel"), i.kernel ? `Linux ${i.kernel}` : "—"],
+      [t("about.upFor"), formatDuration(i.uptime)],
       // the 1-minute load average per core: 100% = every core busy, above = processes waiting
-      ["Load", i.load?.length && i.cpus ? `${Math.round((i.load[0] / i.cpus) * 100)}%` : "—", i.load?.length ? `Load average over 1, 5 and 15 minutes: ${i.load.map((l) => l.toFixed(2)).join(", ")} (${i.cpus} cores)` : ""],
+      [t("about.load"), i.load?.length && i.cpus ? `${Math.round((i.load[0] / i.cpus) * 100)}%` : "—", i.load?.length ? t("about.loadHint", { loads: i.load.map((l) => l.toFixed(2)).join(" · "), count: i.cpus }) : ""],
     ];
   };
 
@@ -62,7 +63,7 @@ export default function About(_props: { win: WinState }) {
       <div class="about-hero">
         <AboutAppIcon size={84} />
         <h1>{info()?.hostname ?? session()?.hostname}</h1>
-        <p>{info()?.os ?? "Loading…"}</p>
+        <p>{info()?.os ?? t("common.loading")}</p>
       </div>
 
       <Show when={error()}>
@@ -84,19 +85,19 @@ export default function About(_props: { win: WinState }) {
             </dl>
             <div class="about-gauges">
               <Gauge
-                label="Memory"
+                label={t("widgets.memory")}
                 used={i().memTotal - i().memAvailable}
                 total={i().memTotal}
-                detail={`${formatSize(i().memTotal - i().memAvailable)} of ${formatSize(i().memTotal)} used`}
-                open="Activity"
+                detail={t("about.usedOf", { used: formatSize(i().memTotal - i().memAvailable), total: formatSize(i().memTotal) })}
+                open={t("apps.activity.name")}
                 onOpen={() => launch("activity")}
               />
               <Gauge
-                label="Disk"
+                label={t("about.disk")}
                 used={i().diskTotal - i().diskFree}
                 total={i().diskTotal}
-                detail={`${formatSize(i().diskFree)} free of ${formatSize(i().diskTotal)}`}
-                open="Disks"
+                detail={t("about.freeOf", { free: formatSize(i().diskFree), total: formatSize(i().diskTotal) })}
+                open={t("apps.disks.name")}
                 onOpen={() => launch("disks")}
               />
             </div>

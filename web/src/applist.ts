@@ -11,6 +11,7 @@ import { desktopPrefs, homeDir, saveDesktopPrefs, setDesktopPrefs } from "./stat
 import type { MenuItem } from "./ui/overlays";
 import { InstalledAppIcon } from "./ui/appicon";
 import { activeId, focusWindow, requestClose, windows, windowsOf, type AppId, type WinState } from "./wm/store";
+import { t } from "./i18n";
 
 export interface AppItem {
   /** "files", or "installed:<id>" */
@@ -186,18 +187,18 @@ export function appMenuItems(a: AppItem, opts: { from: "dock" | "apps" | "deskto
     for (const w of ws) items.push({ label: w.title || a.name, checked: w.id === activeId(), action: () => focusWindow(w.id) });
     items.push("separator");
   }
-  items.push({ label: "Open", action: a.open });
-  if (a.newWindow) items.push({ label: "New Window", action: a.newWindow });
+  items.push({ label: t("common.open"), action: a.open });
+  if (a.newWindow) items.push({ label: t("applist.newWindow"), action: a.newWindow });
   items.push("separator", {
-    label: "Options",
+    label: t("applist.options"),
     submenu: [
-      { label: "Keep in Dock", checked: inDock(a.key), action: () => keepInDock(a.key, !inDock(a.key)) },
-      { label: "Show on Desktop", checked: onDesktop(a.key), action: () => setOnDesktop(a.key, !onDesktop(a.key)) },
-      ...(a.required ? [] : (["separator", { label: "Hide App", action: () => hideApp(a) }] as MenuItem[])),
+      { label: t("applist.keepInDock"), checked: inDock(a.key), action: () => keepInDock(a.key, !inDock(a.key)) },
+      { label: t("applist.showOnDesktop"), checked: onDesktop(a.key), action: () => setOnDesktop(a.key, !onDesktop(a.key)) },
+      ...(a.required ? [] : (["separator", { label: t("applist.hide"), action: () => hideApp(a) }] as MenuItem[])),
     ],
   });
-  if (opts.from !== "apps") items.push({ label: "Show in Apps", action: () => launch("apps", a.kind === "installed" ? { tab: "installed" } : {}) });
-  if (ws.length) items.push("separator", { label: "Quit", action: () => ws.forEach((w) => requestClose(w.id)) });
+  if (opts.from !== "apps") items.push({ label: t("applist.showInApps"), action: () => launch("apps", a.kind === "installed" ? { tab: "installed" } : {}) });
+  if (ws.length) items.push("separator", { label: t("applist.quit"), action: () => ws.forEach((w) => requestClose(w.id)) });
   return items;
 }
 

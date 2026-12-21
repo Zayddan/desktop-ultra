@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { activateApp, openWindow, setWindowProps, windowsOf, type AppId } from "../wm/store";
 import { AppsAppIcon, GenericAppIcon, CodeAppIcon, DisksAppIcon, NetworkAppIcon, SettingsAppIcon, UsersAppIcon, PreviewAppIcon, AboutAppIcon, ActivityAppIcon, EditorAppIcon, FilesAppIcon, LogsAppIcon, ServicesAppIcon, TerminalAppIcon, UpdatesAppIcon, PackagesAppIcon, ContainersAppIcon } from "../ui/icons";
 import { baseName } from "../api";
+import { t } from "../i18n";
 import { homeDir } from "../state";
 import { updatesBadge } from "../packages";
 
@@ -29,39 +30,39 @@ export interface AppDef {
 
 export const apps: Record<AppId, AppDef> = {
   files: {
-    name: "Files",
-    description: "Browse, open and organize the files on this server.",
+    name: t("apps.files.name"),
+    description: t("apps.files.description"),
     icon: FilesAppIcon,
     size: { w: 960, h: 600 },
     title: (p) => baseName(p.path ?? homeDir()),
     chrome: "sidebar",
   },
   terminal: {
-    name: "Terminal",
-    description: "A shell on this server, as you.",
+    name: t("apps.terminal.name"),
+    description: t("apps.terminal.description"),
     icon: TerminalAppIcon,
     size: { w: 820, h: 520 },
     title: () => "Terminal",
     chrome: "dark",
   },
   editor: {
-    name: "Text Editor",
-    description: "Edit text and configuration files.",
+    name: t("apps.editor.name"),
+    description: t("apps.editor.description"),
     icon: EditorAppIcon,
     size: { w: 780, h: 600 },
     title: (p) => (p.path ? baseName(p.path) : "Untitled"),
     chrome: "standard",
   },
   code: {
-    name: "Code",
-    description: "A code editor for projects: a file tree, tabs and search.",
+    name: t("apps.code.name"),
+    description: t("apps.code.description"),
     icon: CodeAppIcon,
     size: { w: 1180, h: 760 },
     title: (p) => (p.path || p.file ? `${baseName(p.path || p.file)} — Code` : "Code"),
     chrome: "dark",
   },
   app: {
-    name: "App",
+    name: t("apps.app.name"),
     icon: GenericAppIcon,
     size: { w: 720, h: 520 },
     title: (p) => p.name ?? "App",
@@ -69,8 +70,8 @@ export const apps: Record<AppId, AppDef> = {
     hidden: true,
   },
   apps: {
-    name: "Apps",
-    description: "Open, hide and install apps.",
+    name: t("apps.apps.name"),
+    description: t("apps.apps.description"),
     icon: AppsAppIcon,
     size: { w: 900, h: 620 },
     title: () => "Apps",
@@ -78,16 +79,16 @@ export const apps: Record<AppId, AppDef> = {
     single: true,
   },
   preview: {
-    name: "Preview",
-    description: "View images, PDFs and other documents.",
+    name: t("apps.preview.name"),
+    description: t("apps.preview.description"),
     icon: PreviewAppIcon,
     size: { w: 880, h: 620 },
     title: (p) => baseName(p.path ?? ""),
     chrome: "standard",
   },
   services: {
-    name: "Services",
-    description: "Start, stop and follow the server's systemd services.",
+    name: t("apps.services.name"),
+    description: t("apps.services.description"),
     uses: ["admin"],
     icon: ServicesAppIcon,
     size: { w: 1040, h: 640 },
@@ -96,8 +97,8 @@ export const apps: Record<AppId, AppDef> = {
     single: true,
   },
   activity: {
-    name: "Activity",
-    description: "The processes running now, and what they use.",
+    name: t("apps.activity.name"),
+    description: t("apps.activity.description"),
     uses: ["admin"],
     icon: ActivityAppIcon,
     size: { w: 900, h: 640 },
@@ -106,8 +107,8 @@ export const apps: Record<AppId, AppDef> = {
     single: true,
   },
   logs: {
-    name: "Logs",
-    description: "Read the system journal, and see who signed in and what was done with administrative access.",
+    name: t("apps.logs.name"),
+    description: t("apps.logs.description"),
     uses: ["admin"],
     icon: LogsAppIcon,
     size: { w: 1060, h: 620 },
@@ -115,8 +116,8 @@ export const apps: Record<AppId, AppDef> = {
     chrome: "sidebar",
   },
   users: {
-    name: "Users & Groups",
-    description: "Accounts and groups on this server.",
+    name: t("apps.users.name"),
+    description: t("apps.users.description"),
     uses: ["admin"],
     icon: UsersAppIcon,
     size: { w: 900, h: 600 },
@@ -125,8 +126,8 @@ export const apps: Record<AppId, AppDef> = {
     single: true,
   },
   network: {
-    name: "Network",
-    description: "Interfaces, open ports, firewall and the server's name.",
+    name: t("apps.network.name"),
+    description: t("apps.network.description"),
     uses: ["admin"],
     icon: NetworkAppIcon,
     size: { w: 900, h: 620 },
@@ -135,8 +136,8 @@ export const apps: Record<AppId, AppDef> = {
     single: true,
   },
   disks: {
-    name: "Disks",
-    description: "File systems, devices and what takes up space.",
+    name: t("apps.disks.name"),
+    description: t("apps.disks.description"),
     icon: DisksAppIcon,
     size: { w: 820, h: 620 },
     title: () => "Disks",
@@ -144,8 +145,8 @@ export const apps: Record<AppId, AppDef> = {
     single: true,
   },
   updates: {
-    name: "Software Update",
-    description: "Install the system's updates.",
+    name: t("apps.updates.name"),
+    description: t("apps.updates.description"),
     uses: ["admin"],
     icon: UpdatesAppIcon,
     size: { w: 780, h: 620 },
@@ -155,8 +156,8 @@ export const apps: Record<AppId, AppDef> = {
     badge: () => updatesBadge(),
   },
   packages: {
-    name: "Packages",
-    description: "Find, install and remove the system's packages.",
+    name: t("apps.packages.name"),
+    description: t("apps.packages.description"),
     uses: ["admin"],
     icon: PackagesAppIcon,
     size: { w: 820, h: 620 },
@@ -165,8 +166,8 @@ export const apps: Record<AppId, AppDef> = {
     single: true,
   },
   containers: {
-    name: "Containers",
-    description: "Docker containers, images, volumes and Compose projects.",
+    name: t("apps.containers.name"),
+    description: t("apps.containers.description"),
     uses: ["admin","docker"],
     icon: ContainersAppIcon,
     size: { w: 1120, h: 680 },
@@ -175,8 +176,8 @@ export const apps: Record<AppId, AppDef> = {
     single: true,
   },
   settings: {
-    name: "Settings",
-    description: "Appearance, desktop, server and account settings.",
+    name: t("apps.settings.name"),
+    description: t("apps.settings.description"),
     icon: SettingsAppIcon,
     size: { w: 900, h: 660 },
     title: () => "Settings",
@@ -184,8 +185,8 @@ export const apps: Record<AppId, AppDef> = {
     single: true,
   },
   about: {
-    name: "About This Server",
-    description: "What this server is, and how busy.",
+    name: t("apps.about.name"),
+    description: t("apps.about.description"),
     icon: AboutAppIcon,
     size: { w: 400, h: 560 },
     title: () => "About This Server",

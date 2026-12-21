@@ -10,20 +10,21 @@ import type { WinState } from "../wm/store";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
 import { FirewallPane } from "./FirewallPane";
+import { t } from "../i18n";
 
 type Tab = "interfaces" | "ports" | "firewall";
 
 const KIND: Record<string, string> = {
-  ethernet: "Ethernet",
+  ethernet: t("network.ethernet"),
   wireless: "Wi-Fi",
-  loopback: "Loopback",
-  bridge: "Bridge",
-  virtual: "Virtual",
+  loopback: t("network.loopback"),
+  bridge: t("network.bridge"),
+  virtual: t("disks.virtual"),
   vpn: "VPN",
 };
 
 const speedText = (mbps?: number) => (!mbps ? "" : mbps >= 1000 ? `${mbps / 1000} Gb/s` : `${mbps} Mb/s`);
-const rate = (bps: number) => (bps < 1 ? "0 B/s" : `${formatSize(Math.round(bps))}/s`);
+const rate = (bps: number) => t("units.perSecond", { size: bps < 1 ? t("units.b", { n: 0 }) : formatSize(Math.round(bps)) });
 
 function tone(i: NetIface) {
   if (i.state === "up" || (i.kind === "loopback" && i.addrs.length)) return "ok";
@@ -78,9 +79,9 @@ export default function Network(props: { win: WinState }) {
 
   async function rename() {
     const cur = data()?.info.hostname ?? "";
-    const name = await askText("Rename this server", cur, {
-      confirm: "Rename",
-      message: "Letters, digits and hyphens. Other machines may know it by its old name until their DNS cache expires.",
+    const name = await askText(t("network.renameTitle"), cur, {
+      confirm: t("common.rename"),
+      message: t("network.renameText"),
     });
     if (!name || name === cur) return;
     try {
@@ -89,7 +90,7 @@ export default function Network(props: { win: WinState }) {
         return true;
       });
       if (ok) {
-        toast(`This server is now ${name}`);
+        toast(t("network.renamed", { name }));
         load();
       }
     } catch (e) {
@@ -99,11 +100,11 @@ export default function Network(props: { win: WinState }) {
 
   const scope = (addr: string) => {
     const ip = addr.split("/")[0];
-    if (ip.startsWith("fe80:")) return "link-local";
-    if (ip.startsWith("127.") || ip === "::1") return "loopback";
-    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) || /^f[cd]/i.test(ip)) return "private";
+    if (ip.startsWith("fe80:")) return t("network.linkLocal");
+    if (ip.startsWith("127.") || ip === "::1") return t("network.loopbackScope");
+    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) || /^f[cd]/i.test(ip)) return t("network.private");
     if (ip.startsWith("100.") && +ip.split(".")[1] >= 64 && +ip.split(".")[1] < 128) return "CGNAT / VPN";
-    return "public";
+    return t("network.public");
   };
 
   let portSearch: HTMLInputElement | undefined;
@@ -113,43 +114,43 @@ export default function Network(props: { win: WinState }) {
       queueMicrotask(() => portSearch?.focus());
     }),
     {
-      label: "View",
+      label: t("menus.view"),
       items: () => [
-        { label: "Interfaces", checked: tab() === "interfaces", action: () => setTab("interfaces") },
-        { label: "Open Ports", checked: tab() === "ports", action: () => setTab("ports") },
-        { label: "Firewall", checked: tab() === "firewall", action: () => setTab("firewall") },
+        { label: t("network.interfaces"), checked: tab() === "interfaces", action: () => setTab("interfaces") },
+        { label: t("network.ports"), checked: tab() === "ports", action: () => setTab("ports") },
+        { label: t("network.firewall"), checked: tab() === "firewall", action: () => setTab("firewall") },
         "separator",
-        { label: "Show Loopback", checked: showLoop(), action: () => setShowLoop((v) => !v) },
-        { label: "Refresh", action: load },
+        { label: t("network.showLoopback"), checked: showLoop(), action: () => setShowLoop((v) => !v) },
+        { label: t("files.refresh"), action: load },
       ],
     },
-    { label: "Server", items: () => [{ label: "Rename Server…", disabled: !data(), action: rename }] },
+    { label: t("network.server"), items: () => [{ label: t("network.renameServer"), disabled: !data(), action: rename }] },
   ]);
 
   return (
     <div class="network-app">
       <Sidebar app="network">
-        <SideItem icon={<IconInterfaces size={16} />} label="Interfaces" count={data() ? ifaces().length : ""} current={tab() === "interfaces"} onClick={() => setTab("interfaces")} />
-        <SideItem icon={<IconPorts size={16} />} label="Open Ports" current={tab() === "ports"} onClick={() => setTab("ports")} />
-        <SideItem icon={<IconShield size={16} />} label="Firewall" current={tab() === "firewall"} onClick={() => setTab("firewall")} />
+        <SideItem icon={<IconInterfaces size={16} />} label={t("network.interfaces")} count={data() ? ifaces().length : ""} current={tab() === "interfaces"} onClick={() => setTab("interfaces")} />
+        <SideItem icon={<IconPorts size={16} />} label={t("network.ports")} current={tab() === "ports"} onClick={() => setTab("ports")} />
+        <SideItem icon={<IconShield size={16} />} label={t("network.firewall")} current={tab() === "firewall"} onClick={() => setTab("firewall")} />
       </Sidebar>
     <div class="network app-main">
       <Toolbar
         title={data()?.info.hostname ?? "…"}
         subtitle={
-          <Show when={data()} fallback={<span>Loading…</span>}>
+          <Show when={data()} fallback={<span>{t("common.loading")}</span>}>
             <span>
               {data()!.info.gateways.length
-                ? `Gateway ${data()!.info.gateways.map((g) => g.gateway).join(", ")}`
-                : "No default gateway"}
+                ? t("network.gateway", { list: data()!.info.gateways.map((g) => g.gateway).join(", ") })
+                : t("network.noGateway")}
               {data()!.info.dns.length ? ` · DNS ${data()!.info.dns.join(", ")}` : ""}
-              {data()!.info.resolver ? ` (via ${data()!.info.resolver})` : ""}
+              {data()!.info.resolver ? " " + t("network.via", { resolver: data()!.info.resolver! }) : ""}
             </span>
           </Show>
         }
       >
-        <button class="btn btn-small" onClick={rename} disabled={!data()} title="Change this server's name">
-          Rename Server…
+        <button class="btn btn-small" onClick={rename} disabled={!data()} title={t("network.renameServerTitle")}>
+          {t("network.renameServer")}
         </button>
       </Toolbar>
 
@@ -180,14 +181,14 @@ export default function Network(props: { win: WinState }) {
                       )}
                     </For>
                     <Show when={!i().addrs.length}>
-                      <span class="muted">No address</span>
+                      <span class="muted">{t("network.noAddress")}</span>
                     </Show>
                   </div>
                   <footer>
-                    <span title="Received">↓ {rate(rates()[i().name]?.rx ?? 0)}</span>
-                    <span title="Sent">↑ {rate(rates()[i().name]?.tx ?? 0)}</span>
+                    <span title={t("activity.received")}>↓ {rate(rates()[i().name]?.rx ?? 0)}</span>
+                    <span title={t("activity.sent")}>↑ {rate(rates()[i().name]?.tx ?? 0)}</span>
                     <span class="toolbar-spacer" />
-                    <span class="muted" title="Received / sent since boot">
+                    <span class="muted" title={t("network.sinceBoot")}>
                       {formatSize(i().rxBytes)} / {formatSize(i().txBytes)}
                     </span>
                   </footer>
@@ -199,7 +200,7 @@ export default function Network(props: { win: WinState }) {
             </For>
           </div>
           <label class="acct-check net-loop">
-            <input type="checkbox" checked={showLoop()} onChange={(e) => setShowLoop(e.currentTarget.checked)} /> Show loopback
+            <input type="checkbox" checked={showLoop()} onChange={(e) => setShowLoop(e.currentTarget.checked)} /> {t("network.showLoopbackShort")}
           </label>
         </div>
       </Show>
@@ -213,7 +214,7 @@ export default function Network(props: { win: WinState }) {
               data-bwignore="true"
               data-1p-ignore="true"
               data-lpignore="true"
-              placeholder="Filter by port, program or user"
+              placeholder={t("network.filter")}
               value={portQuery()}
               onInput={(e) => setPortQuery(e.currentTarget.value)}
               spellcheck={false}
@@ -222,17 +223,17 @@ export default function Network(props: { win: WinState }) {
           <span class="toolbar-spacer" />
           <Show when={!adminUnlocked()}>
             <button class="btn btn-small" onClick={() => requestAdmin().then((ok) => void (ok && load()))}>
-              <IconLock size={12} /> Show all programs
+              <IconLock size={12} /> {t("network.showAll")}
             </button>
           </Show>
         </div>
         <div class="act-table net-ports">
           <div class="act-row act-head">
-            <span>Protocol</span>
-            <span>Address</span>
-            <span class="num">Port</span>
-            <span>Program</span>
-            <span>User</span>
+            <span>{t("network.protocol")}</span>
+            <span>{t("logs.address")}</span>
+            <span class="num">{t("network.port")}</span>
+            <span>{t("network.program")}</span>
+            <span>{t("activity.user")}</span>
           </div>
           <For each={ports()} keyed={(p) => `${p.proto}:${p.addr}:${p.port}`}>
             {(p) => (
@@ -241,7 +242,7 @@ export default function Network(props: { win: WinState }) {
                 <span>
                   <code>{p().addr}</code>
                   <Show when={p().addr === "0.0.0.0" || p().addr === "::"}>
-                    <span class="badge net-exposed" title="Listens on every network interface">all interfaces</span>
+                    <span class="badge net-exposed" title={t("network.everyIfaceTitle")}>{t("network.allIfaces")}</span>
                   </Show>
                 </span>
                 <span class="num">{p().port}</span>
@@ -252,7 +253,7 @@ export default function Network(props: { win: WinState }) {
           </For>
         </div>
         <Show when={!adminUnlocked()}>
-          <p class="net-foot muted">Programs run by other users show once administrative access is unlocked.</p>
+          <p class="net-foot muted">{t("network.othersHidden")}</p>
         </Show>
       </Show>
 
@@ -262,9 +263,9 @@ export default function Network(props: { win: WinState }) {
           fallback={
             <div class="placeholder">
               <IconLock size={22} />
-              <span>Reading the firewall needs administrative access.</span>
+              <span>{t("network.fwLocked")}</span>
               <button class="btn btn-primary" onClick={() => requestAdmin().then((ok) => void (ok && load()))}>
-                Unlock…
+                {t("logs.unlock")}
               </button>
             </div>
           }

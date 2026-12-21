@@ -33,6 +33,7 @@ import Updates from "../apps/Updates";
 import Packages from "../apps/Packages";
 import Containers from "../apps/Containers";
 import Settings from "../apps/SettingsApp";
+import { t } from "../i18n";
 
 const MIN_W = 360;
 const MIN_H = 220;
@@ -43,15 +44,15 @@ const DIRS: Dir[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 export function WindowControls(props: { win: WinState }) {
   return (
     <div class="win-controls" data-no-drag>
-      <button class="wc wc-min" aria-label="Minimize" title="Minimize" onClick={() => minimizeWindow(props.win.id)}>
+      <button class="wc wc-min" aria-label={t("menubar.minimize")} title={t("menubar.minimize")} onClick={() => minimizeWindow(props.win.id)}>
         <svg viewBox="0 0 12 12"><path d="M2.5 6h7" /></svg>
       </button>
-      <button class="wc wc-max" aria-label={props.win.maximized ? "Restore" : "Zoom"} title={props.win.maximized ? "Restore" : "Zoom"} onClick={() => toggleMaximize(props.win.id)}>
+      <button class="wc wc-max" aria-label={props.win.maximized ? t("window.restore") : t("menubar.zoom")} title={props.win.maximized ? t("window.restore") : t("menubar.zoom")} onClick={() => toggleMaximize(props.win.id)}>
         <Show when={props.win.maximized} fallback={<svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.6" /></svg>}>
           <svg viewBox="0 0 12 12"><rect x="2" y="4" width="6" height="6" rx="1.4" /><path d="M4.5 2.2h4a1.3 1.3 0 0 1 1.3 1.3v4" /></svg>
         </Show>
       </button>
-      <button class="wc wc-close" aria-label="Close" title="Close" onClick={() => requestClose(props.win.id)}>
+      <button class="wc wc-close" aria-label={t("common.close")} title={t("common.close")} onClick={() => requestClose(props.win.id)}>
         <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
       </button>
     </div>

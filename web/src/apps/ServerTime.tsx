@@ -5,6 +5,7 @@ import { session, uiPrefs } from "../state";
 import { Group, Row, Sheet, TextInput } from "../ui/form";
 import { G } from "../ui/glyphs";
 import { toast } from "../ui/overlays";
+import { locale, t } from "../i18n";
 
 const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const zoneLabel = (z: string) => z.replaceAll("_", " ").replaceAll("/", " / ");
@@ -61,33 +62,33 @@ export function ServerTime() {
     };
     const at = new Date(tick() + skew);
     try {
-      return new Intl.DateTimeFormat("en", { ...opts, timeZone: c.zone }).format(at);
+      return new Intl.DateTimeFormat(locale(), { ...opts, timeZone: c.zone }).format(at);
     } catch {
       // a zone the browser doesn't know: shift by the server's offset instead
-      return new Intl.DateTimeFormat("en", { ...opts, timeZone: "UTC" }).format(new Date(at.getTime() + c.offset * 1000));
+      return new Intl.DateTimeFormat(locale(), { ...opts, timeZone: "UTC" }).format(new Date(at.getTime() + c.offset * 1000));
     }
   };
 
   const sync = () => {
     const c = clock();
     if (c?.ntp == null) return null;
-    if (!c.ntp) return "Off: the time is only as right as the server's own clock";
-    return c.synced ? "On, synchronized with a time server" : "On, not synchronized yet";
+    if (!c.ntp) return t("servertime.ntpOff");
+    return c.synced ? t("servertime.ntpSynced") : t("servertime.ntpNotYet");
   };
 
   return (
     <>
-      <Group title={`Server time${session()?.hostname ? ` on ${session()!.hostname}` : ""}`} note={error() || undefined}>
-        <Row label="Date and time" hint="Scheduled jobs, logs and programs on the server use this time." icon={G.server}>
+      <Group title={session()?.hostname ? t("servertime.titleOn", { host: session()!.hostname }) : t("servertime.title")} note={error() || undefined}>
+        <Row label={t("servertime.dateTime")} hint={t("servertime.dateTimeHint")} icon={G.server}>
           <span class="server-clock">{serverNow()}</span>
         </Row>
-        <Row label="Time zone" icon={G.globe} hint={clock() ? `${zoneLabel(clock()!.zone)} · ${clock()!.abbr} (${offsetText(clock()!.offset)})` : undefined}>
+        <Row label={t("servertime.zone")} icon={G.globe} hint={clock() ? `${zoneLabel(clock()!.zone)} · ${clock()!.abbr} (${offsetText(clock()!.offset)})` : undefined}>
           <button class="btn btn-small" disabled={!clock()} onClick={() => setPicking(true)}>
-            Change…
+            {t("servertime.change")}
           </button>
         </Row>
         <Show when={sync()}>
-          <Row label="Set time automatically" hint={sync()!} icon={G.sync} tone={!clock()?.ntp ? "off" : clock()?.synced ? "ok" : undefined} />
+          <Row label={t("servertime.auto")} hint={sync()!} icon={G.sync} tone={!clock()?.ntp ? "off" : clock()?.synced ? "ok" : undefined} />
         </Show>
       </Group>
       <Show when={picking() && clock()}>
@@ -96,7 +97,7 @@ export function ServerTime() {
           onClose={() => setPicking(false)}
           onDone={(zone) => {
             setPicking(false);
-            toast(`The server's time zone is now ${zoneLabel(zone)}`);
+            toast(t("servertime.zoneChanged", { zone: zoneLabel(zone) }));
             load();
           }}
         />
@@ -148,14 +149,14 @@ function ZonePicker(props: { current: string; onClose: () => void; onDone: (zone
   }
 
   return (
-    <Sheet title="Server time zone" confirm="Change" busy={busy()} error={error()} onCancel={props.onClose} onSubmit={submit}>
-      <TextInput value={query()} onInput={setQuery} placeholder="Search a city or region" autofocus />
+    <Sheet title={t("servertime.zoneTitle")} confirm={t("servertime.changeButton")} busy={busy()} error={error()} onCancel={props.onClose} onSubmit={submit}>
+      <TextInput value={query()} onInput={setQuery} placeholder={t("servertime.search")} autofocus />
       <Show when={deviceZone && deviceZone !== props.current && zones().includes(deviceZone)}>
         <button type="button" class="btn btn-small tz-device" onClick={() => setChosen(deviceZone)}>
-          Use this device's time zone ({zoneLabel(deviceZone)})
+          {t("servertime.useDevice", { zone: zoneLabel(deviceZone) })}
         </button>
       </Show>
-      <div class="tz-list" role="listbox" aria-label="Time zones">
+      <div class="tz-list" role="listbox" aria-label={t("servertime.zones")}>
         <For each={shown()} keyed={(z) => z}>
           {(z) => (
             <button
@@ -172,10 +173,10 @@ function ZonePicker(props: { current: string; onClose: () => void; onDone: (zone
           )}
         </For>
         <Show when={zones().length && !shown().length}>
-          <p class="tz-empty">No time zone matches “{query()}”.</p>
+          <p class="tz-empty">{t("servertime.noMatch", { query: query() })}</p>
         </Show>
       </div>
-      <p class="field-hint">Selected: {zoneLabel(chosen())}. Changing it needs administrative access.</p>
+      <p class="field-hint">{t("servertime.selected", { zone: zoneLabel(chosen()) })}</p>
     </Sheet>
   );
 }

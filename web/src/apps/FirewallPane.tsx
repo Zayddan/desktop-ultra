@@ -6,12 +6,13 @@ import { withAdmin } from "../admin";
 import { errText, Field, Sheet } from "../ui/form";
 import { IconLock, IconPlus } from "../ui/icons";
 import { confirmAction, toast, toastError } from "../ui/overlays";
+import { t } from "../i18n";
 
-const ACTION: Record<string, string> = { allow: "Allow", deny: "Deny", reject: "Reject", limit: "Limit" };
+const ACTION: Record<string, string> = { allow: t("firewall.allow"), deny: t("firewall.deny"), reject: t("firewall.reject"), limit: t("firewall.limit") };
 
 function portText(r: FwRule) {
   if (r.service) return r.service;
-  if (!r.port) return "Every port";
+  if (!r.port) return t("firewall.everyPort");
   return r.port.replace(":", "–");
 }
 
@@ -48,7 +49,7 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
       });
       if (!ok) return;
       setAdding(false);
-      toast(rule().action === "allow" ? `Port ${rule().port} is open.` : `Port ${rule().port} is closed.`);
+      toast(t(rule().action === "allow" ? "firewall.opened" : "firewall.closed", { port: rule().port }));
       props.reload();
     } catch (e) {
       const msg = errText(e);
@@ -59,18 +60,18 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
   }
 
   async function remove(r: FwRule) {
-    const what = `${ACTION[r.action] ?? r.action} ${portText(r)}${r.from ? ` from ${r.from}` : ""}`;
-    if (!(await confirmAction(`Remove “${what}”?`, r.action === "allow" ? "The port stops being reachable through this rule." : "The port is no longer blocked by this rule.", "Remove", true))) return;
-    run(() => api.firewallRemove(r.id), "Rule removed.");
+    const what = `${ACTION[r.action] ?? r.action} ${portText(r)}${r.from ? " " + t("firewall.fromAddr", { from: r.from }) : ""}`;
+    if (!(await confirmAction(t("firewall.removeTitle", { rule: what }), r.action === "allow" ? t("firewall.removeAllowText") : t("firewall.removeDenyText"), t("common.remove"), true))) return;
+    run(() => api.firewallRemove(r.id), t("firewall.removed"));
   }
 
   async function toggle() {
     if (props.fw.active) {
-      if (!(await confirmAction("Turn the firewall off?", "Every open port becomes reachable from the network.", "Turn Off", true))) return;
-      run(() => api.firewallEnable(false), "The firewall is off.");
+      if (!(await confirmAction(t("firewall.offTitle"), t("firewall.offText"), t("firewall.turnOff"), true))) return;
+      run(() => api.firewallEnable(false), t("firewall.isOff"));
     } else {
-      if (!(await confirmAction("Turn the firewall on?", `Only the ports its rules allow stay reachable. ${kept()} stay open, so you can still reach this server.`, "Turn On"))) return;
-      run(() => api.firewallEnable(true), "The firewall is on.");
+      if (!(await confirmAction(t("firewall.onTitle"), t("firewall.onText", { ports: kept() }), t("firewall.turnOn")))) return;
+      run(() => api.firewallEnable(true), t("firewall.isOn"));
     }
   }
 
@@ -78,22 +79,22 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
     <div class="net-fw">
       <div class="acct-admin">
         <div>
-          <strong>{props.fw.tool ? props.fw.tool : "No firewall tool found"}</strong>
+          <strong>{props.fw.tool ? props.fw.tool : t("firewall.noTool")}</strong>
           <p class="muted">
             {props.fw.tool
               ? props.fw.active
-                ? "Active: only the traffic its rules allow gets in."
-                : "Installed but inactive: every open port is reachable."
-              : "Neither ufw, firewalld nor nftables is set up: every open port is reachable. Install ufw to manage rules here."}
+                ? t("firewall.activeText")
+                : t("firewall.inactiveText")
+              : t("firewall.noneText")}
           </p>
         </div>
         <span class={["pill", props.fw.active ? "ok" : "warn"]}>
           <span class={["dot", props.fw.active ? "ok" : "warn"]} />
-          {props.fw.active ? "Active" : "Inactive"}
+          {props.fw.active ? t("firewall.activeState") : t("firewall.inactive")}
         </span>
         <Show when={ufw()}>
           <button class={["btn", { "btn-primary": !props.fw.active }]} onClick={toggle}>
-            {props.fw.active ? "Turn Off…" : "Turn On…"}
+            {props.fw.active ? t("firewall.turnOffEllipsis") : t("firewall.turnOnEllipsis")}
           </button>
         </Show>
       </div>
@@ -107,18 +108,18 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
         }
       >
         <div class="fw-head">
-          <h3 class="pref-title">Rules</h3>
+          <h3 class="pref-title">{t("firewall.rules")}</h3>
           <span class="toolbar-spacer" />
           <button class="btn btn-small" onClick={() => (setError(""), setRule({ port: "", proto: "tcp", from: "", action: "allow" }), setAdding(true))}>
-            <IconPlus size={12} /> Add Rule…
+            <IconPlus size={12} /> {t("firewall.addRule")}
           </button>
         </div>
         <div class="act-table fw-rules">
           <div class="act-row act-head">
-            <span>Action</span>
-            <span>Port</span>
-            <span>Protocol</span>
-            <span>From</span>
+            <span>{t("firewall.action")}</span>
+            <span>{t("network.port")}</span>
+            <span>{t("network.protocol")}</span>
+            <span>{t("firewall.from")}</span>
             <span />
           </div>
           <For each={props.fw.list ?? []} keyed={(r) => r.id}>
@@ -127,22 +128,22 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
                 <span>
                   <span class={["pill", r().action === "allow" || r().action === "limit" ? "ok" : "err"]}>{ACTION[r().action] ?? r().action}</span>
                   <Show when={r().out}>
-                    <span class="badge">outgoing</span>
+                    <span class="badge">{t("firewall.outgoing")}</span>
                   </Show>
                 </span>
                 <span>{portText(r())}</span>
                 <span>{r().service ? "" : protoText(r().proto)}</span>
-                <span>{r().from || <span class="muted">Anywhere</span>}</span>
+                <span>{r().from || <span class="muted">{t("firewall.anywhere")}</span>}</span>
                 <span class="fw-act">
                   <Show
                     when={!r().keeps}
                     fallback={
-                      <span class="muted" title="This rule is how you reach this server: add another for its port before removing it">
+                      <span class="muted" title={t("firewall.lockedTitle")}>
                         <IconLock size={12} />
                       </span>
                     }
                   >
-                    <button class="icon-btn" title="Remove Rule" onClick={() => remove(r())}>
+                    <button class="icon-btn" title={t("firewall.removeRule")} onClick={() => remove(r())}>
                       ✕
                     </button>
                   </Show>
@@ -151,39 +152,39 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
             )}
           </For>
           <Show when={!props.fw.list?.length}>
-            <div class="placeholder">No rules yet.</div>
+            <div class="placeholder">{t("firewall.noRules")}</div>
           </Show>
         </div>
-        <p class="net-foot muted">Ports {kept()} are how you reach this server: they can't be closed from here.</p>
+        <p class="net-foot muted">{t("firewall.keptNote", { ports: kept() })}</p>
         <details class="fw-raw">
-          <summary>As {props.fw.tool} shows them</summary>
+          <summary>{t("firewall.asShown", { tool: props.fw.tool })}</summary>
           <pre class="unit-file">{props.fw.rules}</pre>
         </details>
       </Show>
 
       <Show when={adding()}>
-        <Sheet title="Add a Firewall Rule" confirm={rule().action === "allow" ? "Open Port" : "Close Port"} danger={rule().action === "deny"} busy={busy()} disabled={!rule().port.trim()} error={error()} onCancel={() => setAdding(false)} onSubmit={add}>
+        <Sheet title={t("firewall.addTitle")} confirm={rule().action === "allow" ? t("firewall.openPort") : t("firewall.closePort")} danger={rule().action === "deny"} busy={busy()} disabled={!rule().port.trim()} error={error()} onCancel={() => setAdding(false)} onSubmit={add}>
           <Show when={ufw()}>
-            <Field label="Action">
+            <Field label={t("firewall.action")}>
               <select class="select" value={rule().action} onChange={(e) => setRule((r) => ({ ...r, action: e.currentTarget.value as FwChange["action"] }))}>
-                <option value="allow">Allow: open the port</option>
-                <option value="deny">Deny: close the port</option>
+                <option value="allow">{t("firewall.allowOption")}</option>
+                <option value="deny">{t("firewall.denyOption")}</option>
               </select>
             </Field>
           </Show>
-          <Field label="Port" hint="A number, or a range like 8000:8100">
+          <Field label={t("network.port")} hint={t("firewall.portHint")}>
             <input class="input mono" inputmode="numeric" placeholder="8080" value={rule().port} onInput={(e) => setRule((r) => ({ ...r, port: e.currentTarget.value.trim() }))} />
           </Field>
-          <Field label="Protocol">
+          <Field label={t("network.protocol")}>
             <select class="select" value={rule().proto} onChange={(e) => setRule((r) => ({ ...r, proto: e.currentTarget.value as FwChange["proto"] }))}>
               <option value="tcp">TCP</option>
               <option value="udp">UDP</option>
-              <option value="">TCP and UDP</option>
+              <option value="">{t("firewall.tcpUdp")}</option>
             </select>
           </Field>
           <Show when={ufw()}>
-            <Field label="From" hint="Leave empty for anywhere, or give an address (192.168.1.10) or a network (10.0.0.0/8)">
-              <input class="input mono" placeholder="Anywhere" value={rule().from} onInput={(e) => setRule((r) => ({ ...r, from: e.currentTarget.value.trim() }))} />
+            <Field label={t("firewall.from")} hint={t("firewall.fromHint")}>
+              <input class="input mono" placeholder={t("firewall.anywhere")} value={rule().from} onInput={(e) => setRule((r) => ({ ...r, from: e.currentTarget.value.trim() }))} />
             </Field>
           </Show>
         </Sheet>

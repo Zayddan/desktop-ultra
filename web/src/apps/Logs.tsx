@@ -10,25 +10,26 @@ import type { MenuItem } from "../ui/overlays";
 import { editMenu, useMenus } from "../wm/menus";
 import type { WinState } from "../wm/store";
 import { launch } from "./registry";
+import { locale, t } from "../i18n";
 
 type View = "journal" | "signins" | "actions";
 
 const VIEWS: { id: View; label: string }[] = [
-  { id: "journal", label: "System Journal" },
-  { id: "signins", label: "Sign-ins" },
-  { id: "actions", label: "Admin Actions" },
+  { id: "journal", label: t("logs.journal") },
+  { id: "signins", label: t("logs.signins") },
+  { id: "actions", label: t("logs.actions") },
 ];
 
-const timeFmt = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hour12: false });
-const dayFmt = new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" });
-const shortFmt = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const timeFmt = new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit", hour12: false });
+const dayFmt = new Intl.DateTimeFormat(locale(), { weekday: "long", month: "long", day: "numeric" });
+const shortFmt = new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
-function dayLabel(t: number) {
-  const d = new Date(t);
+function dayLabel(ms: number) {
+  const d = new Date(ms);
   const today = new Date();
   const yesterday = new Date(today.getTime() - 86_400_000);
-  if (d.toDateString() === today.toDateString()) return "Today";
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  if (d.toDateString() === today.toDateString()) return t("time.today");
+  if (d.toDateString() === yesterday.toDateString()) return t("time.yesterday");
   return dayFmt.format(d);
 }
 
@@ -44,11 +45,11 @@ function byDay<T extends { time: number }>(list: T[]): { day: string; items: T[]
 }
 
 const METHODS: Record<string, string> = {
-  publickey: "SSH key",
-  password: "password",
-  "keyboard-interactive/pam": "password",
-  passkey: "passkey",
-  "sign-in link": "sign-in link",
+  publickey: t("logs.sshKey"),
+  password: t("logs.password"),
+  "keyboard-interactive/pam": t("logs.password"),
+  passkey: t("logs.passkey"),
+  "sign-in link": t("logs.signinLink"),
 };
 
 export default function Logs(props: { win: WinState }) {
@@ -125,10 +126,10 @@ export default function Logs(props: { win: WinState }) {
   useMenus(
     () => props.win,
     () => [
-      { label: "File", items: () => [{ label: "New Logs Window", action: () => launch("logs") }] },
+      { label: t("menus.file"), items: () => [{ label: t("logs.newWindow"), action: () => launch("logs") }] },
       editMenu(() => (view() === "journal" ? journalMenus?.find() : search?.focus())),
       {
-        label: "View",
+        label: t("menus.view"),
         items: (): MenuItem[] => [
           ...VIEWS.map((v) => ({ label: v.label, checked: view() === v.id, action: () => setView(v.id) })),
           "separator",
@@ -136,12 +137,12 @@ export default function Logs(props: { win: WinState }) {
             ? (journalMenus?.view() ?? [])
             : view() === "signins"
               ? [
-                  { label: "Accepted", checked: !refused(), action: () => setRefused(false) },
-                  { label: "Refused", checked: refused(), action: () => setRefused(true) },
+                  { label: t("logs.accepted"), checked: !refused(), action: () => setRefused(false) },
+                  { label: t("logs.refused"), checked: refused(), action: () => setRefused(true) },
                   "separator" as const,
-                  { label: "Refresh", action: load },
+                  { label: t("files.refresh"), action: load },
                 ]
-              : [{ label: "Refresh", action: load }]),
+              : [{ label: t("files.refresh"), action: load }]),
         ],
       },
     ]
@@ -154,14 +155,14 @@ export default function Logs(props: { win: WinState }) {
       <Show when={view() === "signins"}>
         <div class="segmented segmented-text">
           <button class={{ on: !refused() }} onClick={() => setRefused(false)}>
-            Accepted
+            {t("logs.accepted")}
           </button>
           <button class={{ on: refused() }} onClick={() => setRefused(true)}>
-            Refused
+            {t("logs.refused")}
           </button>
         </div>
       </Show>
-      <button class="btn btn-small" title="Refresh" disabled={loading() || !adminUnlocked()} onClick={load}>
+      <button class="btn btn-small" title={t("files.refresh")} disabled={loading() || !adminUnlocked()} onClick={load}>
         <IconRefresh size={13} />
       </button>
       <label class="search-field">
@@ -171,7 +172,7 @@ export default function Logs(props: { win: WinState }) {
           data-bwignore="true"
           data-1p-ignore="true"
           data-lpignore="true"
-          placeholder={view() === "signins" ? "Account or address" : "Account or action"}
+          placeholder={view() === "signins" ? t("logs.accountOrAddress") : t("logs.accountOrAction")}
           value={query()}
           onInput={(e) => setQuery(e.currentTarget.value)}
           spellcheck={false}
@@ -183,39 +184,39 @@ export default function Logs(props: { win: WinState }) {
   return (
     <div class="services logs-app">
       <Sidebar app="logs">
-        <SideTitle>Logs</SideTitle>
-        <SideItem icon={<IconLogs size={16} />} label="System Journal" current={view() === "journal"} onClick={() => setView("journal")} />
-        <SideTitle>Security</SideTitle>
+        <SideTitle>{t("apps.logs.name")}</SideTitle>
+        <SideItem icon={<IconLogs size={16} />} label={t("logs.journal")} current={view() === "journal"} onClick={() => setView("journal")} />
+        <SideTitle>{t("logs.security")}</SideTitle>
         <SideItem
           icon={<IconKey size={16} />}
-          label="Sign-ins"
+          label={t("logs.signins")}
           current={view() === "signins"}
           count={audit() || ssh() ? signins().length || undefined : undefined}
           onClick={() => setView("signins")}
         />
         <SideItem
           icon={<IconShield size={16} />}
-          label="Admin Actions"
+          label={t("logs.actions")}
           current={view() === "actions"}
           count={actionsFailed() || undefined}
           alert={actionsFailed() > 0}
-          title={actionsFailed() ? `${actionsFailed()} failed` : undefined}
+          title={actionsFailed() ? t("logs.failedCount", { count: actionsFailed() }) : undefined}
           onClick={() => setView("actions")}
         />
       </Sidebar>
       <section class="app-main">
         <Switch>
           <Match when={view() === "journal"}>
-            <Toolbar title="System Journal" subtitle="Everything the server and its services log" />
+            <Toolbar title={t("logs.journal")} subtitle={t("logs.journalHint")} />
             <JournalView lines={500} onMenus={(m) => (journalMenus = m)} />
           </Match>
           <Match when={view() === "signins"}>
             <Toolbar
-              title="Sign-ins"
+              title={t("logs.signins")}
               subtitle={
                 refused()
-                  ? `${refusedTotal().toLocaleString("en")} refused in the last ${ssh()?.days ?? 30} days`
-                  : `Over SSH and to Desktop Ultra, the last ${ssh()?.days ?? 30} days`
+                  ? t("logs.refusedIn", { n: refusedTotal(), count: ssh()?.days ?? 30 })
+                  : t("logs.overSsh", { count: ssh()?.days ?? 30 })
               }
             >
               {tools()}
@@ -227,7 +228,7 @@ export default function Logs(props: { win: WinState }) {
               <Show
                 when={refused()}
                 fallback={
-                  <Show when={signins().length} fallback={<Empty loading={loading()} text={query() ? "No sign-in matches" : "No sign-ins yet"} />}>
+                  <Show when={signins().length} fallback={<Empty loading={loading()} text={query() ? t("logs.noSigninMatch") : t("logs.noSignins")} />}>
                     <div class="sec-list">
                       <For each={byDay(signins())}>
                         {(g) => (
@@ -253,20 +254,20 @@ export default function Logs(props: { win: WinState }) {
                   </Show>
                 }
               >
-                <Show when={failures().length} fallback={<Empty loading={loading()} text={query() ? "No address matches" : "No refused sign-in"} />}>
+                <Show when={failures().length} fallback={<Empty loading={loading()} text={query() ? t("logs.noAddressMatch") : t("logs.noRefused")} />}>
                   <div class="sec-list">
                     <div class="sec-row sec-refused sec-head">
-                      <span>Address</span>
-                      <span class="num">Attempts</span>
-                      <span>Last</span>
-                      <span>Accounts tried</span>
-                      <span>Over</span>
+                      <span>{t("logs.address")}</span>
+                      <span class="num">{t("logs.attempts")}</span>
+                      <span>{t("logs.last")}</span>
+                      <span>{t("logs.accountsTried")}</span>
+                      <span>{t("logs.over")}</span>
                     </div>
                     <For each={failures()}>
                       {(r) => (
                         <div class="sec-row sec-refused">
                           <code class="sec-from">{r.from}</code>
-                          <span class="num">{r.count.toLocaleString("en")}</span>
+                          <span class="num">{r.count.toLocaleString(locale())}</span>
                           <span class="sec-time">{shortFmt.format(r.last)}</span>
                           <span class="sec-users" title={r.users.join(", ")}>
                             {r.users.join(", ") || <span class="muted">—</span>}
@@ -283,14 +284,14 @@ export default function Logs(props: { win: WinState }) {
             </Locked>
           </Match>
           <Match when={view() === "actions"}>
-            <Toolbar title="Admin Actions" subtitle="What was done with administrative access, and by whom">
+            <Toolbar title={t("logs.actions")} subtitle={t("logs.actionsHint")}>
               {tools()}
             </Toolbar>
             <Locked unlock={unlock}>
               <Show when={error()}>
                 <p class="sec-note err">{error()}</p>
               </Show>
-              <Show when={actions().length} fallback={<Empty loading={loading()} text={query() ? "No action matches" : "Nothing done with administrative access yet"} />}>
+              <Show when={actions().length} fallback={<Empty loading={loading()} text={query() ? t("logs.noActionMatch") : t("logs.noActions")} />}>
                 <div class="sec-list">
                   <For each={byDay(actions())}>
                     {(g) => (
@@ -302,7 +303,7 @@ export default function Logs(props: { win: WinState }) {
                               <span class="sec-time">{timeFmt.format(e.time)}</span>
                               <span class="sec-user">{e.user}</span>
                               <span class="sec-what">
-                                <span>{e.kind === "unlock" ? "Unlocked administrative access" : e.action}</span>
+                                <span>{e.kind === "unlock" ? t("logs.unlocked") : e.action}</span>
                                 <Show when={e.error}>
                                   <small>Failed: {e.error}</small>
                                 </Show>
@@ -316,7 +317,7 @@ export default function Logs(props: { win: WinState }) {
                 </div>
               </Show>
               <p class="sec-note">
-                Kept on the server. Administrators can still edit it like any file of root's: sudo's own log stays the reference.
+                {t("logs.keptNote")}
               </p>
             </Locked>
           </Match>
@@ -349,9 +350,9 @@ function Locked(props: { unlock: () => void; children: any }) {
       fallback={
         <div class="placeholder">
           <IconLock size={22} />
-          <span>Sign-ins and administrative actions are shown with administrative access.</span>
+          <span>{t("logs.lockedText")}</span>
           <button class="btn btn-primary" onClick={props.unlock}>
-            Unlock…
+            {t("logs.unlock")}
           </button>
         </div>
       }
@@ -362,5 +363,5 @@ function Locked(props: { unlock: () => void; children: any }) {
 }
 
 function Empty(props: { loading: boolean; text: string }) {
-  return <div class="placeholder">{props.loading ? "Loading…" : props.text}</div>;
+  return <div class="placeholder">{props.loading ? t("common.loading") : props.text}</div>;
 }

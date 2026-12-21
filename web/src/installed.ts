@@ -5,6 +5,7 @@ import { isHidden, keepInDock, appKey, setHidden } from "./applist";
 import { api, extOf, type Entry, type AppInfo } from "./api";
 import { openWindow, windows, focusWindow } from "./wm/store";
 import { toast, type MenuItem } from "./ui/overlays";
+import { t } from "./i18n";
 
 const [list, setList] = createSignal<AppInfo[]>([]);
 export const installedApps = list;
@@ -33,7 +34,7 @@ function announceRevoked(apps: AppInfo[]) {
   } catch {}
   const fresh = apps.filter((p) => p.revoked && !seen.includes(`${p.id}@${p.version}`));
   for (const p of fresh) {
-    toast(`${p.name} was turned off: it was withdrawn from the app catalog${p.revoked!.reason ? ` (${p.revoked!.reason})` : ""}.`, "error");
+    toast(p.revoked!.reason ? t("installed.revokedWhy", { name: p.name, reason: p.revoked!.reason }) : t("installed.revoked", { name: p.name }), "error");
   }
   if (fresh.length) localStorage.setItem(SEEN, JSON.stringify([...seen, ...fresh.map((p) => `${p.id}@${p.version}`)].slice(-100)));
 }
@@ -65,7 +66,7 @@ export function appOpeners(entry: Entry, short = false): MenuItem[] {
   const ext = extOf(entry.name);
   for (const p of enabledApps()) {
     const o = p.opens?.find((o) => (entry.dir ? o.folders : !o.folders && (!o.extensions?.length || o.extensions.includes(ext))));
-    if (o) out.push({ label: short ? p.name : o.label || `Open With ${p.name}`, action: () => launchApp(p, { file: entry.path }) });
+    if (o) out.push({ label: short ? p.name : o.label || t("installed.openWith", { name: p.name }), action: () => launchApp(p, { file: entry.path }) });
   }
   return out;
 }

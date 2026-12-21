@@ -6,6 +6,7 @@ import { api, ApiError, type AppInfo } from "../api";
 import { confirmOverwrite, openEntry } from "../fileops";
 import { installedApps, launchApp } from "../installed";
 import { darkMode, homeDir, session } from "../state";
+import { locale, t } from "../i18n";
 import { askText, confirmAction, toast, type MenuItem } from "../ui/overlays";
 import { provideMenus, type AppMenu } from "../wm/menus";
 import { createSignal } from "solid-js";
@@ -90,7 +91,7 @@ function menuSpecs(v: unknown): MenuSpec[] {
     if (!m || typeof m !== "object") throw new Error("menus: a menu is { label, items }");
     const label = str((m as Record<string, unknown>).label, 30).trim();
     if (!label) throw new Error("menus: every menu needs a label");
-    if (RESERVED_MENUS.has(label.toLowerCase())) throw new Error(`menus: the ${label} menu belongs to the desktop`);
+    if (RESERVED_MENUS.has(label.toLowerCase()) || [t("menus.window"), t("menus.help")].some((r) => r.toLowerCase() === label.toLowerCase())) throw new Error(`menus: the ${label} menu belongs to the desktop`);
     return { label, items: itemSpecs((m as Record<string, unknown>).items, 0) };
   });
 }
@@ -132,7 +133,7 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
   };
   switch (method) {
     case "app.info":
-      return { id: pl.id, name: pl.name, version: pl.version, user: session()?.user.name, home: homeDir(), dark: darkMode() };
+      return { id: pl.id, name: pl.name, version: pl.version, user: session()?.user.name, home: homeDir(), dark: darkMode(), locale: locale() };
     case "app.args":
       return { file: file() };
     case "app.setTitle":
@@ -196,18 +197,18 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
     // the file picker: no permission needed, the user chooses (where it
     // starts grants nothing)
     case "dialog.open": {
-      const paths = await pickFiles({ title: title("Open"), message: pl.name, directory: startDir(), extensions: extList(p.extensions), multiple: p.multiple === true });
+      const paths = await pickFiles({ title: title(t("common.open")), message: pl.name, directory: startDir(), extensions: extList(p.extensions), multiple: p.multiple === true });
       if (!paths) return p.multiple === true ? [] : null;
       for (const path of paths) grant(pl.id, { path, write: false, tree: false });
       return p.multiple === true ? paths : paths[0];
     }
     case "dialog.save": {
-      const path = await pickSavePath({ title: title("Save"), message: pl.name, directory: startDir(), name: typeof p.name === "string" ? str(p.name, 255) : "" });
+      const path = await pickSavePath({ title: title(t("common.save")), message: pl.name, directory: startDir(), name: typeof p.name === "string" ? str(p.name, 255) : "" });
       if (path) grant(pl.id, { path, write: true, tree: false });
       return path;
     }
     case "dialog.folder": {
-      const path = await pickFolder({ title: title("Choose a Folder"), message: pl.name, directory: startDir() });
+      const path = await pickFolder({ title: title(t("picker.chooseFolder")), message: pl.name, directory: startDir() });
       if (path) grant(pl.id, { path, write: true, tree: true });
       return path;
     }
@@ -266,6 +267,7 @@ export function connectFrame(frame: () => HTMLIFrameElement | undefined, ctx: Br
     const m = e.data;
     if (!m || typeof m !== "object" || m.du !== 1) return;
     if (m.ready) {
+      postToFrame(f, { du: 1, event: "locale", data: { locale: locale() } });
       postToFrame(f, { du: 1, event: "theme", data: { dark: darkMode() } });
       if (ctx.widget) postToFrame(f, { du: 1, event: "widget", data: ctx.widget() });
       return;
@@ -273,7 +275,7 @@ export function connectFrame(frame: () => HTMLIFrameElement | undefined, ctx: Br
     if (typeof m.id !== "number" || typeof m.method !== "string") return;
     const pl = installedApps().find((p) => p.id === ctx.id);
     try {
-      if (!pl) throw new Error("This app is not installed any more.");
+      if (!pl) throw new Error(t("errors.app_gone"));
       const result = await handle(ctx, pl, m.method, m.params && typeof m.params === "object" ? m.params : {}, versions, setMenus);
       postToFrame(f, { du: 1, reply: m.id, result });
     } catch (err) {

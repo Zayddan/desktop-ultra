@@ -13,6 +13,7 @@ import { onFsChange, trashDir, uiPrefs } from "../state";
 import { TrashIcon } from "../ui/icons";
 import { openMenu } from "../ui/overlays";
 import { activeId, windows } from "../wm/store";
+import { t } from "../i18n";
 
 const MAX_SCALE = 1.55;
 const RANGE = 150;
@@ -220,9 +221,9 @@ export default function Dock() {
           onClick={() => launch("files", { path: trashDir() })}
           onContextMenu={(e) =>
             openMenu(e, [
-              { label: "Open", action: () => launch("files", { path: trashDir() }) },
+              { label: t("common.open"), action: () => launch("files", { path: trashDir() }) },
               "separator",
-              { label: "Empty Trash…", action: emptyTrash, disabled: !trashFull(), danger: true },
+              { label: t("dock.emptyTrash"), action: emptyTrash, disabled: !trashFull(), danger: true },
             ])
           }
           onDragOver={(e) => {
@@ -240,9 +241,9 @@ export default function Dock() {
             endDrag();
             moveToTrash(draggedPaths(e));
           }}
-          aria-label="Trash"
+          aria-label={t("dock.trash")}
         >
-          <span class="dock-tip">Trash</span>
+          <span class="dock-tip">{t("dock.trash")}</span>
           <span class="dock-icon">
             <Show when={trashFull()} fallback={<TrashIcon size={100} class="dock-svg" />}>
               <TrashIcon size={100} class="dock-svg" full />

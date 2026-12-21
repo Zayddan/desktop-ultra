@@ -12,6 +12,7 @@ import { confirmAction, toast, toastError } from "../ui/overlays";
 import { Toolbar } from "../ui/frame";
 import type { WinState } from "../wm/store";
 import { useMenus } from "../wm/menus";
+import { t } from "../i18n";
 
 export default function Updates(props: { win: WinState }) {
   const [error, setError] = createSignal("");
@@ -28,7 +29,7 @@ export default function Updates(props: { win: WinState }) {
   async function load() {
     const d = await loadUpdates();
     if (!d) {
-      setError("Couldn't read the available updates.");
+      setError(t("updates.readFailed"));
       return;
     }
     setError("");
@@ -42,14 +43,14 @@ export default function Updates(props: { win: WinState }) {
 
   async function reboot() {
     const ok = await confirmAction(
-      "Restart the server now?",
-      "Everyone using it is disconnected, and services stop until it's back. Desktop Ultra reconnects when the server is up again.",
-      "Restart",
+      t("updates.restartTitle"),
+      t("updates.restartText"),
+      t("updates.restart"),
       true,
     );
     if (!ok) return;
     try {
-      if ((await withAdmin(() => api.reboot().then(() => true))) === true) toast("The server is restarting…");
+      if ((await withAdmin(() => api.reboot().then(() => true))) === true) toast(t("updates.restarting"));
     } catch (e) {
       toastError(e);
     }
@@ -74,21 +75,21 @@ export default function Updates(props: { win: WinState }) {
     const managed = !!info()?.manager;
     return [
       {
-        label: "Update",
+        label: t("updates.update"),
         items: () => [
-          { label: "Check for Updates", disabled: !managed || running(), action: () => start("refresh") },
+          { label: t("updates.check"), disabled: !managed || running(), action: () => start("refresh") },
           "separator",
-          { label: "Update All", disabled: !managed || running() || !ups().length, action: () => start("upgrade") },
+          { label: t("updates.updateAll"), disabled: !managed || running() || !ups().length, action: () => start("upgrade") },
           {
-            label: chosen().length ? `Update ${chosen().length} Selected` : "Update Selected",
+            label: chosen().length ? t("updates.updateN", { count: chosen().length }) : t("updates.updateSelected"),
             disabled: !managed || running() || !chosen().length,
             action: () => start("update", chosen()),
           },
           "separator",
-          { label: "Select All", disabled: !ups().length, action: () => setSelected(new Set(ups().map((u) => u.name))) },
-          { label: "Select None", disabled: !chosen().length, action: () => setSelected(new Set<string>()) },
+          { label: t("edit.selectAll"), disabled: !ups().length, action: () => setSelected(new Set(ups().map((u) => u.name))) },
+          { label: t("updates.selectNone"), disabled: !chosen().length, action: () => setSelected(new Set<string>()) },
           "separator",
-          { label: "Restart Server…", disabled: running(), action: reboot },
+          { label: t("updates.restartServer"), disabled: running(), action: reboot },
         ],
       },
     ];
@@ -96,10 +97,10 @@ export default function Updates(props: { win: WinState }) {
 
   const headline = () => {
     const d = info();
-    if (!d) return "Software Update";
-    if (!d.manager) return "Software Update";
+    if (!d) return t("apps.updates.name");
+    if (!d.manager) return t("apps.updates.name");
     const n = ups().length;
-    return n ? `${n} Update${n > 1 ? "s" : ""} Available` : "Your Server Is Up to Date";
+    return n ? t("updates.nAvailable", { count: n }) : t("updates.upToDateTitle");
   };
 
   return (
@@ -111,26 +112,26 @@ export default function Updates(props: { win: WinState }) {
           <>
             {osName()}
             <Show when={info()?.manager}>
-              {osName() ? " · " : ""}Last checked: {formatDate(info()!.lastCheck)}
+              {osName() ? " · " : ""}{t("updates.lastChecked", { date: formatDate(info()!.lastCheck) })}
             </Show>
           </>
         }
       >
         <Show when={info()?.manager}>
           <button class="btn btn-small" disabled={running()} onClick={() => start("refresh")}>
-            Check Now
+            {t("updates.checkNow")}
           </button>
           <Show when={ups().length}>
             <Show
               when={chosen().length}
               fallback={
                 <button class="btn btn-small btn-primary" disabled={running()} onClick={() => start("upgrade")}>
-                  Update All
+                  {t("updates.updateAll")}
                 </button>
               }
             >
               <button class="btn btn-small btn-primary" disabled={running()} onClick={() => start("update", chosen())}>
-                Update {chosen().length} Selected
+                {t("updates.updateN", { count: chosen().length })}
               </button>
             </Show>
           </Show>
@@ -148,11 +149,11 @@ export default function Updates(props: { win: WinState }) {
         <div class="banner upd-reboot">
           <IconWarning size={16} />
           <span>
-            <strong>Restart required.</strong> Some updates take effect only after the server restarts
+            <strong>{t("updates.restartRequired")}</strong> {t("updates.rebootNote")}
             <Show when={info()?.rebootPackages?.length}> ({info()!.rebootPackages!.join(", ")})</Show>.
           </span>
           <button class="btn btn-small" disabled={running()} onClick={reboot}>
-            Restart…
+            {t("updates.restartEllipsis")}
           </button>
         </div>
       </Show>
@@ -162,10 +163,10 @@ export default function Updates(props: { win: WinState }) {
       <JobCard />
 
       <div class="upd-list">
-        <Show when={info()} fallback={<div class="placeholder">Loading…</div>}>
+        <Show when={info()} fallback={<div class="placeholder">{t("common.loading")}</div>}>
           <Show
             when={info()!.manager}
-            fallback={<div class="placeholder">This server uses neither apt nor dnf: software updates aren't supported on it yet.</div>}
+            fallback={<div class="placeholder">{t("updates.noManager")}</div>}
           >
             <Show
               when={ups().length}
@@ -175,13 +176,13 @@ export default function Updates(props: { win: WinState }) {
                     <circle cx="24" cy="24" r="21" fill="none" stroke="var(--accent)" stroke-width="3" />
                     <path d="M15 24.5l6 6 12-13" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
-                  <p>All packages are up to date.</p>
-                  <p class="muted">The list of updates comes from the last check. Check Now to look again.</p>
+                  <p>{t("updates.allUpToDate")}</p>
+                  <p class="muted">{t("updates.lastCheck")}</p>
                 </div>
               }
             >
-              <Section title="Security Updates" items={security()} selected={selected()} disabled={running()} onToggle={toggle} onAll={(names, on) => names.forEach((n) => toggle(n, on))} />
-              <Section title="Other Updates" items={others()} selected={selected()} disabled={running()} onToggle={toggle} onAll={(names, on) => names.forEach((n) => toggle(n, on))} />
+              <Section title={t("updates.security")} items={security()} selected={selected()} disabled={running()} onToggle={toggle} onAll={(names, on) => names.forEach((n) => toggle(n, on))} />
+              <Section title={t("updates.others")} items={others()} selected={selected()} disabled={running()} onToggle={toggle} onAll={(names, on) => names.forEach((n) => toggle(n, on))} />
             </Show>
           </Show>
         </Show>
@@ -247,9 +248,9 @@ function DuCard() {
     const v = info()?.latest?.version;
     if (!v) return;
     const ok = await confirmAction(
-      `Update Desktop Ultra to ${v}?`,
-      "Desktop Ultra restarts at the end: everyone using it is disconnected for a few seconds, then this page reloads. Open windows aren't kept.",
-      "Update",
+      t("updates.duTitle", { version: v }),
+      t("updates.duText"),
+      t("updates.update"),
     );
     if (!ok) return;
     setBusy(true);
@@ -278,12 +279,12 @@ function DuCard() {
 
   const status = () => {
     const d = info()!;
-    if (updating()) return "Updating… Desktop Ultra will restart, then this page reloads.";
-    if (failed()) return "The last update failed: nothing was changed.";
-    if (d.dev) return "Development build: it doesn't update itself.";
-    if (d.newer) return `Version ${d.latest!.version} is available.`;
+    if (updating()) return t("updates.updating");
+    if (failed()) return t("updates.failed");
+    if (d.dev) return t("updates.devBuild");
+    if (d.newer) return t("updates.available", { version: d.latest!.version });
     if (d.error) return d.error.charAt(0).toUpperCase() + d.error.slice(1) + ".";
-    return "Up to date.";
+    return t("updates.upToDate");
   };
 
   return (
@@ -297,7 +298,7 @@ function DuCard() {
             <Show when={info()!.newer && info()!.latest?.url && !updating()}>
               {" "}
               <a href={info()!.latest!.url} target="_blank" rel="noreferrer">
-                What's new
+                {t("updates.whatsNew")}
               </a>
             </Show>
           </span>
@@ -312,7 +313,7 @@ function DuCard() {
             }
           >
             <button class="btn btn-small btn-primary" disabled={busy()} onClick={update}>
-              Update to {info()!.latest!.version}
+              {t("updates.updateTo", { version: info()!.latest!.version })}
             </button>
           </Show>
         </Show>
@@ -346,7 +347,7 @@ function Section(props: {
               checked={all()}
               disabled={props.disabled}
               onChange={(e) => props.onAll(props.items.map((u) => u.name), e.currentTarget.checked)}
-              aria-label={`Select all ${props.title.toLowerCase()}`}
+              aria-label={t("updates.selectAllIn", { group: props.title })}
             />
           </label>
           {props.title}

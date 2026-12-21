@@ -22,6 +22,7 @@ import { openMenu, toastError, type MenuItem } from "../ui/overlays";
 import { activeId, blurWindows, DOCK_RESERVE, MENUBAR_H, type AppId } from "../wm/store";
 import { setEditingWidgets, setIconRects, widgetRects } from "../widgets";
 import { customId, useAsWallpaper, wallpaperName, WALLPAPERS } from "./wallpapers";
+import { t } from "../i18n";
 
 const CELL_W = 96;
 const CELL_H = 106;
@@ -240,46 +241,46 @@ export default function DesktopIcons() {
     }
     const single = files.length === 1;
     const items: MenuItem[] = [
-      { label: "Open", icon: () => <IconOpen />, action: () => files.forEach((f) => openEntry(f)) },
+      { label: t("common.open"), icon: () => <IconOpen />, action: () => files.forEach((f) => openEntry(f)) },
     ];
     if (single && it.entry.link)
-      items.push({ label: "Show Original", disabled: !!it.entry.broken, action: () => launch("files", { path: dirName(it.entry.target!), select: it.entry.target }) });
-    if (single && it.entry.dir) items.push({ label: "Open in Terminal", icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: it.entry.path }) });
-    if (single && it.entry.dir && builtinVisible("code")) items.push({ label: "Open in Code", action: () => launch("code", { path: it.entry.path }) });
+      items.push({ label: t("file.showOriginal"), disabled: !!it.entry.broken, action: () => launch("files", { path: dirName(it.entry.target!), select: it.entry.target }) });
+    if (single && it.entry.dir) items.push({ label: t("file.openInTerminal"), icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: it.entry.path }) });
+    if (single && it.entry.dir && builtinVisible("code")) items.push({ label: t("file.openInCode"), action: () => launch("code", { path: it.entry.path }) });
     if (single && it.entry.dir) items.push(...appOpeners(it.entry));
     if (single && !it.entry.dir)
       items.push({
-        label: "Open With",
+        label: t("file.openWith"),
         submenu: [
-          { label: "Text Editor", action: () => launch("editor", { path: it.entry.path }) },
-          ...(builtinVisible("code") ? [{ label: "Code", action: () => launch("code", { file: it.entry.path }) }] : []),
+          { label: t("apps.editor.name"), action: () => launch("editor", { path: it.entry.path }) },
+          ...(builtinVisible("code") ? [{ label: t("apps.code.name"), action: () => launch("code", { file: it.entry.path }) }] : []),
           ...appOpeners(it.entry, true),
         ],
       });
     items.push(
       "separator",
-      { label: "Move to Trash", icon: () => <IconTrash />, action: () => moveToTrash(paths) },
+      { label: t("file.moveToTrash"), icon: () => <IconTrash />, action: () => moveToTrash(paths) },
       "separator",
-      { label: "Rename", icon: () => <IconRename />, action: () => setRenaming(it.key), disabled: !single },
-      { label: "Duplicate", action: () => duplicate(files) },
-      { label: single ? `Compress “${it.entry.name}”` : `Compress ${files.length} Items`, action: () => compress(files) },
-      ...(single && !it.entry.dir && isArchive(it.entry.name) ? [{ label: "Extract", action: () => extract(it.entry) }] : []),
-      { label: "Download", icon: () => <IconDownload />, action: () => download(files) },
+      { label: t("common.rename"), icon: () => <IconRename />, action: () => setRenaming(it.key), disabled: !single },
+      { label: t("file.duplicate"), action: () => duplicate(files) },
+      { label: single ? t("file.compressOne", { name: it.entry.name }) : t("file.compressMany", { count: files.length }), action: () => compress(files) },
+      ...(single && !it.entry.dir && isArchive(it.entry.name) ? [{ label: t("file.extract"), action: () => extract(it.entry) }] : []),
+      { label: t("file.download"), icon: () => <IconDownload />, action: () => download(files) },
       "separator",
-      { label: single ? `Copy “${it.entry.name}”` : `Copy ${files.length} Items`, icon: () => <IconCopy />, action: () => copyToClipboard(paths, "copy") },
-      { label: "Cut", icon: () => <IconCut />, action: () => copyToClipboard(paths, "cut") }
+      { label: single ? t("file.copyOne", { name: it.entry.name }) : t("file.copyMany", { count: files.length }), icon: () => <IconCopy />, action: () => copyToClipboard(paths, "copy") },
+      { label: t("edit.cut"), icon: () => <IconCut />, action: () => copyToClipboard(paths, "cut") }
     );
-    if (single && it.entry.dir && clipboard()) items.push({ label: "Paste Into Folder", icon: () => <IconPaste />, action: () => paste(it.entry.path) });
-    if (single && !it.entry.dir && isImage(it.entry)) items.push("separator", { label: "Set as Wallpaper", action: () => useAsWallpaper(it.entry.path) });
+    if (single && it.entry.dir && clipboard()) items.push({ label: t("file.pasteInto"), icon: () => <IconPaste />, action: () => paste(it.entry.path) });
+    if (single && !it.entry.dir && isImage(it.entry)) items.push("separator", { label: t("file.setWallpaper"), action: () => useAsWallpaper(it.entry.path) });
     if (single && it.entry.dir) {
       const path = it.entry.path;
       items.push(
         "separator",
         {
-          label: "Add to Sidebar",
+          label: t("file.addToSidebar"),
           submenu: sidebarSections().map((sec) => ({ label: sec.name, checked: sec.items.includes(path), action: () => addToSidebar(path, sec.id) })),
         },
-        { label: "Customize Folder…", action: () => customizeFolder(path) }
+        { label: t("file.customizeFolder"), action: () => customizeFolder(path) }
       );
     }
     openMenu(e, items);
@@ -290,25 +291,25 @@ export default function DesktopIcons() {
     const cb = clipboard();
     const missing = visibleApps().filter((a) => !onDesktop(a.key));
     openMenu(e, [
-      { label: "New Folder", icon: () => <IconNewFolder />, action: () => createFolder(at) },
-      { label: "New Text File", action: () => createFile(at) },
-      { label: "Upload Files…", icon: () => <IconUpload />, action: () => pickAndUpload(homeDir()) },
+      { label: t("menubar.newFolder"), icon: () => <IconNewFolder />, action: () => createFolder(at) },
+      { label: t("menubar.newTextFile"), action: () => createFile(at) },
+      { label: t("file.upload"), icon: () => <IconUpload />, action: () => pickAndUpload(homeDir()) },
       "separator",
-      { label: cb ? `Paste ${cb.paths.length === 1 ? "Item" : `${cb.paths.length} Items`}` : "Paste", icon: () => <IconPaste />, action: () => paste(homeDir()), disabled: !cb },
+      { label: cb ? t("file.pasteItems", { count: cb.paths.length }) : t("edit.paste"), icon: () => <IconPaste />, action: () => paste(homeDir()), disabled: !cb },
       "separator",
-      { label: "Open Home in Files", action: () => launch("files", { path: homeDir() }) },
-      { label: "Open in Terminal", icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: homeDir() }) },
+      { label: t("desktop.openHome"), action: () => launch("files", { path: homeDir() }) },
+      { label: t("file.openInTerminal"), icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: homeDir() }) },
       "separator",
       {
-        label: "Add to Desktop",
+        label: t("desktop.addApp"),
         disabled: !missing.length,
         submenu: missing.map((a) => ({ label: a.name, action: () => addApp(a.key, at) })),
       },
-      { label: "Clean Up", action: cleanUp },
-      { label: "Edit Widgets…", action: () => setEditingWidgets(true) },
+      { label: t("desktop.cleanUp"), action: cleanUp },
+      { label: t("menubar.editWidgets"), action: () => setEditingWidgets(true) },
       "separator",
       {
-        label: "Wallpaper",
+        label: t("settings.panes.wallpaper"),
         submenu: [
           ...[...WALLPAPERS.map((w) => w.id as string), ...uiPrefs.customWallpapers.map(customId)].map((id) => ({
             label: wallpaperName(id),
@@ -316,7 +317,7 @@ export default function DesktopIcons() {
             action: () => setWallpaper(id),
           })),
           "separator",
-          { label: "Wallpaper Settings…", action: () => launch("settings", { pane: "wallpaper" }) },
+          { label: t("desktop.wallpaperSettings"), action: () => launch("settings", { pane: "wallpaper" }) },
         ],
       },
     ]);

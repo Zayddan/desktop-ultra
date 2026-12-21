@@ -4,6 +4,7 @@ import { baseName } from "../api";
 import { accentFolder, FOLDER_COLORS, FOLDER_GLYPHS, lookOf, setLook } from "../folders";
 import { Sheet } from "./form";
 import { FolderIcon } from "./icons";
+import { t } from "../i18n";
 
 const [target, setTarget] = createSignal<string | null>(null);
 export const customizeFolder = (path: string) => setTarget(path);
@@ -15,8 +16,8 @@ function CustomizeSheet(props: { path: string }) {
   const [icon, setIcon] = createSignal<string | undefined>(start.icon);
   return (
     <Sheet
-      title={`Customize “${baseName(props.path) || props.path}”`}
-      confirm="Done"
+      title={t("foldercustom.title", { name: baseName(props.path) || props.path })}
+      confirm={t("common.done")}
       onCancel={() => setTarget(null)}
       onSubmit={() => {
         setLook(props.path, { color: color(), icon: icon() });
@@ -27,12 +28,12 @@ function CustomizeSheet(props: { path: string }) {
         <FolderIcon size={112} color={color()} glyph={icon()} />
       </div>
       <div class="field">
-        <span class="field-label">Color</span>
+        <span class="field-label">{t("widgets.color")}</span>
         <div class="fc-colors">
           <button
             type="button"
             class={["fc-color", "fc-accent", { on: !color() }]}
-            title={`Accent Color (now ${accentFolder().name})`}
+            title={t("foldercustom.accent", { name: accentFolder().name })}
             onClick={() => setColor(undefined)}
           />
           <span class="fc-sep" />
@@ -50,9 +51,9 @@ function CustomizeSheet(props: { path: string }) {
         </div>
       </div>
       <div class="field">
-        <span class="field-label">Icon</span>
+        <span class="field-label">{t("foldercustom.icon")}</span>
         <div class="fc-icons">
-          <button type="button" class={["fc-icon", { on: !icon() }]} title="None" onClick={() => setIcon(undefined)}>
+          <button type="button" class={["fc-icon", { on: !icon() }]} title={t("foldercustom.none")} onClick={() => setIcon(undefined)}>
             <FolderIcon size={36} color={color()} />
           </button>
           <For each={Object.entries(FOLDER_GLYPHS)} keyed={([k]) => k}>
@@ -73,7 +74,7 @@ function CustomizeSheet(props: { path: string }) {
             setIcon(undefined);
           }}
         >
-          Reset to Default
+          {t("foldercustom.reset")}
         </button>
       </Show>
     </Sheet>

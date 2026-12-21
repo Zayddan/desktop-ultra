@@ -28,10 +28,11 @@ import {
   IconGrid, IconHome, IconList, IconNewFolder, IconOpen, IconPaste, IconPrompt,
   IconRefresh, IconRename, IconRestore, IconSearch, IconTrash, IconGear, IconLogs, IconTmp, IconUpload, FolderIcon,
 } from "../ui/icons";
+import { locale, t } from "../i18n";
 
 type SortKey = "name" | "size" | "mtime" | "kind";
 
-const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: "base" });
 
 export default function Files(props: { win: WinState }) {
   const [listing, setListing] = createSignal<Listing | null>(null);
@@ -155,10 +156,10 @@ export default function Files(props: { win: WinState }) {
     (id) =>
       provideTitle(id, () => {
         const s = search();
-        if (s) return `Searching “${s.query}”`;
-        if (!listing()) return "Files";
-        if (isTrash()) return "Trash";
-        if (isHome()) return session()?.user.name ?? "Home";
+        if (s) return t("files.searchingFor", { query: s.query });
+        if (!listing()) return t("apps.files.name");
+        if (isTrash()) return t("dock.trash");
+        if (isHome()) return session()?.user.name ?? t("glyphs.home");
         return baseName(listing()!.path);
       })
   );
@@ -275,54 +276,54 @@ export default function Files(props: { win: WinState }) {
     const items: MenuItem[] = [];
     if (isTrash()) {
       items.push(
-        { label: "Put Back", icon: () => <IconRestore />, action: () => putBack(paths) },
-        { label: "Delete Immediately…", icon: () => <IconTrash />, action: () => deleteForever(paths), danger: true },
+        { label: t("files.putBack"), icon: () => <IconRestore />, action: () => putBack(paths) },
+        { label: t("files.deleteNow"), icon: () => <IconTrash />, action: () => deleteForever(paths), danger: true },
         "separator",
-        { label: "Empty Trash…", action: emptyTrash }
+        { label: t("dock.emptyTrash"), action: emptyTrash }
       );
       return openMenu(e, items);
     }
-    items.push({ label: "Open", icon: () => <IconOpen />, action: () => sel.forEach(open) });
-    if (single && entry.link) items.push({ label: "Show Original", disabled: !!entry.broken, action: () => showOriginal(entry) });
+    items.push({ label: t("common.open"), icon: () => <IconOpen />, action: () => sel.forEach(open) });
+    if (single && entry.link) items.push({ label: t("file.showOriginal"), disabled: !!entry.broken, action: () => showOriginal(entry) });
     if (single && entry.dir) {
       items.push(
-        { label: "Open in New Window", action: () => launch("files", { path: entry.path }) },
-        { label: "Open in Terminal", icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: entry.path }) },
-        ...(builtinVisible("code") ? [{ label: "Open in Code", action: () => launch("code", { path: entry.path }) }] : []),
+        { label: t("files.openNewWindow"), action: () => launch("files", { path: entry.path }) },
+        { label: t("file.openInTerminal"), icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: entry.path }) },
+        ...(builtinVisible("code") ? [{ label: t("file.openInCode"), action: () => launch("code", { path: entry.path }) }] : []),
         ...appOpeners(entry)
       );
     }
     if (single && !entry.dir)
       items.push({
-        label: "Open With",
+        label: t("file.openWith"),
         submenu: [
-          { label: "Text Editor", action: () => launch("editor", { path: entry.path }) },
-          ...(builtinVisible("code") ? [{ label: "Code", action: () => launch("code", { file: entry.path }) }] : []),
+          { label: t("apps.editor.name"), action: () => launch("editor", { path: entry.path }) },
+          ...(builtinVisible("code") ? [{ label: t("apps.code.name"), action: () => launch("code", { file: entry.path }) }] : []),
           ...appOpeners(entry, true),
         ],
       });
     items.push(
       "separator",
-      { label: "Move to Trash", icon: () => <IconTrash />, action: () => moveToTrash(paths), hint: "Del" },
+      { label: t("file.moveToTrash"), icon: () => <IconTrash />, action: () => moveToTrash(paths), hint: "Del" },
       "separator",
-      { label: "Rename", icon: () => <IconRename />, action: () => startRename(entry), disabled: !single, hint: "F2" },
-      { label: "Duplicate", action: () => duplicate(sel) },
-      { label: single ? `Compress “${entry.name}”` : `Compress ${sel.length} Items`, action: () => pack(sel) },
-      ...(single && !entry.dir && isArchive(entry.name) ? [{ label: "Extract", action: () => unpack(entry) }] : []),
-      { label: "Download", icon: () => <IconDownload />, action: () => download(sel) },
+      { label: t("common.rename"), icon: () => <IconRename />, action: () => startRename(entry), disabled: !single, hint: "F2" },
+      { label: t("file.duplicate"), action: () => duplicate(sel) },
+      { label: single ? t("file.compressOne", { name: entry.name }) : t("file.compressMany", { count: sel.length }), action: () => pack(sel) },
+      ...(single && !entry.dir && isArchive(entry.name) ? [{ label: t("file.extract"), action: () => unpack(entry) }] : []),
+      { label: t("file.download"), icon: () => <IconDownload />, action: () => download(sel) },
       "separator",
-      { label: single ? `Copy “${entry.name}”` : `Copy ${sel.length} Items`, icon: () => <IconCopy />, action: () => copyToClipboard(paths, "copy"), hint: "Ctrl C" },
-      { label: "Cut", icon: () => <IconCut />, action: () => copyToClipboard(paths, "cut"), hint: "Ctrl X" }
+      { label: single ? t("file.copyOne", { name: entry.name }) : t("file.copyMany", { count: sel.length }), icon: () => <IconCopy />, action: () => copyToClipboard(paths, "copy"), hint: "Ctrl C" },
+      { label: t("edit.cut"), icon: () => <IconCut />, action: () => copyToClipboard(paths, "cut"), hint: "Ctrl X" }
     );
-    if (single && !entry.dir && isImage(entry) && !isTrash()) items.push("separator", { label: "Set as Wallpaper", action: () => useAsWallpaper(entry.path) });
+    if (single && !entry.dir && isImage(entry) && !isTrash()) items.push("separator", { label: t("file.setWallpaper"), action: () => useAsWallpaper(entry.path) });
     if (single && entry.dir && !isTrash()) {
-      items.push("separator", addToSidebarMenu(entry.path), { label: "Customize Folder…", action: () => customizeFolder(entry.path) });
+      items.push("separator", addToSidebarMenu(entry.path), { label: t("file.customizeFolder"), action: () => customizeFolder(entry.path) });
     }
     if (single && entry.dir && clipboard()) {
-      items.push({ label: "Paste Into Folder", icon: () => <IconPaste />, action: () => paste(entry.path) });
+      items.push({ label: t("file.pasteInto"), icon: () => <IconPaste />, action: () => paste(entry.path) });
     }
     if (search()) {
-      items.push("separator", { label: "Show in Enclosing Folder", action: () => go(dirName(entry.path)) });
+      items.push("separator", { label: t("files.showEnclosing"), action: () => go(dirName(entry.path)) });
     }
     openMenu(e, items);
   }
@@ -330,23 +331,23 @@ export default function Files(props: { win: WinState }) {
   function backgroundMenu(e: MouseEvent) {
     select([]);
     if (isTrash()) {
-      return openMenu(e, [{ label: "Empty Trash…", icon: () => <IconTrash />, action: emptyTrash, danger: true }]);
+      return openMenu(e, [{ label: t("dock.emptyTrash"), icon: () => <IconTrash />, action: emptyTrash, danger: true }]);
     }
     const cb = clipboard();
     openMenu(e, [
-      { label: "New Folder", icon: () => <IconNewFolder />, action: createFolder },
-      { label: "New Text File", action: createFile },
-      { label: "Upload Files…", icon: () => <IconUpload />, action: () => pickAndUpload(cwd(), (s) => select(s.map((x) => x.path))) },
+      { label: t("menubar.newFolder"), icon: () => <IconNewFolder />, action: createFolder },
+      { label: t("menubar.newTextFile"), action: createFile },
+      { label: t("file.upload"), icon: () => <IconUpload />, action: () => pickAndUpload(cwd(), (s) => select(s.map((x) => x.path))) },
       "separator",
-      { label: cb ? `Paste ${cb.paths.length === 1 ? "Item" : `${cb.paths.length} Items`}` : "Paste", icon: () => <IconPaste />, action: () => paste(cwd()), disabled: !cb, hint: "Ctrl V" },
+      { label: cb ? t("file.pasteItems", { count: cb.paths.length }) : t("edit.paste"), icon: () => <IconPaste />, action: () => paste(cwd()), disabled: !cb, hint: "Ctrl V" },
       "separator",
-      { label: "as Icons", action: () => setView("icons"), checked: view() === "icons" },
-      { label: "as List", action: () => setView("list"), checked: view() === "list" },
-      { label: "Show Hidden Files", action: () => setShowHidden((v) => !v), checked: showHidden(), hint: "Ctrl H" },
+      { label: t("files.asIcons"), action: () => setView("icons"), checked: view() === "icons" },
+      { label: t("files.asList"), action: () => setView("list"), checked: view() === "list" },
+      { label: t("picker.showHidden"), action: () => setShowHidden((v) => !v), checked: showHidden(), hint: "Ctrl H" },
       "separator",
-      { label: "Open in Terminal", icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: cwd() }) },
-      ...(builtinVisible("code") ? [{ label: "Open in Code", action: () => launch("code", { path: cwd() }) }] : []),
-      { label: "Refresh", icon: () => <IconRefresh />, action: reload },
+      { label: t("file.openInTerminal"), icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: cwd() }) },
+      ...(builtinVisible("code") ? [{ label: t("file.openInCode"), action: () => launch("code", { path: cwd() }) }] : []),
+      { label: t("files.refresh"), icon: () => <IconRefresh />, action: reload },
     ]);
   }
 
@@ -355,76 +356,76 @@ export default function Files(props: { win: WinState }) {
     (id) =>
       provideMenus(id, () => [
         {
-          label: "File",
+          label: t("menus.file"),
           items: () => {
             const sel = selectedEntries();
             const one = sel.length === 1 ? sel[0] : null;
             return [
-              { label: "New Files Window", action: () => launch("files", { path: cwd() }) },
-              { label: "New Folder", action: createFolder, disabled: isTrash() },
-              { label: "New Text File", action: createFile, disabled: isTrash() },
+              { label: t("menubar.newFilesWindow"), action: () => launch("files", { path: cwd() }) },
+              { label: t("menubar.newFolder"), action: createFolder, disabled: isTrash() },
+              { label: t("menubar.newTextFile"), action: createFile, disabled: isTrash() },
               "separator",
-              { label: "Open", hint: "Enter", disabled: !sel.length, action: () => sel.forEach(open) },
-              { label: "Open in Terminal", action: () => launch("terminal", { cwd: one?.dir ? one.path : cwd() }) },
+              { label: t("common.open"), hint: "Enter", disabled: !sel.length, action: () => sel.forEach(open) },
+              { label: t("file.openInTerminal"), action: () => launch("terminal", { cwd: one?.dir ? one.path : cwd() }) },
               "separator",
-              { label: "Upload Files…", disabled: isTrash(), action: () => pickAndUpload(cwd(), (x) => select(x.map((e) => e.path))) },
-              { label: "Download", disabled: !sel.length, action: () => download(sel) },
+              { label: t("file.upload"), disabled: isTrash(), action: () => pickAndUpload(cwd(), (x) => select(x.map((e) => e.path))) },
+              { label: t("file.download"), disabled: !sel.length, action: () => download(sel) },
               "separator",
-              { label: "Rename", hint: "F2", disabled: !one, action: () => one && startRename(one) },
-              { label: "Duplicate", disabled: !sel.length || isTrash(), action: () => duplicate(sel) },
-              { label: "Compress", disabled: !sel.length || isTrash(), action: () => pack(sel) },
+              { label: t("common.rename"), hint: "F2", disabled: !one, action: () => one && startRename(one) },
+              { label: t("file.duplicate"), disabled: !sel.length || isTrash(), action: () => duplicate(sel) },
+              { label: t("files.compress"), disabled: !sel.length || isTrash(), action: () => pack(sel) },
               isTrash()
-                ? { label: "Delete Immediately…", hint: "Delete", disabled: !sel.length, action: trashSelection }
-                : { label: "Move to Trash", hint: "Delete", disabled: !sel.length, action: trashSelection },
+                ? { label: t("files.deleteNow"), hint: "Delete", disabled: !sel.length, action: trashSelection }
+                : { label: t("file.moveToTrash"), hint: "Delete", disabled: !sel.length, action: trashSelection },
               "separator",
-              { label: "Close Window", action: () => requestClose(id) },
+              { label: t("menubar.closeWindow"), action: () => requestClose(id) },
             ];
           },
         },
         {
-          label: "Edit",
+          label: t("menus.edit"),
           items: () => {
             const sel = selectedPaths();
             const cb = clipboard();
             return [
-              { label: "Cut", hint: "Ctrl X", disabled: !sel.length || isTrash(), action: () => copyToClipboard(sel, "cut") },
-              { label: "Copy", hint: "Ctrl C", disabled: !sel.length, action: () => copyToClipboard(sel, "copy") },
-              { label: cb ? `Paste ${cb.paths.length === 1 ? "Item" : `${cb.paths.length} Items`}` : "Paste", hint: "Ctrl V", disabled: !cb || isTrash(), action: () => paste(cwd()) },
+              { label: t("edit.cut"), hint: "Ctrl X", disabled: !sel.length || isTrash(), action: () => copyToClipboard(sel, "cut") },
+              { label: t("edit.copy"), hint: "Ctrl C", disabled: !sel.length, action: () => copyToClipboard(sel, "copy") },
+              { label: cb ? t("file.pasteItems", { count: cb.paths.length }) : t("edit.paste"), hint: "Ctrl V", disabled: !cb || isTrash(), action: () => paste(cwd()) },
               "separator",
-              { label: "Select All", hint: "Ctrl A", action: () => select(entries().map((x) => x.path)) },
+              { label: t("edit.selectAll"), hint: "Ctrl A", action: () => select(entries().map((x) => x.path)) },
               "separator",
-              { label: "Find…", hint: "Ctrl F", action: () => searchEl?.focus() },
+              { label: t("edit.find"), hint: "Ctrl F", action: () => searchEl?.focus() },
             ];
           },
         },
         {
-          label: "View",
+          label: t("menus.view"),
           items: () => [
-            { label: "as Icons", checked: view() === "icons", action: () => setView("icons") },
-            { label: "as List", checked: view() === "list", action: () => setView("list") },
+            { label: t("files.asIcons"), checked: view() === "icons", action: () => setView("icons") },
+            { label: t("files.asList"), checked: view() === "list", action: () => setView("list") },
             "separator",
             {
-              label: "Sort By",
+              label: t("files.sortBy"),
               submenu: (
                 [
-                  ["name", "Name"],
-                  ["kind", "Kind"],
-                  ["mtime", "Date Modified"],
-                  ["size", "Size"],
+                  ["name", t("picker.name")],
+                  ["kind", t("picker.kind")],
+                  ["mtime", t("picker.modified")],
+                  ["size", t("picker.size")],
                 ] as [SortKey, string][]
               ).map(([k, l]) => ({ label: l, checked: sort().key === k, action: () => setSort({ key: k, asc: k === "name" || k === "kind" }) })),
             },
-            { label: "Show Hidden Files", hint: "Ctrl H", checked: showHidden(), action: () => setShowHidden((v) => !v) },
+            { label: t("picker.showHidden"), hint: "Ctrl H", checked: showHidden(), action: () => setShowHidden((v) => !v) },
             "separator",
-            { label: "Refresh", hint: "F5", action: reload },
+            { label: t("files.refresh"), hint: "F5", action: reload },
           ],
         },
         {
-          label: "Go",
+          label: t("menus.go"),
           items: () => [
-            { label: "Back", hint: "Alt ←", disabled: !back().length, action: goBack },
-            { label: "Forward", hint: "Alt →", disabled: !fwd().length, action: goForward },
-            { label: "Enclosing Folder", hint: "Backspace", disabled: !listing()?.parent, action: goUp },
+            { label: t("picker.back"), hint: "Alt ←", disabled: !back().length, action: goBack },
+            { label: t("picker.forward"), hint: "Alt →", disabled: !fwd().length, action: goForward },
+            { label: t("files.enclosing"), hint: "Backspace", disabled: !listing()?.parent, action: goUp },
             "separator",
             ...goItems(go, cwd()),
           ],
@@ -502,7 +503,7 @@ export default function Files(props: { win: WinState }) {
     if (target === cwd()) select(r.paths.map((p) => (r.kind === "upload" ? p : `${target}/${baseName(p)}`)));
   }
 
-  const sideLabel = (p: string) => (p === homeDir() ? (session()?.user.name ?? "Home") : p === "/" ? (session()?.hostname ?? "Computer") : baseName(p) || p);
+  const sideLabel = (p: string) => (p === homeDir() ? (session()?.user.name ?? t("glyphs.home")) : p === "/" ? (session()?.hostname ?? t("go.computer")) : baseName(p) || p);
   const sideIcon = (p: string) =>
     p === homeDir() ? <IconHome />
     : p === "/" ? <IconComputer />
@@ -514,14 +515,14 @@ export default function Files(props: { win: WinState }) {
 
   /** "Add to Sidebar" submenu for a folder */
   const addToSidebarMenu = (path: string): MenuItem => ({
-    label: "Add to Sidebar",
+    label: t("file.addToSidebar"),
     submenu: [
       ...sidebarSections().map((sec) => ({ label: sec.name, checked: sec.items.includes(path), action: () => addToSidebar(path, sec.id) })),
       "separator",
       {
-        label: "New Section…",
+        label: t("files.newSection"),
         action: async () => {
-          const name = await askText("New Sidebar Section", "", { confirm: "Create" });
+          const name = await askText(t("files.newSectionTitle"), "", { confirm: t("picker.create") });
           if (name?.trim()) newSection(name.trim(), path);
         },
       },
@@ -530,18 +531,18 @@ export default function Files(props: { win: WinState }) {
 
   function sideItemMenu(e: MouseEvent, path: string, sectionId: string) {
     openMenu(e, [
-      { label: "Open in New Window", action: () => launch("files", { path }) },
-      { label: "Open in Terminal", icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: path }) },
+      { label: t("files.openNewWindow"), action: () => launch("files", { path }) },
+      { label: t("file.openInTerminal"), icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: path }) },
       "separator",
       {
-        label: "Move to",
+        label: t("files.moveTo"),
         submenu: sidebarSections()
           .filter((x) => x.id !== sectionId)
           .map((x) => ({ label: x.name, action: () => addToSidebar(path, x.id) })),
       },
-      { label: "Remove from Sidebar", action: () => removeFromSidebar(path) },
+      { label: t("files.removeFromSidebar"), action: () => removeFromSidebar(path) },
       "separator",
-      { label: "Customize Folder…", action: () => customizeFolder(path) },
+      { label: t("file.customizeFolder"), action: () => customizeFolder(path) },
     ]);
   }
 
@@ -550,27 +551,27 @@ export default function Files(props: { win: WinState }) {
     const i = all.findIndex((x) => x.id === sec.id);
     openMenu(e, [
       {
-        label: "Rename Section…",
+        label: t("files.renameSection"),
         action: async () => {
-          const name = await askText("Rename Section", sec.name, { confirm: "Rename" });
+          const name = await askText(t("files.renameSectionTitle"), sec.name, { confirm: t("common.rename") });
           if (name?.trim()) renameSection(sec.id, name.trim());
         },
       },
-      { label: "Move Up", disabled: i <= 0, action: () => moveSection(sec.id, -1) },
-      { label: "Move Down", disabled: i >= all.length - 1, action: () => moveSection(sec.id, 1) },
+      { label: t("files.moveUp"), disabled: i <= 0, action: () => moveSection(sec.id, -1) },
+      { label: t("files.moveDown"), disabled: i >= all.length - 1, action: () => moveSection(sec.id, 1) },
       "separator",
       {
-        label: "New Section…",
+        label: t("files.newSection"),
         action: async () => {
-          const name = await askText("New Sidebar Section", "", { confirm: "Create" });
+          const name = await askText(t("files.newSectionTitle"), "", { confirm: t("picker.create") });
           if (name?.trim()) newSection(name.trim());
         },
       },
       {
-        label: "Delete Section…",
+        label: t("files.deleteSection"),
         danger: true,
         action: async () => {
-          if (!sec.items.length || (await confirmAction(`Delete “${sec.name}”?`, "The folders stay where they are; only their shortcuts are removed.", "Delete", true))) deleteSection(sec.id);
+          if (!sec.items.length || (await confirmAction(t("files.deleteSectionTitle", { name: sec.name }), t("files.deleteSectionText"), t("common.delete"), true))) deleteSection(sec.id);
         },
       },
     ]);
@@ -694,14 +695,14 @@ export default function Files(props: { win: WinState }) {
                   )}
                 </For>
                 <Show when={!sec().items.length}>
-                  <div class="side-empty">Drag folders here</div>
+                  <div class="side-empty">{t("files.dragHere")}</div>
                 </Show>
               </Show>
             </div>
           )}
         </For>
         <div class="side-section">
-          <div class="side-title">Locations</div>
+          <div class="side-title">{t("picker.locations")}</div>
           <For each={["/", trashDir()]}>
             {(p) => (
               <button
@@ -713,7 +714,7 @@ export default function Files(props: { win: WinState }) {
                 data-no-drag
               >
                 <span class="side-icon">{sideIcon(p)}</span>
-                <span class="side-label">{p === "/" ? sideLabel(p) : "Trash"}</span>
+                <span class="side-label">{p === "/" ? sideLabel(p) : t("dock.trash")}</span>
               </button>
             )}
           </For>
@@ -723,20 +724,20 @@ export default function Files(props: { win: WinState }) {
       <section class="files-main">
         <header class="files-toolbar" data-drag-region>
           <div class="nav-buttons">
-            <button class="tool" onClick={goBack} disabled={!back().length} title="Back">
+            <button class="tool" onClick={goBack} disabled={!back().length} title={t("picker.back")}>
               <IconBack size={18} />
             </button>
-            <button class="tool" onClick={goForward} disabled={!fwd().length} title="Forward">
+            <button class="tool" onClick={goForward} disabled={!fwd().length} title={t("picker.forward")}>
               <IconForward size={18} />
             </button>
           </div>
-          <h2 class="files-title">{search() ? `Searching “${search()!.query}”` : isTrash() ? "Trash" : isHome() ? session()?.user.name : baseName(cwd())}</h2>
+          <h2 class="files-title">{search() ? t("files.searchingFor", { query: search()!.query }) : isTrash() ? t("dock.trash") : isHome() ? session()?.user.name : baseName(cwd())}</h2>
           <div class="toolbar-spacer" />
           <div class="segmented" data-no-drag>
-            <button class={{ on: view() === "icons" }} onClick={() => setView("icons")} title="Icons">
+            <button class={{ on: view() === "icons" }} onClick={() => setView("icons")} title={t("files.icons")}>
               <IconGrid size={15} />
             </button>
-            <button class={{ on: view() === "list" }} onClick={() => setView("list")} title="List">
+            <button class={{ on: view() === "list" }} onClick={() => setView("list")} title={t("files.list")}>
               <IconList size={15} />
             </button>
           </div>
@@ -748,24 +749,24 @@ export default function Files(props: { win: WinState }) {
               </button>
             }
           >
-            <button class="tool" onClick={createFolder} title="New Folder">
+            <button class="tool" onClick={createFolder} title={t("menubar.newFolder")}>
               <IconNewFolder size={18} />
             </button>
-            <button class="tool" onClick={() => pickAndUpload(cwd(), (s) => select(s.map((x) => x.path)))} title="Upload Files">
+            <button class="tool" onClick={() => pickAndUpload(cwd(), (s) => select(s.map((x) => x.path)))} title={t("files.uploadFiles")}>
               <IconUpload size={18} />
             </button>
-            <button class="tool" onClick={trashSelection} disabled={!selected().size} title="Move to Trash">
+            <button class="tool" onClick={trashSelection} disabled={!selected().size} title={t("file.moveToTrash")}>
               <IconTrash size={18} />
             </button>
           </Show>
-          <button class={["tool", { on: showHidden() }]} onClick={() => setShowHidden((v) => !v)} title="Show Hidden Files">
+          <button class={["tool", { on: showHidden() }]} onClick={() => setShowHidden((v) => !v)} title={t("picker.showHidden")}>
             <IconEye size={18} />
           </button>
           <label class="search-field" data-no-drag>
             <IconSearch size={13} />
             <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true"
               ref={searchEl}
-              placeholder="Search"
+              placeholder={t("menubar.searchLabel")}
               value={filter()}
               onInput={(e) => {
                 setFilter(e.currentTarget.value);
@@ -780,7 +781,7 @@ export default function Files(props: { win: WinState }) {
                   e.currentTarget.blur();
                 }
               }}
-              title="Type to filter, Enter to search subfolders"
+              title={t("files.filterHint")}
             />
           </label>
         </header>
@@ -814,7 +815,7 @@ export default function Files(props: { win: WinState }) {
               <FolderIcon size={64} />
               <p>{error()}</p>
               <button class="btn" onClick={() => load(homeDir(), { history: false })}>
-                Go to Home Folder
+                {t("files.goHome")}
               </button>
             </div>
           </Show>
@@ -843,10 +844,10 @@ export default function Files(props: { win: WinState }) {
           <Show when={listing() && !error() && view() === "list"}>
             <div class="list">
               <div class="list-row list-head">
-                <button onClick={() => sortBy("name")}>Name <span>{sortMark("name")}</span></button>
-                <button onClick={() => sortBy("mtime")}>Date Modified <span>{sortMark("mtime")}</span></button>
-                <button class="num" onClick={() => sortBy("size")}>Size <span>{sortMark("size")}</span></button>
-                <button onClick={() => sortBy("kind")}>Kind <span>{sortMark("kind")}</span></button>
+                <button onClick={() => sortBy("name")}>{t("picker.name")} <span>{sortMark("name")}</span></button>
+                <button onClick={() => sortBy("mtime")}>{t("picker.modified")} <span>{sortMark("mtime")}</span></button>
+                <button class="num" onClick={() => sortBy("size")}>{t("picker.size")} <span>{sortMark("size")}</span></button>
+                <button onClick={() => sortBy("kind")}>{t("picker.kind")} <span>{sortMark("kind")}</span></button>
               </div>
               <For each={entries()} keyed={(e) => e.path}>
                 {(entry) => (
@@ -870,7 +871,7 @@ export default function Files(props: { win: WinState }) {
           </Show>
 
           <Show when={listing() && !error() && !entries().length}>
-            <div class="empty-hint">{search() ? (searching() ? "Searching…" : "No results") : isTrash() ? "Trash is empty" : filter() ? "No matching items" : "This folder is empty"}</div>
+            <div class="empty-hint">{search() ? (searching() ? t("files.searching") : t("files.noResults")) : isTrash() ? t("files.trashEmpty") : filter() ? t("files.noMatch") : t("picker.empty")}</div>
           </Show>
         </div>
 
@@ -891,9 +892,9 @@ export default function Files(props: { win: WinState }) {
             </For>
           </div>
           <span class="muted">
-            {selected().size ? `${selected().size} of ${entries().length} selected` : `${entries().length} item${entries().length === 1 ? "" : "s"}`}
-            {loading() ? " · Loading…" : ""}
-            {searching() ? " · Searching…" : search()?.truncated ? " · Best matches only: search a smaller folder to see more" : ""}
+            {selected().size ? t("files.selectedOf", { n: selected().size, count: entries().length }) : t("files.items", { count: entries().length })}
+            {loading() ? " · " + t("common.loading") : ""}
+            {searching() ? " · " + t("files.searching") : search()?.truncated ? " · " + t("files.truncated") : ""}
           </span>
         </footer>
       </section>

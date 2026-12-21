@@ -3,10 +3,11 @@ import { api } from "./api";
 import { linkToken, setLinkToken, setSession, uiPrefs } from "./state";
 import { BrandIcon, IconForward, IconKey } from "./ui/icons";
 import { offerPasskey, passkeyBlocker, passkeySignIn } from "./passkeys";
+import { locale, t } from "./i18n";
 
 const blurAll = () => (document.activeElement as HTMLElement | null)?.blur?.();
 
-const dayFmt = new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" });
+const dayFmt = new Intl.DateTimeFormat(locale(), { weekday: "long", month: "long", day: "numeric" });
 
 /** Opened from a `desktop-ultra login` link: confirm, then sign in. */
 function LinkCard(props: { onFail: (msg: string) => void }) {
@@ -16,7 +17,7 @@ function LinkCard(props: { onFail: (msg: string) => void }) {
   const fail = (e: unknown) => {
     const msg = e instanceof Error ? e.message : String(e);
     setLinkToken(null);
-    props.onFail(msg.charAt(0).toUpperCase() + msg.slice(1) + ". Run desktop-ultra login again.");
+    props.onFail(t("login.linkFailed", { error: msg.charAt(0).toUpperCase() + msg.slice(1) }));
   };
 
   onSettled(() => {
@@ -47,16 +48,16 @@ function LinkCard(props: { onFail: (msg: string) => void }) {
           </div>
         )}
       </Show>
-      <h1 class="lock-title">{who() ? (who()!.fullName || who()!.user) : "Sign-in link"}</h1>
-      <p class="lock-host">{who() ? `Sign in as ${who()!.user} with the link from desktop-ultra login` : "Checking the link…"}</p>
+      <h1 class="lock-title">{who() ? (who()!.fullName || who()!.user) : t("login.link")}</h1>
+      <p class="lock-host">{who() ? t("login.linkAs", { user: who()!.user }) : t("login.linkChecking")}</p>
       <button class="lock-go" disabled={!who() || busy()} onClick={go} ref={(el) => setTimeout(() => el.focus(), 50)}>
         <Show when={!busy()} fallback={<span class="spinner" />}>
-          <span>Continue as {who()?.user ?? "…"}</span>
+          <span>{t("login.continueAs", { user: who()?.user ?? "…" })}</span>
           <IconForward size={15} />
         </Show>
       </button>
       <button class="lock-alt-btn" onClick={() => setLinkToken(null)}>
-        Use a different account
+        {t("login.otherAccount")}
       </button>
     </div>
   );
@@ -64,7 +65,7 @@ function LinkCard(props: { onFail: (msg: string) => void }) {
 
 /** the time as the clock settings say, without AM/PM (too big for it here) */
 function lockTime(d: Date) {
-  return new Intl.DateTimeFormat("en", {
+  return new Intl.DateTimeFormat(locale(), {
     hour: uiPrefs.clock24 ? "2-digit" : "numeric",
     minute: "2-digit",
     second: uiPrefs.clockSeconds ? "2-digit" : undefined,
@@ -145,7 +146,7 @@ export default function Login() {
         <input
           class="lock-input"
           name="username"
-          placeholder="Username"
+          placeholder={t("login.username")}
           autocomplete="username"
           autocapitalize="off"
           spellcheck={false}
@@ -159,14 +160,14 @@ export default function Login() {
           class="lock-input"
           type="password"
           name="password"
-          placeholder="Password"
+          placeholder={t("login.password")}
           autocomplete="current-password"
           value={password()}
           onInput={(e) => setPassword(e.currentTarget.value)}
         />
         <button class="lock-go" type="submit" disabled={busy() || !username().trim()}>
           <Show when={!busy()} fallback={<span class="spinner" />}>
-            <span>Log In</span>
+            <span>{t("login.logIn")}</span>
             <IconForward size={15} />
           </Show>
         </button>
@@ -178,17 +179,17 @@ export default function Login() {
         <div class="lock-links">
           <Show when={canPasskey}>
             <button type="button" class="lock-alt-btn" onClick={withPasskey} disabled={busy()}>
-              <IconKey size={13} /> Passkey
+              <IconKey size={13} /> {t("login.passkey")}
             </button>
             <span class="lock-links-sep" />
           </Show>
           <button type="button" class="lock-alt-btn" aria-expanded={help() ? "true" : "false"} onClick={() => setHelp(!help())}>
-            Can't sign in?
+            {t("login.cantSignIn")}
           </button>
         </div>
         <Show when={help()}>
           <p class="lock-alt">
-            Sign in with your account on this server. If your account has no password, or SSH only takes your key, run <code>desktop-ultra login</code> over SSH.
+            {t("login.helpBefore")}<code>desktop-ultra login</code>{t("login.helpAfter")}
           </p>
         </Show>
       </form>

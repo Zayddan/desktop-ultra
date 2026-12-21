@@ -8,6 +8,7 @@ import { provideTitle, requestClose, type WinState } from "../wm/store";
 import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 import { pickFile } from "../ui/filepicker";
+import { t } from "../i18n";
 
 const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 
@@ -75,10 +76,10 @@ export default function Preview(props: { win: WinState }) {
         const many = siblings().length > 1;
         return [
           {
-            label: "File",
+            label: t("menus.file"),
             items: () => [
               {
-                label: "Open…",
+                label: t("editor.open"),
                 hint: "Ctrl O",
                 action: async () => {
                   const p = await pickFile({ directory: path() ? dirName(path()) : undefined, accept: (e) => !!previewKind(e.name) });
@@ -86,8 +87,8 @@ export default function Preview(props: { win: WinState }) {
                 },
               },
               "separator",
-              { label: "Show in Files", disabled: !path(), action: () => launch("files", { path: dirName(path()) }) },
-              { label: "Download", disabled: !path(), action: () => {
+              { label: t("editor.showInFiles"), disabled: !path(), action: () => launch("files", { path: dirName(path()) }) },
+              { label: t("file.download"), disabled: !path(), action: () => {
                   const a = document.createElement("a");
                   a.href = api.downloadUrl(path());
                   a.download = baseName(path());
@@ -95,23 +96,23 @@ export default function Preview(props: { win: WinState }) {
                 },
               },
               "separator",
-              { label: "Close Window", action: () => requestClose(id) },
+              { label: t("menubar.closeWindow"), action: () => requestClose(id) },
             ],
           },
           {
-            label: "View",
+            label: t("menus.view"),
             items: () => [
-              { label: "Zoom In", hint: "+", disabled: !image, action: () => zoomBy(1) },
-              { label: "Zoom Out", hint: "−", disabled: !image, action: () => zoomBy(-1) },
-              { label: "Actual Size", hint: "1", disabled: !image, action: () => setZoom(1) },
-              { label: "Zoom to Fit", hint: "0", disabled: !image, checked: image && zoom() === null, action: () => setZoom(null) },
+              { label: t("preview.zoomIn"), hint: "+", disabled: !image, action: () => zoomBy(1) },
+              { label: t("preview.zoomOut"), hint: "−", disabled: !image, action: () => zoomBy(-1) },
+              { label: t("terminal.actual"), hint: "1", disabled: !image, action: () => setZoom(1) },
+              { label: t("preview.zoomFit"), hint: "0", disabled: !image, checked: image && zoom() === null, action: () => setZoom(null) },
             ],
           },
           {
-            label: "Go",
+            label: t("menus.go"),
             items: () => [
-              { label: "Previous", hint: "←", disabled: !many, action: () => step(-1) },
-              { label: "Next", hint: "→", disabled: !many, action: () => step(1) },
+              { label: t("preview.previous"), hint: "←", disabled: !many, action: () => step(-1) },
+              { label: t("preview.next"), hint: "→", disabled: !many, action: () => step(1) },
             ],
           },
         ];
@@ -159,7 +160,7 @@ export default function Preview(props: { win: WinState }) {
     el.addEventListener("pointerup", up);
   }
 
-  const zoomLabel = () => (zoom() === null ? "Fit" : `${Math.round(zoom()! * 100)}%`);
+  const zoomLabel = () => (zoom() === null ? t("preview.fit") : `${Math.round(zoom()! * 100)}%`);
 
   return (
     <div class="preview" tabindex={0} onKeyDown={onKeyDown} ref={(el) => setTimeout(() => el.focus())}>
@@ -175,17 +176,17 @@ export default function Preview(props: { win: WinState }) {
         </div>
         <div class="editor-actions">
           <Show when={kind() === "image" && !failed()}>
-            <button class="seg" onClick={() => zoomBy(-1)} title="Zoom out (−)">
+            <button class="seg" onClick={() => zoomBy(-1)} title={t("preview.zoomOutTitle")}>
               −
             </button>
-            <button class="seg preview-zoom" onClick={() => setZoom(zoom() === null ? 1 : null)} title="Fit or actual size (0 / 1)">
+            <button class="seg preview-zoom" onClick={() => setZoom(zoom() === null ? 1 : null)} title={t("preview.fitTitle")}>
               {zoomLabel()}
             </button>
-            <button class="seg" onClick={() => zoomBy(1)} title="Zoom in (+)">
+            <button class="seg" onClick={() => zoomBy(1)} title={t("preview.zoomInTitle")}>
               +
             </button>
           </Show>
-          <a class="btn btn-small" href={api.downloadUrl(path())} download onClick={() => toast("Download started")} title="Download">
+          <a class="btn btn-small" href={api.downloadUrl(path())} download onClick={() => toast(t("editor.downloadStarted"))} title={t("file.download")}>
             <IconDownload size={14} />
           </a>
         </div>
@@ -201,9 +202,9 @@ export default function Preview(props: { win: WinState }) {
           when={!failed()}
           fallback={
             <div class="placeholder">
-              <p>{kind() === "image" ? "This image can't be displayed." : "This file can't be played in the browser."}</p>
+              <p>{kind() === "image" ? t("preview.cantImage") : t("preview.cantPlay")}</p>
               <a class="btn btn-primary" href={api.downloadUrl(path())} download>
-                <IconDownload /> Download
+                <IconDownload /> {t("file.download")}
               </a>
             </div>
           }
@@ -244,7 +245,7 @@ export default function Preview(props: { win: WinState }) {
         <span>
           <Show when={kind() === "image" && baseName(path()).toLowerCase().endsWith(".svg")}>
             <button class="link-btn" onClick={() => launch("editor", { path: path() })}>
-              Edit as Text
+              {t("preview.editText")}
             </button>
           </Show>
         </span>

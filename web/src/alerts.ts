@@ -2,10 +2,14 @@
 // security updates), found by the server even when no one is signed in. Each
 // one is announced once, then stays in the menu bar until the problem is gone.
 import { createSignal } from "solid-js";
-import { api } from "./api";
+import { api, type ServerAlert } from "./api";
 import { launch } from "./apps/registry";
 import type { AppId } from "./wm/store";
 import { toast } from "./ui/overlays";
+import { hasText, t } from "./i18n";
+
+/** the alert in the interface's language, when the server gave its code */
+export const alertText = (a: ServerAlert) => (a.code && hasText(`alertText.${a.code}`) ? t(`alertText.${a.code}`, a.args) : a.text);
 
 export interface Alert {
   /** the same for as long as the problem lasts */
@@ -41,7 +45,7 @@ function announce(next: Alert[]) {
   if (!fresh.length) return;
   // several at once (often the first time): one message, the list is in the menu bar
   const one = fresh.length === 1 ? fresh[0] : null;
-  const text = one ? one.text : `${fresh.length} things need your attention: see Alerts in the menu bar.`;
+  const text = one ? alertText(one) : t("alerts.several", { count: fresh.length });
   if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted") {
     const n = new Notification("Desktop Ultra", { body: text, tag: one?.id ?? "alerts" });
     n.onclick = () => {
@@ -57,7 +61,7 @@ export const openAlert = (a: Alert) => launch(a.app, a.props ?? {});
 export const canAskNotifications = () => "Notification" in window && Notification.permission === "default";
 
 export async function askNotifications() {
-  if ((await Notification.requestPermission()) === "granted") toast("You'll be notified even when this tab is in the background.");
+  if ((await Notification.requestPermission()) === "granted") toast(t("alerts.background"));
 }
 
 let timer: ReturnType<typeof setInterval> | undefined;

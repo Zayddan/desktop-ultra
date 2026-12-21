@@ -8,6 +8,7 @@ import { launch } from "./registry";
 import { pickFile, pickSavePath } from "../ui/filepicker";
 import { bumpFs } from "../state";
 import { confirmOverwrite } from "../fileops";
+import { t } from "../i18n";
 
 export default function Editor(props: { win: WinState }) {
   const [path, setPath] = createSignal<string | null>(() => props.win.props.path ?? null);
@@ -91,13 +92,13 @@ export default function Editor(props: { win: WinState }) {
   createEffect(
     () => props.win.id,
     (id) => {
-      const dropTitle = provideTitle(id, () => `${path() ? baseName(path()!) : "Untitled"}${dirty() ? " — Edited" : ""}`);
+      const dropTitle = provideTitle(id, () => `${path() ? baseName(path()!) : t("editor.untitled")}${dirty() ? " — Edited" : ""}`);
       setCloseGuard(id, () =>
         dirty()
           ? confirmAction(
-              `Do you want to save the changes made to “${path() ? baseName(path()!) : "Untitled"}”?`,
-              "Your changes will be lost if you don't save them.",
-              "Don't Save",
+              t("editor.unsavedTitle", { name: path() ? baseName(path()!) : t("editor.untitled") }),
+              t("editor.unsavedText"),
+              t("editor.dontSave"),
               true
             )
           : true
@@ -120,29 +121,29 @@ export default function Editor(props: { win: WinState }) {
         };
         return [
           {
-            label: "File",
+            label: t("menus.file"),
             items: () => [
-              { label: "New Text Document", action: () => launch("editor") },
+              { label: t("menubar.newTextDocument"), action: () => launch("editor") },
               "separator",
-              { label: "Open…", hint: "Ctrl O", action: openFile },
+              { label: t("editor.open"), hint: "Ctrl O", action: openFile },
               "separator",
-              { label: "Save", hint: "Ctrl S", disabled: !ready || saving() || (!dirty() && !!path()), action: () => save() },
-              { label: "Save As…", disabled: !ready || saving(), action: () => save(true) },
-              { label: "Show in Files", disabled: !path(), action: () => launch("files", { path: dirName(path()!) }) },
+              { label: t("common.save"), hint: "Ctrl S", disabled: !ready || saving() || (!dirty() && !!path()), action: () => save() },
+              { label: t("editor.saveAs"), disabled: !ready || saving(), action: () => save(true) },
+              { label: t("editor.showInFiles"), disabled: !path(), action: () => launch("files", { path: dirName(path()!) }) },
               "separator",
-              { label: "Close Window", action: () => requestClose(id) },
+              { label: t("menubar.closeWindow"), action: () => requestClose(id) },
             ],
           },
           {
-            label: "Edit",
+            label: t("menus.edit"),
             items: () => [
-              { label: "Undo", hint: "Ctrl Z", disabled: !ready, action: edit("undo") },
-              { label: "Redo", hint: "Ctrl Shift Z", disabled: !ready, action: edit("redo") },
+              { label: t("edit.undo"), hint: "Ctrl Z", disabled: !ready, action: edit("undo") },
+              { label: t("edit.redo"), hint: "Ctrl Shift Z", disabled: !ready, action: edit("redo") },
               "separator",
-              { label: "Cut", hint: "Ctrl X", disabled: !ready, action: edit("cut") },
-              { label: "Copy", hint: "Ctrl C", disabled: !ready, action: edit("copy") },
+              { label: t("edit.cut"), hint: "Ctrl X", disabled: !ready, action: edit("cut") },
+              { label: t("edit.copy"), hint: "Ctrl C", disabled: !ready, action: edit("copy") },
               {
-                label: "Paste",
+                label: t("edit.paste"),
                 hint: "Ctrl V",
                 disabled: !ready,
                 action: async () => {
@@ -152,12 +153,12 @@ export default function Editor(props: { win: WinState }) {
                   } catch {}
                 },
               },
-              { label: "Select All", hint: "Ctrl A", disabled: !ready, action: () => (area?.focus(), area?.select()) },
+              { label: t("edit.selectAll"), hint: "Ctrl A", disabled: !ready, action: () => (area?.focus(), area?.select()) },
             ],
           },
           {
-            label: "View",
-            items: () => [{ label: "Wrap Long Lines", checked: wrap(), action: () => setWrap((w) => !w) }],
+            label: t("menus.view"),
+            items: () => [{ label: t("editor.wrapMenu"), checked: wrap(), action: () => setWrap((w) => !w) }],
           },
         ];
       })
@@ -185,14 +186,14 @@ export default function Editor(props: { win: WinState }) {
     <div class="editor">
       <div class="editor-bar" data-drag-region>
         <span class="editor-path" title={path() ?? ""}>
-          {path() ? dirName(path()!) : "Not saved yet"}
+          {path() ? dirName(path()!) : t("editor.notSaved")}
         </span>
         <div class="editor-actions">
-          <button class={["seg", { on: wrap() }]} onClick={() => setWrap((w) => !w)} title="Wrap long lines">
-            Wrap
+          <button class={["seg", { on: wrap() }]} onClick={() => setWrap((w) => !w)} title={t("editor.wrapTitle")}>
+            {t("editor.wrap")}
           </button>
           <button class="btn btn-small btn-primary" onClick={() => save()} disabled={state() !== "ready" || saving() || (!dirty() && !!path())}>
-            {saving() ? "Saving…" : "Save"}
+            {saving() ? t("editor.saving") : t("common.save")}
           </button>
         </div>
       </div>
@@ -209,21 +210,21 @@ export default function Editor(props: { win: WinState }) {
         />
       </Show>
       <Show when={state() === "loading"}>
-        <div class="placeholder">Loading…</div>
+        <div class="placeholder">{t("common.loading")}</div>
       </Show>
       <Show when={state() === "error"}>
         <div class="placeholder">
-          <p>{binary() ? "This file can't be opened in Text Editor." : `Couldn't open the file: ${error()}`}</p>
+          <p>{binary() ? t("editor.cantOpen") : t("editor.openFailed", { error: error() })}</p>
           <Show when={binary() && path()}>
-            <a class="btn btn-primary" href={api.downloadUrl(path()!)} download onClick={() => toast("Download started")}>
+            <a class="btn btn-primary" href={api.downloadUrl(path()!)} download onClick={() => toast(t("editor.downloadStarted"))}>
               <IconDownload /> Download
             </a>
           </Show>
         </div>
       </Show>
       <div class="statusbar">
-        <span>{state() === "ready" ? `${lines()} lines · ${words()} words · ${text().length} characters` : ""}</span>
-        <span>{saving() ? "Saving…" : dirty() ? "Edited" : path() ? "Saved" : ""}</span>
+        <span>{state() === "ready" ? [t("editor.lines", { count: lines() }), t("editor.words", { count: words() }), t("editor.chars", { count: text().length })].join(" · ") : ""}</span>
+        <span>{saving() ? t("editor.saving") : dirty() ? t("editor.edited") : path() ? t("editor.saved") : ""}</span>
       </div>
     </div>
   );

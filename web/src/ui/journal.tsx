@@ -5,25 +5,26 @@ import { api, type JournalEntry, type JournalQuery } from "../api";
 import { adminUnlocked, requestAdmin } from "../admin";
 import { IconFollow, IconLock, IconSearch } from "./icons";
 import { toastError, type MenuItem } from "./overlays";
+import { locale, t } from "../i18n";
 
 export const PRIORITIES = [
-  { value: -1, label: "All levels" },
-  { value: 3, label: "Errors" },
-  { value: 4, label: "Warnings & errors" },
-  { value: 5, label: "Notices & above" },
-  { value: 6, label: "Info & above" },
+  { value: -1, label: t("journal.allLevels") },
+  { value: 3, label: t("journal.errors") },
+  { value: 4, label: t("journal.warnings") },
+  { value: 5, label: t("journal.notices") },
+  { value: 6, label: t("journal.info") },
 ];
 
 export const RANGES = [
-  { value: "boot", label: "Current boot" },
-  { value: "-1h", label: "Last hour" },
-  { value: "today", label: "Today" },
-  { value: "-2d", label: "Last 2 days" },
-  { value: "", label: "All time" },
+  { value: "boot", label: t("journal.boot") },
+  { value: "-1h", label: t("journal.hour") },
+  { value: "today", label: t("journal.today") },
+  { value: "-2d", label: t("journal.twoDays") },
+  { value: "", label: t("journal.all") },
 ];
 
 const MAX = 2000;
-const timeFmt = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const timeFmt = new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 
 export function priorityClass(p: number) {
   return p <= 3 ? "p-err" : p === 4 ? "p-warn" : p === 5 ? "p-notice" : p >= 7 ? "p-debug" : "p-info";
@@ -145,11 +146,11 @@ export default function JournalView(props: {
   props.onMenus?.({
     find: () => filterEl?.focus(),
     view: () => [
-      { label: "Level", submenu: PRIORITIES.map((p) => ({ label: p.label, checked: priority() === p.value, action: () => setPriority(p.value) })) },
-      { label: "Time", submenu: RANGES.map((r) => ({ label: r.label, checked: range() === r.value, action: () => setRange(r.value) })) },
+      { label: t("journal.level"), submenu: PRIORITIES.map((p) => ({ label: p.label, checked: priority() === p.value, action: () => setPriority(p.value) })) },
+      { label: t("journal.time"), submenu: RANGES.map((r) => ({ label: r.label, checked: range() === r.value, action: () => setRange(r.value) })) },
       "separator",
-      { label: "Follow New Entries", checked: follow(), action: () => (setFollow((v) => !v), toBottom()) },
-      { label: "Jump to Latest", action: toBottom },
+      { label: t("journal.followNew"), checked: follow(), action: () => (setFollow((v) => !v), toBottom()) },
+      { label: t("journal.jumpLatest"), action: toBottom },
     ],
   });
 
@@ -167,7 +168,7 @@ export default function JournalView(props: {
         <Show when={!props.unit}>
           <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true"
             class="input journal-unit"
-            placeholder="Unit (e.g. nginx)"
+            placeholder={t("journal.unit")}
             value={unitInput()}
             onChange={(e) => setUnitInput(e.currentTarget.value.trim())}
             onKeyDown={(e) => e.key === "Enter" && setUnitInput(e.currentTarget.value.trim())}
@@ -183,7 +184,7 @@ export default function JournalView(props: {
         <label class="search-field journal-search">
           <IconSearch size={13} />
           <input ref={filterEl} data-bwignore="true" data-1p-ignore="true" data-lpignore="true"
-            placeholder="Filter messages"
+            placeholder={t("journal.filter")}
             value={grepInput()}
             onInput={(e) => {
               const v = e.currentTarget.value;
@@ -201,18 +202,18 @@ export default function JournalView(props: {
             setFollow((v) => !v);
             toBottom();
           }}
-          title="Follow new entries"
+          title={t("journal.followTitle")}
         >
           <IconFollow size={14} />
-          <span>Follow</span>
+          <span>{t("journal.follow")}</span>
         </button>
       </div>
       <Show when={limited() && !adminUnlocked()}>
         <div class="banner">
           <IconLock size={15} />
-          <span>Only your own entries are visible. Unlock administrative access to read the whole system journal.</span>
+          <span>{t("journal.ownOnly")}</span>
           <button class="btn btn-small btn-primary" onClick={unlock}>
-            Unlock…
+            {t("journal.unlock")}
           </button>
         </div>
       </Show>
@@ -221,7 +222,7 @@ export default function JournalView(props: {
           <div class="placeholder">{error()}</div>
         </Show>
         <Show when={!error() && !loading() && !entries().length}>
-          <div class="placeholder">No entries</div>
+          <div class="placeholder">{t("journal.none")}</div>
         </Show>
         <For each={entries()} keyed={(e) => e.cursor}>
           {(e) => (

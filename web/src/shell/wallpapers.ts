@@ -3,13 +3,14 @@
 // pictures ("custom:<path>").
 import { api, baseName } from "../api";
 import { setUiPref, setWallpaper, uiPrefs } from "../state";
+import { t } from "../i18n";
 
 export const WALLPAPERS = [
-  { id: "aurora", name: "Aurora" },
-  { id: "dune", name: "Dune" },
-  { id: "lagoon", name: "Lagoon" },
-  { id: "bloom", name: "Bloom" },
-  { id: "graphite", name: "Graphite" },
+  { id: "aurora", name: t("wallpapers.aurora") },
+  { id: "dune", name: t("wallpapers.dune") },
+  { id: "lagoon", name: t("wallpapers.lagoon") },
+  { id: "bloom", name: t("wallpapers.bloom") },
+  { id: "graphite", name: t("wallpapers.graphite") },
 ] as const;
 
 /** where pictures uploaded as wallpapers go */

@@ -8,6 +8,7 @@ import { errText } from "../ui/form";
 import { IconBack, IconRefresh } from "../ui/icons";
 import { openMenu } from "../ui/overlays";
 import { launch } from "./registry";
+import { t } from "../i18n";
 
 export function DiskUsage(props: { mount: string; start?: string; onClose: () => void }) {
   const [path, setPath] = createSignal(props.start ?? props.mount);
@@ -71,16 +72,16 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
 
   function menu(e: MouseEvent, it: UsageItem) {
     openMenu(e, [
-      ...(it.dir && !it.mount ? [{ label: "Look Inside", action: () => load(it.path) }] : []),
-      { label: "Show in Files", action: () => launch("files", { path: dirName(it.path), select: it.path }) },
-      ...(it.dir ? [{ label: "Open in Terminal", action: () => launch("terminal", { cwd: it.path }) }] : []),
+      ...(it.dir && !it.mount ? [{ label: t("diskusage.lookInside"), action: () => load(it.path) }] : []),
+      { label: t("editor.showInFiles"), action: () => launch("files", { path: dirName(it.path), select: it.path }) },
+      ...(it.dir ? [{ label: t("file.openInTerminal"), action: () => launch("terminal", { cwd: it.path }) }] : []),
     ]);
   }
 
   return (
     <div class="du-view">
       <div class="du-head">
-        <button class="btn du-back" onClick={props.onClose} title="Back to Disks">
+        <button class="btn du-back" onClick={props.onClose} title={t("diskusage.back")}>
           <IconBack size={13} />
           Disks
         </button>
@@ -99,7 +100,7 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
           </For>
         </nav>
         <span class="toolbar-spacer" />
-        <button class="btn" title="Count again" disabled={busy()} onClick={() => load(path(), true)}>
+        <button class="btn" title={t("diskusage.recount")} disabled={busy()} onClick={() => load(path(), true)}>
           <IconRefresh size={13} />
         </button>
       </div>
@@ -112,20 +113,20 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
       <Show when={usage()?.unreadable && !adminUnlocked()}>
         <div class="banner">
           <span>
-            {usage()!.unreadable} folder{usage()!.unreadable === 1 ? "" : "s"} couldn't be read, so they count as empty.
+            {t("diskusage.unreadable", { count: usage()!.unreadable })}
           </span>
           <button class="btn" onClick={unlock}>
-            Unlock to Count Everything…
+            {t("diskusage.unlock")}
           </button>
         </div>
       </Show>
       <Show when={usage()?.partial}>
         <div class="banner">
-          <span>Counting took too long and stopped: sizes are lower than they really are.</span>
+          <span>{t("diskusage.tooLong")}</span>
         </div>
       </Show>
 
-      <Show when={!busy()} fallback={<div class="placeholder">Counting what's in {path()}… On a big disk this can take a minute.</div>}>
+      <Show when={!busy()} fallback={<div class="placeholder">{t("diskusage.counting", { path: path() })}</div>}>
         <Show when={usage()}>
           {(u) => (
             <>
@@ -144,7 +145,7 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
                       <span class="du-name" title={it().path}>
                         {it().name}
                         <Show when={it().mount}>
-                          <span class="muted"> · another disk</span>
+                          <span class="muted"> · {t("diskusage.otherDisk")}</span>
                         </Show>
                       </span>
                       <span class="du-bar">
@@ -152,7 +153,7 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
                       </span>
                       <span class="du-size num">{formatSize(it().size)}</span>
                       <span class="du-share num muted">{share(it().size)}</span>
-                      <span class="du-files num muted">{it().dir && !it().mount && it().files ? `${it().files.toLocaleString()} file${it().files === 1 ? "" : "s"}` : ""}</span>
+                      <span class="du-files num muted">{it().dir && !it().mount && it().files ? t("diskusage.files", { count: it().files }) : ""}</span>
                     </div>
                   )}
                 </For>
@@ -160,7 +161,7 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
                   <div class="du-row du-others">
                     <span />
                     <span class="du-name muted">
-                      {u().others} more item{u().others === 1 ? "" : "s"}
+                      {t("diskusage.more", { count: u().others })}
                     </span>
                     <span class="du-bar">
                       <span style={{ width: `${(u().othersSize / top()) * 100}%` }} />
@@ -171,7 +172,7 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
                   </div>
                 </Show>
                 <Show when={!u().items.length}>
-                  <div class="placeholder">This folder is empty.</div>
+                  <div class="placeholder">{t("picker.empty")}</div>
                 </Show>
               </div>
             </>

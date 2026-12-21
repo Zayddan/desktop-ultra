@@ -3,6 +3,7 @@
 // active window.
 import { createEffect, createSignal } from "solid-js";
 import type { MenuItem } from "../ui/overlays";
+import { t } from "../i18n";
 
 export interface AppMenu {
   label: string;
@@ -30,14 +31,14 @@ export function windowMenus(id: number): AppMenu[] | undefined {
 export function textEditItems(): MenuItem[] {
   const run = (cmd: string) => () => document.execCommand(cmd);
   return [
-    { label: "Undo", hint: "Ctrl Z", action: run("undo") },
-    { label: "Redo", hint: "Ctrl Shift Z", action: run("redo") },
+    { label: t("edit.undo"), hint: "Ctrl Z", action: run("undo") },
+    { label: t("edit.redo"), hint: "Ctrl Shift Z", action: run("redo") },
     "separator",
-    { label: "Cut", hint: "Ctrl X", action: run("cut") },
-    { label: "Copy", hint: "Ctrl C", action: run("copy") },
-    { label: "Paste", hint: "Ctrl V", action: () => void pasteText() },
+    { label: t("edit.cut"), hint: "Ctrl X", action: run("cut") },
+    { label: t("edit.copy"), hint: "Ctrl C", action: run("copy") },
+    { label: t("edit.paste"), hint: "Ctrl V", action: () => void pasteText() },
     {
-      label: "Select All",
+      label: t("edit.selectAll"),
       hint: "Ctrl A",
       action: () => {
         const el = document.activeElement;
@@ -71,5 +72,5 @@ export function useMenus(win: () => { id: number } | undefined, menus: () => App
 
 /** Edit menu for an app whose only text fields are a search and a few inputs. */
 export function editMenu(find?: () => void): AppMenu {
-  return { label: "Edit", items: () => [...textEditItems(), ...(find ? (["separator", { label: "Find…", action: find }] as MenuItem[]) : [])] };
+  return { label: t("menus.edit"), items: () => [...textEditItems(), ...(find ? (["separator", { label: t("edit.find"), action: find }] as MenuItem[]) : [])] };
 }

@@ -1,4 +1,5 @@
 // App-wide client state (client-only SPA: module scope is fine).
+import { requestedLocale, resolveLocale, t, type LanguagePref } from "./i18n";
 import { createEffect, createMemo, createRoot, createSignal, createStore, snapshot } from "solid-js";
 import { api, type SessionInfo } from "./api";
 
@@ -51,6 +52,7 @@ export interface UiPrefs {
   weekStart: WeekStart;
   /** Terminal's text size, in pixels */
   termFontSize: number;
+  language: LanguagePref;
 }
 
 export type WeekStart = "auto" | "sunday" | "monday" | "saturday";
@@ -74,13 +76,14 @@ const defaultUi: UiPrefs = {
   clockDate: true,
   weekStart: "auto",
   termFontSize: 13,
+  language: "auto",
 };
 const defaultDesktop: DesktopPrefs = { positions: {}, apps: [] };
 
 // The sign-in screen comes before the preferences can be read (they're the
 // account's, on the server): the browser keeps a copy of how things look.
 const LOOK_KEY = "desktop-ultra.look";
-const LOOK_KEYS = ["theme", "accent", "wallpaper", "clock24", "clockSeconds"] as const;
+const LOOK_KEYS = ["theme", "accent", "wallpaper", "clock24", "clockSeconds", "language"] as const;
 
 function cachedLook(): Partial<UiPrefs> {
   try {
@@ -113,8 +116,10 @@ export async function loadPrefs() {
     api.getPref<Partial<DesktopPrefs>>("desktop").catch((): Record<string, never> => ({})),
   ]);
   const merged = { ...defaultUi, ...ui };
-  setUiPrefs(() => merged);
   rememberLook(merged);
+  // chosen on another device, or in another browser than this one
+  if (resolveLocale(merged.language) !== requestedLocale()) return location.reload();
+  setUiPrefs(() => merged);
   setDesktopPrefs(() => ({
     positions: { ...(desk.positions ?? {}) },
     apps: [...(desk.apps ?? defaultDesktop.apps)],
@@ -137,6 +142,17 @@ export const saveUiPrefs = () =>
     return p;
   });
 export const saveDesktopPrefs = () => save("desktop", () => snapshot(desktopPrefs));
+
+export async function setLanguage(language: LanguagePref) {
+  setUiPrefs((p) => {
+    p.language = language;
+  });
+  clearTimeout(timers.ui);
+  const p = { ...snapshot(uiPrefs), language };
+  rememberLook(p);
+  await api.putPref("ui", p).catch(() => {});
+  if (resolveLocale(language) !== requestedLocale()) location.reload();
+}
 
 export function setTheme(theme: Theme) {
   setUiPrefs((p) => {
@@ -169,15 +185,15 @@ export const darkMode = createRoot(() =>
 
 /** Accent colors: the first is the default (and keeps the theme's own shades). */
 export const ACCENTS: Record<string, { name: string; color: string }> = {
-  violet: { name: "Violet", color: "#6c4cf5" },
-  blue: { name: "Blue", color: "#0a84ff" },
-  teal: { name: "Teal", color: "#14a8a0" },
-  green: { name: "Green", color: "#28a745" },
-  yellow: { name: "Yellow", color: "#d9a400" },
-  orange: { name: "Orange", color: "#f57c00" },
-  red: { name: "Red", color: "#e5342b" },
-  pink: { name: "Pink", color: "#e0408f" },
-  graphite: { name: "Graphite", color: "#7a7d85" },
+  violet: { name: t("accents.violet"), color: "#6c4cf5" },
+  blue: { name: t("accents.blue"), color: "#0a84ff" },
+  teal: { name: t("accents.teal"), color: "#14a8a0" },
+  green: { name: t("accents.green"), color: "#28a745" },
+  yellow: { name: t("accents.yellow"), color: "#d9a400" },
+  orange: { name: t("accents.orange"), color: "#f57c00" },
+  red: { name: t("accents.red"), color: "#e5342b" },
+  pink: { name: t("accents.pink"), color: "#e0408f" },
+  graphite: { name: t("accents.graphite"), color: "#7a7d85" },
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -187,7 +203,7 @@ export function accentHex(accent = uiPrefs.accent): string {
   return ACCENTS[accent]?.color ?? (HEX.test(accent) ? accent : ACCENTS.violet.color);
 }
 
-export const accentName = (accent = uiPrefs.accent) => ACCENTS[accent]?.name ?? (HEX.test(accent) ? "Custom" : ACCENTS.violet.name);
+export const accentName = (accent = uiPrefs.accent) => ACCENTS[accent]?.name ?? (HEX.test(accent) ? t("accents.custom") : ACCENTS.violet.name);
 
 createRoot(() => {
   createEffect(

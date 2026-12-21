@@ -10,6 +10,7 @@ import { activeId, focusWindow, type WinState } from "../wm/store";
 import { launch } from "./registry";
 import { pickFile, pickFolder } from "../ui/filepicker";
 import { useMenus } from "../wm/menus";
+import { t } from "../i18n";
 
 const INSTALL_USER = `curl -fsSL https://code-server.dev/install.sh | sh -s -- --method=standalone --prefix="$HOME/.local"`;
 const INSTALL_SYSTEM = `curl -fsSL https://code-server.dev/install.sh | sh`;
@@ -68,104 +69,103 @@ export default function Code(props: { win: WinState }) {
 
   useMenus(() => props.win, () => [
     {
-      label: "File",
+      label: t("menus.file"),
       items: () => [
-        { label: "New Code Window", action: () => launch("code") },
+        { label: t("code.newWindow"), action: () => launch("code") },
         "separator",
         {
-          label: "Open Folder…",
+          label: t("code.openFolder"),
           action: async () => {
-            const p = await pickFolder({ title: "Open Folder in Code" });
+            const p = await pickFolder({ title: t("code.openFolderTitle") });
             if (p) launch("code", { path: p });
           },
         },
         {
-          label: "Open File…",
+          label: t("code.openFile"),
           action: async () => {
-            const p = await pickFile({ title: "Open File in Code" });
+            const p = await pickFile({ title: t("code.openFileTitle") });
             if (p) launch("code", { file: p });
           },
         },
       ],
     },
     {
-      label: "View",
-      items: () => [{ label: "Reload Editor", disabled: state() !== "ready", action: () => frame && (frame.src = frame.src) }],
+      label: t("menus.view"),
+      items: () => [{ label: t("code.reload"), disabled: state() !== "ready", action: () => frame && (frame.src = frame.src) }],
     },
   ]);
 
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast("Copied");
+      toast(t("code.copied"));
     } catch {
-      toast("Couldn't copy: select the text instead", "error");
+      toast(t("code.copyFailed"), "error");
     }
   }
 
   return (
     <div class="code-app">
       <Show when={state() === "ready"}>
-        <iframe ref={frame} class="app-frame code-frame" src={api.codeUrl(target())} title="Code" allow="clipboard-read; clipboard-write" />
+        <iframe ref={frame} class="app-frame code-frame" src={api.codeUrl(target())} title={t("apps.code.name")} allow="clipboard-read; clipboard-write" />
       </Show>
       <Show when={state() === "checking" || state() === "starting"}>
         <div class="placeholder code-wait">
           <div class="spinner code-spinner" />
-          <span>{state() === "starting" ? "Starting Code…" : "Looking for code-server…"}</span>
+          <span>{state() === "starting" ? t("code.starting") : t("code.looking")}</span>
           <Show when={state() === "starting"}>
-            <small class="muted">The first start can take a few seconds.</small>
+            <small class="muted">{t("code.firstStart")}</small>
           </Show>
         </div>
       </Show>
       <Show when={state() === "error"}>
         <div class="placeholder code-wait">
-          <span>Code could not start.</span>
+          <span>{t("code.failed")}</span>
           <pre class="code-error">{error()}</pre>
           <button class="btn btn-primary" onClick={() => check()}>
-            <IconRefresh size={14} /> Try Again
+            <IconRefresh size={14} /> {t("common.retry")}
           </button>
         </div>
       </Show>
       <Show when={state() === "missing"}>
         <div class="code-missing">
           <CodeAppIcon size={72} />
-          <h2>Install code-server to use Code</h2>
+          <h2>{t("code.installTitle")}</h2>
           <p class="muted">
-            Code is a full code editor (extensions, Git, debugging, integrated terminal) running on this server as you. It uses code-server, an open-source
-            project installed separately.
+            {t("code.intro")}
           </p>
           <div class="code-cmd">
             <div class="code-cmd-head">
-              <strong>Just for you</strong>
-              <span class="muted">in ~/.local, no administrator needed</span>
+              <strong>{t("code.justYou")}</strong>
+              <span class="muted">{t("code.justYouHint")}</span>
             </div>
             <pre>{INSTALL_USER}</pre>
             <div class="code-cmd-actions">
               <button class="btn btn-small" onClick={() => copy(INSTALL_USER)}>
-                <IconCopy size={12} /> Copy
+                <IconCopy size={12} /> {t("edit.copy")}
               </button>
               <button class="btn btn-small btn-primary" onClick={() => launch("terminal", { run: INSTALL_USER })}>
-                <IconPrompt size={13} /> Install in Terminal
+                <IconPrompt size={13} /> {t("code.installTerminal")}
               </button>
             </div>
           </div>
           <div class="code-cmd">
             <div class="code-cmd-head">
-              <strong>For everyone on this server</strong>
-              <span class="muted">system package (.deb / .rpm), asks for sudo</span>
+              <strong>{t("code.everyone")}</strong>
+              <span class="muted">{t("code.everyoneHint")}</span>
             </div>
             <pre>{INSTALL_SYSTEM}</pre>
             <div class="code-cmd-actions">
               <button class="btn btn-small" onClick={() => copy(INSTALL_SYSTEM)}>
-                <IconCopy size={12} /> Copy
+                <IconCopy size={12} /> {t("edit.copy")}
               </button>
               <button class="btn btn-small" onClick={() => launch("terminal", { run: INSTALL_SYSTEM })}>
-                <IconPrompt size={13} /> Install in Terminal
+                <IconPrompt size={13} /> {t("code.installTerminal")}
               </button>
             </div>
           </div>
           <p class="muted code-note">
-            The script comes from code-server.dev and downloads a release from GitHub. This window opens Code once it's installed.
+            {t("code.scriptNote")}
             <Show when={version()}>
               <span> ({version()})</span>
             </Show>

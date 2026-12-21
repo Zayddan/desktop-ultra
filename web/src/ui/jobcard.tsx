@@ -4,19 +4,12 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { formatDate, type PackageJob } from "../api";
 import { adminUnlocked, requestAdmin } from "../admin";
 import { dismissJobCard, jobCardShown, jobLabel, loadFullJobLog, packageJob, packageJobLog } from "../packages";
+import { t } from "../i18n";
 
 function title(j: PackageJob) {
   const what = jobLabel(j);
-  if (j.running)
-    return { refresh: "Checking for updates…", upgrade: "Installing updates…", update: "Installing updates…", install: `Installing ${what}…`, remove: `Removing ${what}…` }[j.kind];
-  if (j.success) return { refresh: "Check finished", upgrade: "Updates installed", update: "Updates installed", install: `Installed ${what}`, remove: `Removed ${what}` }[j.kind];
-  return {
-    refresh: "Checking for updates failed",
-    upgrade: "Installing updates failed",
-    update: "Installing updates failed",
-    install: `Installing ${what} failed`,
-    remove: `Removing ${what} failed`,
-  }[j.kind];
+  const kind = j.kind === "update" ? "upgrade" : j.kind;
+  return t(`jobs.${j.running ? "running" : j.success ? "done" : "failed"}.${kind}`, { what });
 }
 
 /** download then the rest, as one bar (each counts from 0 to 100); -1: unknown */
@@ -59,7 +52,7 @@ export default function JobCard() {
                 if (open && !packageJobLog().length) loadFullJobLog();
               }}
             >
-              {details() ? "Hide Details" : "Show Details"}
+              {details() ? t("jobs.hideDetails") : t("jobs.showDetails")}
             </button>
             <Show when={!j().running}>
               <button class="link-btn upd-dismiss" onClick={dismissJobCard}>
@@ -79,7 +72,7 @@ export default function JobCard() {
                 <p class="muted upd-nolog">
                   The details are in the system journal.{" "}
                   <button class="link-btn" onClick={() => requestAdmin().then((ok) => void (ok && loadFullJobLog()))}>
-                    Unlock to see them
+                    {t("jobs.unlockToSee")}
                   </button>
                 </p>
               }
@@ -92,7 +85,7 @@ export default function JobCard() {
                   stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
                 }}
               >
-                {packageJobLog().join("\n") || "No output yet."}
+                {packageJobLog().join("\n") || t("jobs.noOutput")}
               </pre>
             </Show>
           </Show>

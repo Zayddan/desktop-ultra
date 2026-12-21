@@ -9,6 +9,7 @@ import { confirmAction, openMenu, openMenuAt, toast, toastError } from "../ui/ov
 import type { WinState } from "../wm/store";
 import { Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
+import { locale, t } from "../i18n";
 
 const HISTORY = 60; // samples kept (2 s apart = 2 minutes)
 const PERIOD = 2000;
@@ -16,20 +17,20 @@ const PERIOD = 2000;
 type Span = "live" | HistorySpan;
 
 const SPANS: { id: Span; label: string }[] = [
-  { id: "live", label: "Live" },
-  { id: "1h", label: "1 Hour" },
-  { id: "24h", label: "24 Hours" },
-  { id: "7d", label: "7 Days" },
+  { id: "live", label: t("activity.live") },
+  { id: "1h", label: t("activity.hour") },
+  { id: "24h", label: t("activity.day") },
+  { id: "7d", label: t("activity.week") },
 ];
 
 type SortKey = "name" | "user" | "cpu" | "rss" | "threads" | "pid";
 
 const COLUMNS: { key: SortKey; label: string; num?: boolean }[] = [
-  { key: "name", label: "Process" },
-  { key: "user", label: "User" },
+  { key: "name", label: t("activity.process") },
+  { key: "user", label: t("activity.user") },
   { key: "cpu", label: "% CPU", num: true },
-  { key: "rss", label: "Memory", num: true },
-  { key: "threads", label: "Threads", num: true },
+  { key: "rss", label: t("widgets.memory"), num: true },
+  { key: "threads", label: t("activity.threads"), num: true },
   { key: "pid", label: "PID", num: true },
 ];
 
@@ -129,13 +130,13 @@ export default function Activity(props: { win: WinState }) {
 
   async function send(p: Process, signal: string) {
     const verbs: Record<string, [string, string, string]> = {
-      TERM: ["Quit", `Quit “${p.name}”?`, "The process is asked to exit cleanly."],
-      KILL: ["Force Quit", `Force quit “${p.name}”?`, "The process is killed immediately; unsaved work is lost."],
-      STOP: ["Suspend", "", ""],
-      CONT: ["Resume", "", ""],
+      TERM: [t("activity.quit"), t("activity.quitTitle", { name: p.name }), t("activity.quitText")],
+      KILL: [t("activity.forceQuit"), t("activity.forceQuitTitle", { name: p.name }), t("activity.forceQuitText")],
+      STOP: [t("activity.suspend"), "", ""],
+      CONT: [t("activity.resume"), "", ""],
     };
     const [verb, title, msg] = verbs[signal];
-    if (title && !(await confirmAction(title, `${msg}${mine(p) ? "" : `\nIt belongs to ${p.user}: administrative access is needed.`}`, verb, signal === "KILL"))) return;
+    if (title && !(await confirmAction(title, mine(p) ? msg : `${msg}\n${t("activity.othersProcess", { user: p.user })}`, verb, signal === "KILL"))) return;
     try {
       const ok = await withAdmin(() => api.signal(p.pid, signal).then(() => true));
       if (ok) {
@@ -151,10 +152,10 @@ export default function Activity(props: { win: WinState }) {
     setSelected(p.pid);
     openMenu(e, [
       { header: `${p.name} — PID ${p.pid}` },
-      { label: "Quit", action: () => send(p, "TERM") },
-      { label: "Force Quit", danger: true, action: () => send(p, "KILL") },
+      { label: t("activity.quit"), action: () => send(p, "TERM") },
+      { label: t("activity.forceQuit"), danger: true, action: () => send(p, "KILL") },
       "separator",
-      p.state === "T" ? { label: "Resume", action: () => send(p, "CONT") } : { label: "Suspend", action: () => send(p, "STOP") },
+      p.state === "T" ? { label: t("activity.resume"), action: () => send(p, "CONT") } : { label: t("activity.suspend"), action: () => send(p, "STOP") },
     ]);
   }
 
@@ -169,30 +170,30 @@ export default function Activity(props: { win: WinState }) {
     return [
       editMenu(() => search?.focus()),
       {
-        label: "View",
+        label: t("menus.view"),
         items: () => [
-          { label: "My Processes", checked: !all(), action: () => showMine(true) },
-          { label: "All Processes", checked: all(), action: () => showMine(false) },
+          { label: t("activity.mine"), checked: !all(), action: () => showMine(true) },
+          { label: t("activity.all"), checked: all(), action: () => showMine(false) },
           "separator",
           {
-            label: "History",
+            label: t("activity.history"),
             submenu: SPANS.map((sp) => ({ label: sp.label, checked: span() === sp.id, action: () => chooseSpan(sp.id) })),
           },
           {
-            label: "Sort By",
+            label: t("files.sortBy"),
             submenu: COLUMNS.map((c) => ({ label: c.label, checked: sort().key === c.key, action: () => setSortKey(c.key) })),
           },
         ],
       },
       {
-        label: "Process",
+        label: t("activity.process"),
         items: () => [
-          { label: "Quit Process", disabled: !p, action: () => p && send(p, "TERM") },
-          { label: "Force Quit Process", disabled: !p, danger: true, action: () => p && send(p, "KILL") },
+          { label: t("activity.quitProcess"), disabled: !p, action: () => p && send(p, "TERM") },
+          { label: t("activity.forceQuitProcess"), disabled: !p, danger: true, action: () => p && send(p, "KILL") },
           "separator",
           p?.state === "T"
-            ? { label: "Resume Process", action: () => send(p, "CONT") }
-            : { label: "Suspend Process", disabled: !p, action: () => p && send(p, "STOP") },
+            ? { label: t("activity.resumeProcess"), action: () => send(p, "CONT") }
+            : { label: t("activity.suspendProcess"), disabled: !p, action: () => p && send(p, "STOP") },
         ],
       },
     ];
@@ -205,8 +206,8 @@ export default function Activity(props: { win: WinState }) {
     <div class="activity">
       <Toolbar app="activity">
         <div class="segmented segmented-text">
-          <button class={{ on: !all() }} onClick={() => showMine(true)}>My Processes</button>
-          <button class={{ on: all() }} onClick={() => showMine(false)}>All Processes</button>
+          <button class={{ on: !all() }} onClick={() => showMine(true)}>{t("activity.mine")}</button>
+          <button class={{ on: all() }} onClick={() => showMine(false)}>{t("activity.all")}</button>
         </div>
         <button
           class="btn btn-small"
@@ -215,16 +216,16 @@ export default function Activity(props: { win: WinState }) {
             const p = selectedProc();
             if (!p) return;
             openMenuAt(e.currentTarget, [
-              { label: "Quit", action: () => send(p, "TERM") },
-              { label: "Force Quit", danger: true, action: () => send(p, "KILL") },
+              { label: t("activity.quit"), action: () => send(p, "TERM") },
+              { label: t("activity.forceQuit"), danger: true, action: () => send(p, "KILL") },
             ]);
           }}
         >
-          <IconStop size={11} /> End Process
+          <IconStop size={11} /> {t("activity.endProcess")}
         </button>
         <label class="search-field" data-no-drag>
           <IconSearch size={13} />
-          <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="Search" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
+          <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder={t("menubar.searchLabel")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
         </label>
       </Toolbar>
       <div class="act-span">
@@ -238,7 +239,7 @@ export default function Activity(props: { win: WinState }) {
           </For>
         </div>
         <span class="muted">
-          <Show when={span() !== "live" && hist()?.since && hist()!.since > hist()!.from + hist()!.step}>Kept since {sinceText(hist()!.since)}</Show>
+          <Show when={span() !== "live" && hist()?.since && hist()!.since > hist()!.from + hist()!.step}>{t("activity.keptSince", { time: sinceText(hist()!.since) })}</Show>
         </span>
       </div>
       <Show when={span() !== "live"}>
@@ -256,16 +257,16 @@ export default function Activity(props: { win: WinState }) {
             max={100}
             ticks={[50, 100]}
             format={(v) => `${v.toFixed(v < 10 && v > 0 ? 1 : 0)}%`}
-            label="CPU usage"
+            label={t("activity.cpuUsage")}
           />
           <footer class="muted">
-            {snap()?.cpus ?? "…"} cores
-            <Show when={snap()?.load?.length}> · load {snap()!.load!.map((l) => l.toFixed(2)).join("  ")}</Show>
+            {snap()?.cpus ? t("activity.cores", { count: snap()!.cpus }) : "…"}
+            <Show when={snap()?.load?.length}> · {t("activity.load", { loads: snap()!.load!.map((l) => l.toFixed(2)).join("  ") })}</Show>
           </footer>
         </section>
         <section class="act-card">
           <header>
-            <span class="act-title">Memory</span>
+            <span class="act-title">{t("widgets.memory")}</span>
             <span class="act-value">{formatSize(snap()?.memUsed ?? 0)}</span>
           </header>
           <AreaChart
@@ -274,11 +275,11 @@ export default function Activity(props: { win: WinState }) {
             max={memTotal()}
             ticks={[memTotal() / 2, memTotal()]}
             format={(v) => formatSize(v)}
-            label="Memory used"
+            label={t("activity.memUsed")}
           />
           <footer class="muted">
-            of {formatSize(snap()?.memTotal ?? 0)}
-            <Show when={snap()?.swapTotal}> · swap {formatSize(snap()!.swapUsed)} of {formatSize(snap()!.swapTotal)}</Show>
+            {t("activity.of", { total: formatSize(snap()?.memTotal ?? 0) })}
+            <Show when={snap()?.swapTotal}> · {t("activity.swap", { used: formatSize(snap()!.swapUsed), total: formatSize(snap()!.swapTotal) })}</Show>
           </footer>
         </section>
       </div>
@@ -312,7 +313,7 @@ export default function Activity(props: { win: WinState }) {
               <span class="act-name">
                 {p().name}
                 <Show when={p().state === "T"}>
-                  <span class="badge">suspended</span>
+                  <span class="badge">{t("activity.suspended")}</span>
                 </Show>
               </span>
               <span>{p().user}</span>
@@ -325,23 +326,23 @@ export default function Activity(props: { win: WinState }) {
         </For>
       </div>
       <div class="statusbar">
-        <span>{rows().length} {rows().length === 1 ? "process" : "processes"}</span>
-        <span>Updated every 2 seconds</span>
+        <span>{t("activity.processes", { count: rows().length })}</span>
+        <span>{t("activity.every2s")}</span>
       </div>
     </div>
   );
 }
 
 const sinceText = (t: number) =>
-  new Intl.DateTimeFormat("en", { weekday: "short", month: "short", day: "numeric", hour: uiPrefs.clock24 ? "2-digit" : "numeric", minute: "2-digit", hourCycle: uiPrefs.clock24 ? "h23" : "h12" }).format(t);
+  new Intl.DateTimeFormat(locale(), { weekday: "short", month: "short", day: "numeric", hour: uiPrefs.clock24 ? "2-digit" : "numeric", minute: "2-digit", hourCycle: uiPrefs.clock24 ? "h23" : "h12" }).format(t);
 
-const rate = (v: number) => `${formatSize(v)}/s`;
+const rate = (v: number) => t("units.perSecond", { size: formatSize(v) });
 
 function HistoryCharts(props: { range: HistoryRange | null; error: string }) {
   const time = createMemo(() => {
     const r = props.range;
     const week = r ? r.to - r.from > 2 * 86400_000 : false;
-    return new Intl.DateTimeFormat("en", {
+    return new Intl.DateTimeFormat(locale(), {
       weekday: week ? "short" : undefined,
       month: week ? "short" : undefined,
       day: week ? "numeric" : undefined,
@@ -367,38 +368,38 @@ function HistoryCharts(props: { range: HistoryRange | null; error: string }) {
   };
   const peakText = (name: string, fmt: (v: number) => string) => {
     const p = peak(name);
-    return p ? `peak ${fmt(p.v)} at ${time().format(p.t)}` : "";
+    return p ? t("activity.peak", { value: fmt(p.v), time: time().format(p.t) }) : "";
   };
 
   return (
     <Show
       when={props.range}
-      fallback={<div class="act-charts act-hist"><div class="placeholder">{props.error || "Loading…"}</div></div>}
+      fallback={<div class="act-charts act-hist"><div class="placeholder">{props.error || t("common.loading")}</div></div>}
     >
       {(r) => (
         <Show
           when={r().points.length}
-          fallback={<div class="act-charts act-hist"><div class="placeholder">The server keeps a point every minute: the first ones appear in a few minutes.</div></div>}
+          fallback={<div class="act-charts act-hist"><div class="placeholder">{t("activity.firstPoints")}</div></div>}
         >
           <div class="act-charts act-hist">
             <section class="act-card">
               <header>
                 <span class="act-title">CPU</span>
-                <span class="act-value">{average("cpu").toFixed(0)}%<small> average</small></span>
+                <span class="act-value">{average("cpu").toFixed(0)}%<small> {t("activity.average")}</small></span>
               </header>
-              <TimeChart from={r().from} to={r().to} step={r().step} series={[{ label: "CPU", points: series("cpu") }]} max={100} ticks={[50, 100]} format={(v) => `${v.toFixed(v < 10 && v > 0 ? 1 : 0)}%`} time={time()} label="CPU usage history" />
+              <TimeChart from={r().from} to={r().to} step={r().step} series={[{ label: "CPU", points: series("cpu") }]} max={100} ticks={[50, 100]} format={(v) => `${v.toFixed(v < 10 && v > 0 ? 1 : 0)}%`} time={time()} label={t("activity.cpuHistory")} />
               <footer class="muted">{peakText("cpu", (v) => `${v.toFixed(0)}%`)}</footer>
             </section>
             <section class="act-card">
               <header>
-                <span class="act-title">Memory</span>
-                <span class="act-value">{formatSize(average("mem"))}<small> average</small></span>
+                <span class="act-title">{t("widgets.memory")}</span>
+                <span class="act-value">{formatSize(average("mem"))}<small> {t("activity.average")}</small></span>
               </header>
-              <TimeChart from={r().from} to={r().to} step={r().step} series={[{ label: "Memory", points: series("mem") }]} max={r().memTotal || 1} ticks={[r().memTotal / 2, r().memTotal]} format={(v) => formatSize(v)} time={time()} label="Memory used history" />
-              <footer class="muted">{peakText("mem", formatSize)} · of {formatSize(r().memTotal)}</footer>
+              <TimeChart from={r().from} to={r().to} step={r().step} series={[{ label: t("widgets.memory"), points: series("mem") }]} max={r().memTotal || 1} ticks={[r().memTotal / 2, r().memTotal]} format={(v) => formatSize(v)} time={time()} label={t("activity.memHistory")} />
+              <footer class="muted">{peakText("mem", formatSize)} · {t("activity.of", { total: formatSize(r().memTotal) })}</footer>
             </section>
-            <PairCard title="Network" r={r()} time={time()} a={["Received", "netRx"]} b={["Sent", "netTx"]} series={series} average={average} />
-            <PairCard title="Disk" r={r()} time={time()} a={["Read", "diskRead"]} b={["Written", "diskWrite"]} series={series} average={average} />
+            <PairCard title={t("widgets.network")} r={r()} time={time()} a={[t("activity.received"), "netRx"]} b={[t("activity.sent"), "netTx"]} series={series} average={average} />
+            <PairCard title={t("about.disk")} r={r()} time={time()} a={[t("activity.read"), "diskRead"]} b={[t("activity.written"), "diskWrite"]} series={series} average={average} />
           </div>
         </Show>
       )}
@@ -425,11 +426,11 @@ function PairCard(props: {
       <header>
         <span class="act-title">{props.title}</span>
       </header>
-      <TimeChart from={props.r.from} to={props.r.to} step={props.r.step} series={data()} max={max()} ticks={[max() / 2, max()]} format={rate} time={props.time} label={`${props.title} history`} />
+      <TimeChart from={props.r.from} to={props.r.to} step={props.r.step} series={data()} max={max()} ticks={[max() / 2, max()]} format={rate} time={props.time} label={t("activity.historyOf", { name: props.title })} />
       <footer class="muted act-keys">
         <span><i class="tc-key" />{props.a[0]} {rate(props.average(props.a[1]))}</span>
         <span><i class="tc-key second" />{props.b[0]} {rate(props.average(props.b[1]))}</span>
-        <span>average</span>
+        <span>{t("activity.average")}</span>
       </footer>
     </section>
   );

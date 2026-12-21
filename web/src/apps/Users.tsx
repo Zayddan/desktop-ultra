@@ -9,11 +9,12 @@ import { confirmAction, openMenu, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Sidebar, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
+import { t } from "../i18n";
 
 type Tab = "users" | "groups";
 type SheetKind = null | "new-user" | "new-group" | "password" | "edit" | "delete-user";
 
-const shellName = (s: string) => (s.endsWith("nologin") || s === "/bin/false" ? "No shell (no sign-in)" : s.split("/").pop() ?? s);
+const shellName = (s: string) => (s.endsWith("nologin") || s === "/bin/false" ? t("users.noShell") : s.split("/").pop() ?? s);
 
 function initials(u: SysUser) {
   const src = u.fullName || u.name;
@@ -101,19 +102,19 @@ export default function Users(props: { win: WinState }) {
     if (!g) return;
     if (u.groups.includes(g)) {
       const ok = await confirmAction(
-        `Remove administrator rights from ${u.name}?`,
-        `${u.name} will no longer be able to use sudo or administrative access.`,
-        "Remove",
+        t("users.unadminTitle", { name: u.name }),
+        t("users.unadminText", { name: u.name }),
+        t("common.remove"),
         true
       );
-      if (ok) setGroups(u, u.groups.filter((x) => x !== g), `${u.name} is no longer an administrator`);
+      if (ok) setGroups(u, u.groups.filter((x) => x !== g), t("users.unadminDone", { name: u.name }));
     } else {
       const ok = await confirmAction(
-        `Make ${u.name} an administrator?`,
-        `${u.name} will be able to run any command as root with sudo, and to change everything on this server.`,
-        "Make Administrator"
+        t("users.adminTitle", { name: u.name }),
+        t("users.adminText", { name: u.name }),
+        t("users.makeAdmin")
       );
-      if (ok) setGroups(u, [...u.groups, g], `${u.name} is now an administrator`);
+      if (ok) setGroups(u, [...u.groups, g], t("users.adminDone", { name: u.name }));
     }
   }
 
@@ -121,34 +122,34 @@ export default function Users(props: { win: WinState }) {
     const disabled = !!u.shadow?.disabled;
     if (!disabled) {
       const ok = await confirmAction(
-        `Disable ${u.name}?`,
-        "Every sign-in is refused, passwords and SSH keys alike. Running sessions are not closed. Files are kept.",
-        "Disable",
+        t("users.disableTitle", { name: u.name }),
+        t("users.disableText"),
+        t("users.disable"),
         true
       );
       if (!ok) return;
     }
-    changeUser(u, { disabled: !disabled }, disabled ? `${u.name} can sign in again` : `${u.name} is disabled`);
+    changeUser(u, { disabled: !disabled }, disabled ? t("users.enabledDone", { name: u.name }) : t("users.disabledDone", { name: u.name }));
   }
 
   async function removeFromGroup(g: SysGroup, member: string) {
-    const ok = await confirmAction(`Remove ${member} from ${g.name}?`, "", "Remove", true);
-    if (ok) change(() => api.setGroupMembers(g.name, g.members.filter((m) => m !== member)), `${member} removed from ${g.name}`);
+    const ok = await confirmAction(t("users.removeMemberTitle", { member, group: g.name }), "", t("common.remove"), true);
+    if (ok) change(() => api.setGroupMembers(g.name, g.members.filter((m) => m !== member)), t("users.memberRemoved", { member, group: g.name }));
   }
 
   async function deleteGroup(g: SysGroup) {
-    const ok = await confirmAction(`Delete the group ${g.name}?`, "Its members keep their accounts. Files owned by this group keep its number (GID).", "Delete", true);
-    if (ok && (await change(() => api.deleteGroup(g.name), `Group ${g.name} deleted`))) setSelGroup(null);
+    const ok = await confirmAction(t("users.deleteGroupTitle", { name: g.name }), t("users.deleteGroupText"), t("common.delete"), true);
+    if (ok && (await change(() => api.deleteGroup(g.name), t("users.groupDeleted", { name: g.name })))) setSelGroup(null);
   }
 
   function userMenu(e: MouseEvent, u: SysUser) {
     setSelUser(u.name);
     openMenu(e, [
-      { label: "Edit…", action: () => setSheet("edit") },
-      { label: "Change Password…", action: () => setSheet("password") },
+      { label: t("users.edit"), action: () => setSheet("edit") },
+      { label: t("users.changePw"), action: () => setSheet("password") },
       "separator",
-      { label: u.shadow?.disabled ? "Enable" : "Disable", disabled: isMe(u) || u.uid === 0, action: () => toggleDisabled(u) },
-      { label: "Delete…", disabled: isMe(u) || u.system, action: () => setSheet("delete-user") },
+      { label: u.shadow?.disabled ? t("users.enable") : t("users.disable"), disabled: isMe(u) || u.uid === 0, action: () => toggleDisabled(u) },
+      { label: t("users.deleteEllipsis"), disabled: isMe(u) || u.system, action: () => setSheet("delete-user") },
     ]);
   }
 
@@ -159,39 +160,39 @@ export default function Users(props: { win: WinState }) {
     const admin = data()?.adminGroup;
     return [
       {
-        label: "File",
+        label: t("menus.file"),
         items: () => [
-          { label: "New User…", action: () => (setTab("users"), setSheet("new-user")) },
-          { label: "New Group…", action: () => (setTab("groups"), setSheet("new-group")) },
+          { label: t("users.newUserEllipsis"), action: () => (setTab("users"), setSheet("new-user")) },
+          { label: t("users.newGroupEllipsis"), action: () => (setTab("groups"), setSheet("new-group")) },
         ],
       },
       editMenu(() => search?.focus()),
       {
-        label: "View",
+        label: t("menus.view"),
         items: () => [
-          { label: "Users", checked: tab() === "users", action: () => setTab("users") },
-          { label: "Groups", checked: tab() === "groups", action: () => setTab("groups") },
+          { label: t("users.users"), checked: tab() === "users", action: () => setTab("users") },
+          { label: t("users.groups"), checked: tab() === "groups", action: () => setTab("groups") },
           "separator",
-          { label: "Show System Accounts", checked: showSystem(), action: () => setShowSystem((v) => !v) },
-          { label: "Refresh", action: load },
+          { label: t("users.showSystem"), checked: showSystem(), action: () => setShowSystem((v) => !v) },
+          { label: t("files.refresh"), action: load },
         ],
       },
       tab() === "users"
         ? {
-            label: "User",
+            label: t("activity.user"),
             items: () => [
-              { label: "Edit…", disabled: !u || busy(), action: () => setSheet("edit") },
-              { label: "Change Password…", disabled: !u || busy(), action: () => setSheet("password") },
-              { label: u?.admin ? "Remove Administrator Rights…" : "Make Administrator…", disabled: !u || !admin || u.uid === 0 || (isMe(u) && u.admin) || busy(), action: () => u && toggleAdmin(u) },
+              { label: t("users.edit"), disabled: !u || busy(), action: () => setSheet("edit") },
+              { label: t("users.changePw"), disabled: !u || busy(), action: () => setSheet("password") },
+              { label: u?.admin ? t("users.removeAdmin") : t("users.makeAdminEllipsis"), disabled: !u || !admin || u.uid === 0 || (isMe(u) && u.admin) || busy(), action: () => u && toggleAdmin(u) },
               "separator",
-              { label: u?.shadow?.disabled ? "Enable" : "Disable…", disabled: !u || isMe(u) || u.uid === 0 || busy(), action: () => u && toggleDisabled(u) },
-              { label: "Delete…", danger: true, disabled: !u || isMe(u) || u.system || busy(), action: () => setSheet("delete-user") },
+              { label: u?.shadow?.disabled ? t("users.enable") : t("users.disableEllipsis"), disabled: !u || isMe(u) || u.uid === 0 || busy(), action: () => u && toggleDisabled(u) },
+              { label: t("users.deleteEllipsis"), danger: true, disabled: !u || isMe(u) || u.system || busy(), action: () => setSheet("delete-user") },
             ],
           }
         : {
-            label: "Group",
+            label: t("users.group"),
             items: () => [
-              { label: "Delete…", danger: true, disabled: !g || g.system || g.primary.length > 0 || busy(), action: () => g && deleteGroup(g) },
+              { label: t("users.deleteEllipsis"), danger: true, disabled: !g || g.system || g.primary.length > 0 || busy(), action: () => g && deleteGroup(g) },
             ],
           },
     ];
@@ -200,9 +201,9 @@ export default function Users(props: { win: WinState }) {
   const passwordLabel = (u: SysUser) => {
     const s = u.shadow;
     if (!s) return "—";
-    if (s.password === "set") return s.lastChanged ? `Set (changed ${s.lastChanged})` : "Set";
-    if (s.password === "none") return "None (SSH keys or sign-in links only)";
-    return "Locked (SSH keys or sign-in links only)";
+    if (s.password === "set") return s.lastChanged ? t("users.pwSetChanged", { date: s.lastChanged }) : t("users.pwSet");
+    if (s.password === "none") return t("users.pwNone");
+    return t("users.pwLocked");
   };
 
   return (
@@ -213,8 +214,8 @@ export default function Users(props: { win: WinState }) {
         top={
           <>
           <div class="segmented segmented-text">
-            <button class={{ on: tab() === "users" }} onClick={() => setTab("users")}>Users</button>
-            <button class={{ on: tab() === "groups" }} onClick={() => setTab("groups")}>Groups</button>
+            <button class={{ on: tab() === "users" }} onClick={() => setTab("users")}>{t("users.users")}</button>
+            <button class={{ on: tab() === "groups" }} onClick={() => setTab("groups")}>{t("users.groups")}</button>
           </div>
           <label class="search-field svc-search">
             <IconSearch size={13} />
@@ -223,7 +224,7 @@ export default function Users(props: { win: WinState }) {
               data-bwignore="true"
               data-1p-ignore="true"
               data-lpignore="true"
-              placeholder={tab() === "users" ? "Search users" : "Search groups"}
+              placeholder={tab() === "users" ? t("users.searchUsers") : t("users.searchGroups")}
               value={query()}
               onInput={(e) => setQuery(e.currentTarget.value)}
               spellcheck={false}
@@ -234,10 +235,10 @@ export default function Users(props: { win: WinState }) {
         foot={
           <>
             <label class="acct-check">
-              <input type="checkbox" checked={showSystem()} onChange={(e) => setShowSystem(e.currentTarget.checked)} /> System accounts
+              <input type="checkbox" checked={showSystem()} onChange={(e) => setShowSystem(e.currentTarget.checked)} /> {t("users.systemAccounts")}
             </label>
             <button class="btn btn-small" onClick={() => setSheet(tab() === "users" ? "new-user" : "new-group")}>
-              <IconPlus size={12} /> {tab() === "users" ? "New User" : "New Group"}
+              <IconPlus size={12} /> {tab() === "users" ? t("users.newUser") : t("users.newGroup")}
             </button>
           </>
         }
@@ -258,11 +259,11 @@ export default function Users(props: { win: WinState }) {
                     <span class="svc-text">
                       <span class="svc-name">{g().name}</span>
                       <span class="svc-desc">
-                        {g().members.length + g().primary.length === 0 ? "No members" : [...g().primary, ...g().members].join(", ")}
+                        {g().members.length + g().primary.length === 0 ? t("users.noMembers") : [...g().primary, ...g().members].join(", ")}
                       </span>
                     </span>
                     <Show when={g().name === data()?.adminGroup}>
-                      <span class="badge">admin</span>
+                      <span class="badge">{t("users.adminBadge")}</span>
                     </Show>
                   </button>
                 )}
@@ -281,14 +282,14 @@ export default function Users(props: { win: WinState }) {
                     <span class="svc-name">{u().fullName || u().name}</span>
                     <span class="svc-desc">
                       {u().name}
-                      {isMe(u()) ? " · you" : ""}
+                      {isMe(u()) ? " · " + t("users.you") : ""}
                     </span>
                   </span>
                   <Show when={u().admin}>
-                    <span class="badge">admin</span>
+                    <span class="badge">{t("users.adminBadge")}</span>
                   </Show>
                   <Show when={u().shadow?.disabled}>
-                    <span class="badge">disabled</span>
+                    <span class="badge">{t("users.disabledBadge")}</span>
                   </Show>
                 </button>
               )}
@@ -304,7 +305,7 @@ export default function Users(props: { win: WinState }) {
             fallback={
               <>
                 <Toolbar title="" />
-                <div class="placeholder">Select a user.</div>
+                <div class="placeholder">{t("users.selectUser")}</div>
               </>
             }
           >
@@ -316,8 +317,8 @@ export default function Users(props: { win: WinState }) {
                   subtitle={
                     <>
                       {u().name}
-                      {u().system ? " · system account" : ""}
-                      {isMe(u()) ? " · you" : ""}
+                      {u().system ? " · " + t("users.systemAccount") : ""}
+                      {isMe(u()) ? " · " + t("users.you") : ""}
                     </>
                   }
                 >
@@ -327,20 +328,20 @@ export default function Users(props: { win: WinState }) {
                     </span>
                   </Show>
                   <button class="btn btn-small" disabled={busy()} onClick={() => setSheet("edit")}>
-                    Edit…
+                    {t("users.edit")}
                   </button>
                   <button class="btn btn-small" disabled={busy()} onClick={() => setSheet("password")}>
-                    Change Password…
+                    {t("users.changePw")}
                   </button>
                   <button
                     class="icon-btn"
-                    title="More"
+                    title={t("users.more")}
                     disabled={busy()}
                     onClick={(e) =>
                       openMenu(e, [
-                        { label: u().shadow?.disabled ? "Enable" : "Disable", disabled: isMe(u()) || u().uid === 0, action: () => toggleDisabled(u()) },
+                        { label: u().shadow?.disabled ? t("users.enable") : t("users.disable"), disabled: isMe(u()) || u().uid === 0, action: () => toggleDisabled(u()) },
                         "separator",
-                        { label: "Delete…", disabled: isMe(u()) || u().system, action: () => setSheet("delete-user") },
+                        { label: t("users.deleteEllipsis"), disabled: isMe(u()) || u().system, action: () => setSheet("delete-user") },
                       ])
                     }
                   >
@@ -348,19 +349,19 @@ export default function Users(props: { win: WinState }) {
                   </button>
                 </Toolbar>
                 <Show when={!adminUnlocked()}>
-                  <p class="svc-note muted">Changes ask for administrative access.</p>
+                  <p class="svc-note muted">{t("users.adminNote")}</p>
                 </Show>
 
                 <div class="acct-body">
                   <Show when={data()?.adminGroup && u().uid !== 0}>
                     <div class="acct-admin">
                       <div>
-                        <strong>Administrator</strong>
-                        <p class="muted">Can use sudo and administrative access (member of {data()?.adminGroup}).</p>
+                        <strong>{t("users.administrator")}</strong>
+                        <p class="muted">{t("users.canSudo", { group: data()?.adminGroup ?? "" })}</p>
                       </div>
                       <Switch
                         on={u().admin}
-                        label="Administrator"
+                        label={t("users.administrator")}
                         disabled={busy() || (isMe(u()) && u().admin)}
                         onChange={() => toggleAdmin(u())}
                       />
@@ -368,17 +369,17 @@ export default function Users(props: { win: WinState }) {
                   </Show>
 
                   <dl class="kv acct-kv">
-                    <dt>User ID</dt>
+                    <dt>{t("users.uid")}</dt>
                     <dd>{u().uid}</dd>
-                    <dt>Primary group</dt>
+                    <dt>{t("users.primaryGroup")}</dt>
                     <dd>{u().group}</dd>
-                    <dt>Home</dt>
+                    <dt>{t("users.home")}</dt>
                     <dd title={u().home}>{u().home}</dd>
-                    <dt>Shell</dt>
+                    <dt>{t("users.shell")}</dt>
                     <dd title={u().shell}>{shellName(u().shell)}</dd>
-                    <dt>Password</dt>
+                    <dt>{t("users.password")}</dt>
                     <dd>
-                      <Show when={u().shadow} fallback={<span class="muted">Unlock administrative access to see it</span>}>
+                      <Show when={u().shadow} fallback={<span class="muted">{t("users.unlockToSee")}</span>}>
                         <span>{passwordLabel(u())}</span>
                       </Show>
                     </dd>
@@ -386,11 +387,11 @@ export default function Users(props: { win: WinState }) {
 
                   <div class="acct-section">
                     <div class="acct-section-head">
-                      <span>Groups</span>
+                      <span>{t("users.groups")}</span>
                       <AddToGroup user={u()} />
                     </div>
                     <div class="chips">
-                      <span class="chip primary" title="Primary group">
+                      <span class="chip primary" title={t("users.primaryGroup")}>
                         {u().group}
                       </span>
                       <For each={u().groups} keyed={(g) => g}>
@@ -399,11 +400,11 @@ export default function Users(props: { win: WinState }) {
                             {g()}
                             <button
                               class="chip-x"
-                              title={`Remove from ${g()}`}
+                              title={t("users.removeFromGroup", { group: g() })}
                               disabled={busy() || (isMe(u()) && g() === data()?.adminGroup)}
                               onClick={async () => {
-                                const ok = await confirmAction(`Remove ${u().name} from ${g()}?`, "", "Remove", true);
-                                if (ok) setGroups(u(), u().groups.filter((x) => x !== g()), `${u().name} removed from ${g()}`);
+                                const ok = await confirmAction(t("users.removeUserFromTitle", { member: u().name, group: g() }), "", t("common.remove"), true);
+                                if (ok) setGroups(u(), u().groups.filter((x) => x !== g()), t("users.userRemovedFrom", { member: u().name, group: g() }));
                               }}
                             >
                               ×
@@ -451,10 +452,10 @@ export default function Users(props: { win: WinState }) {
         onChange={(e) => {
           const g = e.currentTarget.value;
           e.currentTarget.value = "";
-          if (g) setGroups(p.user, [...p.user.groups, g], `${p.user.name} added to ${g}`);
+          if (g) setGroups(p.user, [...p.user.groups, g], t("users.addedTo", { member: p.user.name, group: g }));
         }}
       >
-        <option value="">Add to group…</option>
+        <option value="">{t("users.addToGroup")}</option>
         <For each={options()} keyed={(g) => g.name}>
           {(g) => <option value={g().name}>{g().name}</option>}
         </For>
@@ -469,7 +470,7 @@ export default function Users(props: { win: WinState }) {
         fallback={
           <>
             <Toolbar title="" />
-            <div class="placeholder">Select a group.</div>
+            <div class="placeholder">{t("users.selectGroup")}</div>
           </>
         }
       >
@@ -484,25 +485,25 @@ export default function Users(props: { win: WinState }) {
               title={g().name}
               subtitle={
                 <>
-                  Group ID {g().gid}
-                  {g().system ? " · system group" : ""}
+                  {t("users.groupId", { gid: g().gid })}
+                  {g().system ? " · " + t("users.systemGroup") : ""}
                 </>
               }
             >
-              <button class="btn btn-small btn-danger" disabled={busy() || g().system || g().primary.length > 0} title={g().primary.length ? "It is the primary group of a user" : ""} onClick={() => deleteGroup(g())}>
-                Delete…
+              <button class="btn btn-small btn-danger" disabled={busy() || g().system || g().primary.length > 0} title={g().primary.length ? t("users.isPrimary") : ""} onClick={() => deleteGroup(g())}>
+                {t("users.deleteEllipsis")}
               </button>
             </Toolbar>
             <Show when={g().name === data()?.adminGroup}>
               <div class="banner">
                 <IconWarning size={15} />
-                <span>Members of this group are administrators: they can run any command as root with sudo.</span>
+                <span>{t("users.adminsText")}</span>
               </div>
             </Show>
             <div class="acct-body">
               <div class="acct-section">
                 <div class="acct-section-head">
-                  <span>Members</span>
+                  <span>{t("users.members")}</span>
                   <select
                     class="select select-small"
                     disabled={busy()}
@@ -510,10 +511,10 @@ export default function Users(props: { win: WinState }) {
                     onChange={(e) => {
                       const m = e.currentTarget.value;
                       e.currentTarget.value = "";
-                      if (m) change(() => api.setGroupMembers(g().name, [...g().members, m]), `${m} added to ${g().name}`);
+                      if (m) change(() => api.setGroupMembers(g().name, [...g().members, m]), t("users.memberAdded", { member: m, group: g().name }));
                     }}
                   >
-                    <option value="">Add member…</option>
+                    <option value="">{t("users.addMember")}</option>
                     <For each={(data()?.users ?? []).filter((u) => !g().members.includes(u.name) && !g().primary.includes(u.name) && (!u.system || showSystem()))} keyed={(u) => u.name}>
                       {(u) => <option value={u().name}>{u().name}</option>}
                     </For>
@@ -522,7 +523,7 @@ export default function Users(props: { win: WinState }) {
                 <div class="chips">
                   <For each={g().primary} keyed={(m) => m}>
                     {(m) => (
-                      <span class="chip primary" title="Primary group of this user">
+                      <span class="chip primary" title={t("users.primaryOf")}>
                         {m()}
                       </span>
                     )}
@@ -533,7 +534,7 @@ export default function Users(props: { win: WinState }) {
                         {m()}
                         <button
                           class="chip-x"
-                          title={`Remove ${m()}`}
+                          title={t("users.removeMember", { name: m() })}
                           disabled={busy() || (m() === data()?.me && g().name === data()?.adminGroup)}
                           onClick={() => removeFromGroup(g(), m())}
                         >
@@ -543,7 +544,7 @@ export default function Users(props: { win: WinState }) {
                     )}
                   </For>
                   <Show when={!g().members.length && !g().primary.length}>
-                    <span class="muted">No members</span>
+                    <span class="muted">{t("users.noMembers")}</span>
                   </Show>
                 </div>
               </div>
@@ -575,11 +576,11 @@ export default function Users(props: { win: WinState }) {
     let nameTouched = false;
     const valid = () => /^[a-z_][a-z0-9_-]{0,31}$/.test(name());
     async function submit() {
-      if (pw() !== pw2()) return setErr("The passwords don't match.");
+      if (pw() !== pw2()) return setErr(t("users.pwMismatch"));
       setErr("");
       const ok = await change(
         () => api.createUser({ name: name(), fullName: full().trim(), shell: shell(), password: pw(), admin: admin() }),
-        `User ${name()} created`
+        t("users.userCreated", { name: name() })
       );
       if (ok) {
         setSheet(null);
@@ -588,8 +589,8 @@ export default function Users(props: { win: WinState }) {
       }
     }
     return (
-      <Sheet title="New User" confirm={busy() ? "Creating…" : "Create User"} busy={busy()} disabled={!valid()} error={err()} onCancel={() => setSheet(null)} onSubmit={submit}>
-        <Field label="Full name">
+      <Sheet title={t("users.newUser")} confirm={busy() ? t("users.creating") : t("users.createUser")} busy={busy()} disabled={!valid()} error={err()} onCancel={() => setSheet(null)} onSubmit={submit}>
+        <Field label={t("users.fullName")}>
           <TextInput
             value={full()}
             autofocus
@@ -600,7 +601,7 @@ export default function Users(props: { win: WinState }) {
             }}
           />
         </Field>
-        <Field label="User name" hint="Lowercase letters, digits, - and _. It can't be changed later.">
+        <Field label={t("users.userName")} hint={t("users.userNameHint")}>
           <TextInput
             value={name()}
             mono
@@ -612,15 +613,15 @@ export default function Users(props: { win: WinState }) {
           />
         </Field>
         <div class="field-pair">
-          <Field label="Password">
+          <Field label={t("users.password")}>
             <TextInput type="password" value={pw()} autocomplete="new-password" onInput={setPw} />
           </Field>
-          <Field label="Confirm">
+          <Field label={t("users.confirm")}>
             <TextInput type="password" value={pw2()} autocomplete="new-password" onInput={setPw2} />
           </Field>
         </div>
-        <p class="field-hint">Leave empty for an account that signs in with SSH keys or sign-in links only.</p>
-        <Field label="Shell">
+        <p class="field-hint">{t("users.pwEmptyHint")}</p>
+        <Field label={t("users.shell")}>
           <select class="select" value={shell()} onChange={(e) => setShell(e.currentTarget.value)}>
             <For each={data()?.shells ?? []} keyed={(s) => s}>
               {(s) => <option value={s()}>{s()}</option>}
@@ -630,10 +631,10 @@ export default function Users(props: { win: WinState }) {
         <Show when={data()?.adminGroup}>
           <div class="field-switch">
             <div>
-              <span>Administrator</span>
-              <small>Member of {data()?.adminGroup}: can use sudo.</small>
+              <span>{t("users.administrator")}</span>
+              <small>{t("users.memberOfAdmin", { group: data()?.adminGroup ?? "" })}</small>
             </div>
-            <Switch on={admin()} onChange={setAdmin} label="Administrator" />
+            <Switch on={admin()} onChange={setAdmin} label={t("users.administrator")} />
           </div>
         </Show>
       </Sheet>
@@ -644,15 +645,15 @@ export default function Users(props: { win: WinState }) {
     const [name, setName] = createSignal("");
     const valid = () => /^[a-z_][a-z0-9_-]{0,31}$/.test(name());
     async function submit() {
-      if (await change(() => api.createGroup(name()), `Group ${name()} created`)) {
+      if (await change(() => api.createGroup(name()), t("users.groupCreated", { name: name() }))) {
         setSheet(null);
         setTab("groups");
         setSelGroup(name());
       }
     }
     return (
-      <Sheet title="New Group" confirm={busy() ? "Creating…" : "Create Group"} busy={busy()} disabled={!valid()} onCancel={() => setSheet(null)} onSubmit={submit}>
-        <Field label="Group name" hint="Lowercase letters, digits, - and _.">
+      <Sheet title={t("users.newGroup")} confirm={busy() ? t("users.creating") : t("users.createGroup")} busy={busy()} disabled={!valid()} onCancel={() => setSheet(null)} onSubmit={submit}>
+        <Field label={t("users.groupName")} hint={t("users.groupNameHint")}>
           <TextInput value={name()} mono autofocus placeholder="developers" onInput={(v) => setName(v.toLowerCase())} />
         </Field>
       </Sheet>
@@ -664,26 +665,26 @@ export default function Users(props: { win: WinState }) {
     const [pw2, setPw2] = createSignal("");
     const [err, setErr] = createSignal("");
     async function submit() {
-      if (pw() !== pw2()) return setErr("The passwords don't match.");
-      if (await changeUser(p.user, { password: pw() }, `Password of ${p.user.name} changed`)) setSheet(null);
+      if (pw() !== pw2()) return setErr(t("users.pwMismatch"));
+      if (await changeUser(p.user, { password: pw() }, t("users.pwChanged", { name: p.user.name }))) setSheet(null);
     }
     return (
       <Sheet
-        title={`Change the password of ${p.user.name}`}
-        confirm={busy() ? "Changing…" : "Change Password"}
+        title={t("users.pwTitle", { name: p.user.name })}
+        confirm={busy() ? t("users.changing") : t("users.changePwButton")}
         busy={busy()}
         disabled={!pw()}
         error={err()}
         onCancel={() => setSheet(null)}
         onSubmit={submit}
       >
-        <Field label="New password">
+        <Field label={t("users.newPw")}>
           <TextInput type="password" value={pw()} autofocus autocomplete="new-password" onInput={setPw} />
         </Field>
-        <Field label="Confirm">
+        <Field label={t("users.confirm")}>
           <TextInput type="password" value={pw2()} autocomplete="new-password" onInput={setPw2} />
         </Field>
-        <p class="field-hint">SSH keys and passkeys keep working. sudo will ask for this password.</p>
+        <p class="field-hint">{t("users.pwNote")}</p>
       </Sheet>
     );
   }
@@ -702,14 +703,14 @@ export default function Users(props: { win: WinState }) {
       if (full().trim() !== p.user.fullName) c.fullName = full().trim();
       if (shell() !== p.user.shell) c.shell = shell();
       if (!Object.keys(c).length) return setSheet(null);
-      if (await changeUser(p.user, c, `${p.user.name} updated`)) setSheet(null);
+      if (await changeUser(p.user, c, t("users.updated", { name: p.user.name }))) setSheet(null);
     }
     return (
-      <Sheet title={`Edit ${p.user.name}`} confirm={busy() ? "Saving…" : "Save"} busy={busy()} onCancel={() => setSheet(null)} onSubmit={submit}>
-        <Field label="Full name">
+      <Sheet title={t("users.editTitle", { name: p.user.name })} confirm={busy() ? t("editor.saving") : t("common.save")} busy={busy()} onCancel={() => setSheet(null)} onSubmit={submit}>
+        <Field label={t("users.fullName")}>
           <TextInput value={full()} autofocus onInput={setFull} />
         </Field>
-        <Field label="Shell" hint={shell().endsWith("nologin") ? "This account won't be able to sign in (terminal or desktop)." : undefined}>
+        <Field label={t("users.shell")} hint={shell().endsWith("nologin") ? t("users.noShellNote") : undefined}>
           <select class="select" value={shell()} disabled={p.user.uid === 0} onChange={(e) => setShell(e.currentTarget.value)}>
             <For each={shells()} keyed={(s) => s}>
               {(s) => <option value={s()}>{s()}</option>}
@@ -723,20 +724,20 @@ export default function Users(props: { win: WinState }) {
   function DeleteSheet(p: { user: SysUser }) {
     const [removeHome, setRemoveHome] = createSignal(false);
     async function submit() {
-      if (await change(() => api.deleteUser(p.user.name, removeHome()), `User ${p.user.name} deleted`)) {
+      if (await change(() => api.deleteUser(p.user.name, removeHome()), t("users.userDeleted", { name: p.user.name }))) {
         setSheet(null);
         setSelUser(null);
       }
     }
     return (
-      <Sheet title={`Delete ${p.user.name}?`} confirm={busy() ? "Deleting…" : "Delete User"} danger busy={busy()} onCancel={() => setSheet(null)} onSubmit={submit}>
-        <p class="sheet-text">The account is removed. Its running processes must be stopped first.</p>
+      <Sheet title={t("users.deleteTitle", { name: p.user.name })} confirm={busy() ? t("users.deleting") : t("users.deleteUser")} danger busy={busy()} onCancel={() => setSheet(null)} onSubmit={submit}>
+        <p class="sheet-text">{t("users.deleteText")}</p>
         <div class="field-switch">
           <div>
-            <span>Also delete the home folder</span>
-            <small>{p.user.home} and its mail spool. This can't be undone.</small>
+            <span>{t("users.alsoHome")}</span>
+            <small>{t("users.homeNote", { home: p.user.home })}</small>
           </div>
-          <Switch on={removeHome()} onChange={setRemoveHome} label="Delete the home folder" />
+          <Switch on={removeHome()} onChange={setRemoveHome} label={t("users.deleteHome")} />
         </div>
       </Sheet>
     );

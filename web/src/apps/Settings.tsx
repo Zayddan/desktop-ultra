@@ -10,13 +10,14 @@ import { G } from "../ui/glyphs";
 import { IconCopy, IconWarning } from "../ui/icons";
 import { confirmAction, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
+import { t, tAround } from "../i18n";
 
 type Mode = "direct" | "proxy";
 type Where = "host" | "docker" | "remote";
 type Guide = "npm" | "nginx" | "caddy" | "traefik";
 
 const TIMEOUTS = [15, 30, 60, 120, 240, 480, 1440];
-const timeoutLabel = (m: number) => (m < 60 ? `${m} minutes` : m === 60 ? "1 hour" : m < 1440 ? `${m / 60} hours` : "1 day");
+const timeoutLabel = (m: number) => (m < 60 ? t("server.minutes", { count: m }) : m < 1440 ? t("server.hours", { count: m / 60 }) : t("server.days", { count: m / 1440 }));
 
 function splitListen(listen: string) {
   const m = listen.match(/^(?:\[([^\]]*)\]|([^:]*)):(\d+)$/);
@@ -148,48 +149,48 @@ export default function Settings(_props: { win: WinState }) {
 
   const problem = createMemo(() => {
     const p = portNum();
-    if (!Number.isInteger(p) || p < 1 || p > 65535) return "Choose a port between 1 and 65535.";
+    if (!Number.isInteger(p) || p < 1 || p > 65535) return t("server.badPort");
     if ((mode() === "direct" || where() === "remote") && listenHost().trim() && !IP_RE.test(listenHost().trim()))
-      return "The listen address must be an IP address.";
+      return t("server.badListen");
     if (mode() === "direct") {
-      if (customCert() && (!cert().startsWith("/") || !key().startsWith("/"))) return "Give the full paths of the certificate and its key.";
-      if (publicUrl().trim() && !/^https:\/\/[^/\s]+\/?$/.test(publicUrl().trim())) return "The public address looks like https://desktop.example.com.";
+      if (customCert() && (!cert().startsWith("/") || !key().startsWith("/"))) return t("server.badCert");
+      if (publicUrl().trim() && !/^https:\/\/[^/\s]+\/?$/.test(publicUrl().trim())) return t("server.badPublic");
     } else {
-      if (!/^https?:\/\/[^/\s]+\/?$/.test(publicUrl().trim())) return "Enter the address users open, like https://desktop.example.com.";
+      if (!/^https?:\/\/[^/\s]+\/?$/.test(publicUrl().trim())) return t("server.badPublicProxy");
       if (where() === "remote") {
-        if (!proxyIp().trim()) return "Enter the address of the proxy.";
-        if (!proxyIp().split(",").every((x) => IP_RE.test(x.trim()))) return "Proxy addresses are IPs or ranges (CIDR), separated by commas.";
+        if (!proxyIp().trim()) return t("server.noProxyIp");
+        if (!proxyIp().split(",").every((x) => IP_RE.test(x.trim()))) return t("server.badProxyIp");
       }
     }
-    if (catalogUrl().trim() && !/^https:\/\/\S+$/.test(catalogUrl().trim())) return "The app catalog is an https:// address (index.json).";
+    if (catalogUrl().trim() && !/^https:\/\/\S+$/.test(catalogUrl().trim())) return t("server.badCatalog");
     return "";
   });
 
   const passwordHint = () => {
-    if (passwords() === "always") return "Every account with a password can use it here.";
-    if (passwords() === "never") return "Only passkeys and sign-in links.";
+    if (passwords() === "always") return t("server.pwAlways");
+    if (passwords() === "never") return t("server.pwNever");
     switch (state()?.sshPassword) {
-      case "yes": return "SSH accepts your password, so Desktop Ultra does too. Each account follows its own SSH rules.";
-      case "no": return "SSH only takes your key, so Desktop Ultra refuses your password too. Each account follows its own SSH rules.";
-      case "unknown": return "SSH's configuration can't be read, so passwords are refused (see the journal).";
-      default: return "There is no SSH server here: every account with a password can use it.";
+      case "yes": return t("server.pwSshYes");
+      case "no": return t("server.pwSshNo");
+      case "unknown": return t("server.pwSshUnknown");
+      default: return t("server.pwNoSsh");
     }
   };
 
   const warnings = createMemo(() => {
     const w: string[] = [];
     if (mode() === "direct" && !customCert())
-      w.push("With the self-signed certificate, browsers show a warning and passkeys are not available. A reverse proxy with a real certificate (Let's Encrypt) avoids both.");
+      w.push(t("server.warnSelfSigned"));
     if (mode() === "proxy" && publicUrl().startsWith("http://"))
-      w.push("Without https, sign-in cookies are not protected and passkeys won't work. Let the proxy serve https.");
+      w.push(t("server.warnHttp"));
     if (mode() === "proxy" && where() === "remote" && !listenHost().trim())
-      w.push("Desktop Ultra will listen on every interface, but refuse everyone except the proxy. A firewall rule limiting the port to the proxy is still a good idea.");
+      w.push(t("server.warnRemote"));
     const ssh = state()?.sshPassword;
     if (!links() && (passwords() === "never" || (!passwords() && (ssh === "no" || ssh === "unknown"))))
-      w.push("With password sign-in and sign-in links both off, only passkeys can sign in. Make sure you have one before you apply this.");
+      w.push(t("server.warnPasskeysOnly"));
     if (passwords() === "always" && ssh === "no")
-      w.push("SSH accepts no password from your account, but Desktop Ultra will: anyone who reaches it can try to guess one.");
-    if (allowRoot()) w.push("Signing in as root gives full control without the administrative access step. Prefer an administrator account.");
+      w.push(t("server.warnSshNoPw"));
+    if (allowRoot()) w.push(t("server.warnRoot"));
     return w;
   });
 
@@ -288,11 +289,9 @@ map $http_upgrade $connection_upgrade {
     const url = nextUrl();
     const same = new URL(url).origin === location.origin;
     const ok = await confirmAction(
-      "Apply and restart Desktop Ultra?",
-      `Every session closes (yours too); open windows and terminals end.\n\n` +
-        (same ? `Sign in again, then confirm the change.` : `Then open ${url}, sign in and confirm the change.`) +
-        `\nIf it isn't confirmed within 3 minutes, the previous settings come back on their own.`,
-      "Apply and Restart"
+      t("server.applyTitle"),
+      `${t("server.applyText")}\n\n${same ? t("server.applySame") : t("server.applyOther", { url })}\n${t("server.applyRevert")}`,
+      t("server.applyRestart")
     );
     if (!ok) return;
     setBusy(true);
@@ -329,9 +328,9 @@ map $http_upgrade $connection_upgrade {
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast("Copied");
+      toast(t("code.copied"));
     } catch {
-      toast("Couldn't copy: select the text instead", "error");
+      toast(t("code.copyFailed"), "error");
     }
   }
 
@@ -350,13 +349,15 @@ map $http_upgrade $connection_upgrade {
                 glyph={G.server}
                 tone={st().pendingSeconds ? undefined : "ok"}
                 title={`Desktop Ultra ${st().version}`}
-                subtitle={`Reached at ${location.origin}${st().unit ? ` · runs as ${st().unit}` : ""}. Applying a change restarts it and signs everyone out.`}
+                subtitle={st().unit ? t("server.reachedUnit", { origin: location.origin, unit: st().unit }) : t("server.reached", { origin: location.origin })}
               />
               <Show when={!canApply()}>
                 <div class="banner">
                   <IconWarning size={15} />
                   <span>
-                    Desktop Ultra isn't running as a systemd service here, so it can't restart itself: edit <code>{st().configPath}</code> and restart it by hand.
+                    {tAround("server.noSystemd", "path")[0]}
+                    <code>{st().configPath}</code>
+                    {tAround("server.noSystemd", "path")[1]}
                   </span>
                 </div>
               </Show>
@@ -364,74 +365,73 @@ map $http_upgrade $connection_upgrade {
                 <div class="banner">
                   <IconWarning size={15} />
                   <span>
-                    Some settings are set by command-line flags in the service ({st().unit || "unit"}) and can't be changed here. Remove the flags to manage them
-                    from this app.
+                    {t("server.flagsLocked", { unit: st().unit || "unit" })}
                   </span>
                 </div>
               </Show>
 
-              <Group title="Access">
-                <Row label="How users reach this desktop" icon={G.globe}>
+              <Group title={t("server.access")}>
+                <Row label={t("server.howReach")} icon={G.globe}>
                   <div class="segmented segmented-text">
                     <button class={{ on: mode() === "direct" }} disabled={locked("behindProxy")} onClick={() => setMode("direct")}>
-                      Directly
+                      {t("server.directly")}
                     </button>
                     <button class={{ on: mode() === "proxy" }} disabled={locked("behindProxy")} onClick={() => setMode("proxy")}>
-                      Through a reverse proxy
+                      {t("server.viaProxy")}
                     </button>
                   </div>
                 </Row>
 
                 <Show when={mode() === "proxy"}>
-                  <Row label="Public address" hint="What users type in the browser. The proxy serves it with a certificate." icon={G.link}>
+                  <Row label={t("server.publicAddress")} hint={t("server.publicHintProxy")} icon={G.link}>
                     <TextInput value={publicUrl()} placeholder="https://desktop.example.com" disabled={locked("publicUrl")} onInput={setPublicUrl} />
                   </Row>
-                  <Row label="The proxy runs" icon={G.layers}>
+                  <Row label={t("server.proxyRuns")} icon={G.layers}>
                     <select class="select" value={where()} disabled={locked("trustedProxies") || locked("listen")} onChange={(e) => setWhere(e.currentTarget.value as Where)}>
-                      <option value="host">On this server (nginx, Caddy…)</option>
-                      <option value="docker">In Docker on this server (Nginx Proxy Manager, Traefik…)</option>
-                      <option value="remote">On another machine</option>
+                      <option value="host">{t("server.onThis")}</option>
+                      <option value="docker">{t("server.inDocker")}</option>
+                      <option value="remote">{t("server.onOther")}</option>
                     </select>
                   </Row>
                   <Show when={where() === "remote"}>
-                    <Row label="Proxy address" hint="IP or range (CIDR); others are refused." icon={G.shield}>
+                    <Row label={t("server.proxyAddress")} hint={t("server.proxyAddressHint")} icon={G.shield}>
                       <TextInput value={proxyIp()} mono placeholder="192.168.1.10" disabled={locked("trustedProxies")} onInput={setProxyIp} />
                     </Row>
                   </Show>
                 </Show>
 
-                <Row label="Port" icon={G.plug} hint={mode() === "proxy" ? `Desktop Ultra listens on ${upstream()} (plain HTTP, proxy only).` : "Users open https://this-server:port."}>
+                <Row label={t("network.port")} icon={G.plug} hint={mode() === "proxy" ? t("server.listensOn", { addr: upstream() }) : t("server.portDirectHint")}>
                   <TextInput value={port()} mono disabled={locked("listen")} onInput={(v) => setPort(v.replace(/\D/g, ""))} />
                 </Row>
 
                 <Show when={mode() === "direct"}>
-                  <Row label="Certificate" icon={G.lock}>
+                  <Row label={t("server.certificate")} icon={G.lock}>
                     <select class="select" value={customCert() ? "custom" : "self"} disabled={locked("tls")} onChange={(e) => setCustomCert(e.currentTarget.value === "custom")}>
-                      <option value="self">Self-signed (made automatically)</option>
-                      <option value="custom">My own certificate</option>
+                      <option value="self">{t("server.selfSigned")}</option>
+                      <option value="custom">{t("server.ownCert")}</option>
                     </select>
                   </Row>
                   <Show when={customCert()}>
-                    <Row label="Certificate file" hint="Full chain, PEM." icon={G.file}>
+                    <Row label={t("server.certFile")} hint={t("server.certFileHint")} icon={G.file}>
                       <TextInput value={cert()} mono placeholder="/etc/letsencrypt/live/example.com/fullchain.pem" disabled={locked("tls")} onInput={setCert} />
                     </Row>
-                    <Row label="Key file" icon={G.key}>
+                    <Row label={t("server.keyFile")} icon={G.key}>
                       <TextInput value={key()} mono placeholder="/etc/letsencrypt/live/example.com/privkey.pem" disabled={locked("tls")} onInput={setKey} />
                     </Row>
-                    <Row label="Public address" hint="Optional: the name the certificate is for. Used in sign-in links." icon={G.link}>
+                    <Row label={t("server.publicAddress")} hint={t("server.publicHintDirect")} icon={G.link}>
                       <TextInput value={publicUrl()} placeholder="https://desktop.example.com:8443" disabled={locked("publicUrl")} onInput={setPublicUrl} />
                     </Row>
                   </Show>
                 </Show>
                 <Show when={mode() === "direct" || where() === "remote"}>
-                  <Row label="Listen on" hint="Empty: every network interface." icon={G.antenna}>
-                    <TextInput value={listenHost()} mono placeholder="all interfaces" disabled={locked("listen")} onInput={setListenHost} />
+                  <Row label={t("server.listenOn")} hint={t("server.listenHint")} icon={G.antenna}>
+                    <TextInput value={listenHost()} mono placeholder={t("network.allIfaces")} disabled={locked("listen")} onInput={setListenHost} />
                   </Row>
                 </Show>
               </Group>
 
               <Show when={mode() === "proxy"}>
-                <Group title="Proxy setup" note="Point the proxy at the address above with WebSockets on. Sign-in, terminals and uploads need nothing else.">
+                <Group title={t("server.proxySetup")} note={t("server.proxySetupNote")}>
                   <div class="guide">
                     <div class="guide-bar">
                       <div class="segmented segmented-text">
@@ -445,7 +445,7 @@ map $http_upgrade $connection_upgrade {
                       </div>
                       <span class="toolbar-spacer" />
                       <button class="btn btn-small" onClick={() => copy(guideText())}>
-                        <IconCopy size={12} /> Copy
+                        <IconCopy size={12} /> {t("edit.copy")}
                       </button>
                     </div>
                     <pre class="guide-text">{guideText()}</pre>
@@ -453,31 +453,31 @@ map $http_upgrade $connection_upgrade {
                 </Group>
               </Show>
 
-              <Group title="Sessions">
-                <Row label="Sign out after inactivity" icon={G.timer}>
+              <Group title={t("server.sessions")}>
+                <Row label={t("server.idle")} icon={G.timer}>
                   <select class="select" value={String(idle())} disabled={locked("idleTimeoutMinutes")} onChange={(e) => setIdle(+e.currentTarget.value)}>
                     <For each={TIMEOUTS.includes(idle()) ? TIMEOUTS : [...TIMEOUTS, idle()].sort((a, b) => a - b)} keyed={(m) => m}>
                       {(m) => <option value={String(m())}>{timeoutLabel(m())}</option>}
                     </For>
                   </select>
                 </Row>
-                <Row label="Password sign-in" hint={passwordHint()} icon={G.key}>
+                <Row label={t("server.pwSignin")} hint={passwordHint()} icon={G.key}>
                   <select class="select" value={passwords()} disabled={locked("passwordSignIn")} onChange={(e) => setPasswords(e.currentTarget.value as "" | "always" | "never")}>
-                    <option value="">Like SSH</option>
-                    <option value="always">Always</option>
-                    <option value="never">Never</option>
+                    <option value="">{t("server.likeSsh")}</option>
+                    <option value="always">{t("server.always")}</option>
+                    <option value="never">{t("server.never")}</option>
                   </select>
                 </Row>
-                <Row label="Sign-in links" hint="desktop-ultra login over SSH, for accounts that don't sign in with a password." icon={G.terminal} tone={links() ? undefined : "off"}>
-                  <Switch on={links()} onChange={setLinks} disabled={locked("noSignInLinks")} label="Sign-in links" />
+                <Row label={t("server.links")} hint={t("server.linksHint")} icon={G.terminal} tone={links() ? undefined : "off"}>
+                  <Switch on={links()} onChange={setLinks} disabled={locked("noSignInLinks")} label={t("server.links")} />
                 </Row>
-                <Row label="Allow root to sign in" hint="Off is safer: sign in as yourself and unlock administrative access." icon={G.user} tone={allowRoot() ? undefined : "off"}>
-                  <Switch on={allowRoot()} onChange={setAllowRoot} disabled={locked("allowRoot")} label="Allow root" />
+                <Row label={t("server.allowRoot")} hint={t("server.allowRootHint")} icon={G.user} tone={allowRoot() ? undefined : "off"}>
+                  <Switch on={allowRoot()} onChange={setAllowRoot} disabled={locked("allowRoot")} label={t("server.allowRootShort")} />
                 </Row>
               </Group>
 
-              <Group title="Apps" note="The catalog lists community apps in Apps › Discover. Leave empty for none; apps can still be installed from an address or a folder.">
-                <Row label="App catalog" hint="Address of an index.json (see docs/apps.md)." icon={G.grid}>
+              <Group title={t("apps.apps.name")} note={t("server.appsNote")}>
+                <Row label={t("server.catalog")} hint={t("server.catalogHint")} icon={G.grid}>
                   <TextInput value={catalogUrl()} mono placeholder="https://…/index.json" disabled={locked("appCatalog")} onInput={setCatalogUrl} />
                 </Row>
               </Group>
@@ -492,18 +492,18 @@ map $http_upgrade $connection_upgrade {
               </For>
 
               <p class="settings-foot muted">
-                Settings file: {st().configPath}
+                {t("server.settingsFile", { path: st().configPath })}
               </p>
             </div>
 
             <footer class="settings-bar">
-              <span class={["settings-problem", { muted: !problem() }]}>{problem() || (changed() ? `After the restart: ${nextUrl()}` : "No changes")}</span>
+              <span class={["settings-problem", { muted: !problem() }]}>{problem() || (changed() ? t("server.afterRestart", { url: nextUrl() }) : t("server.noChanges"))}</span>
               <span class="toolbar-spacer" />
               <button class="btn" disabled={!changed() || busy()} onClick={() => fill(st())}>
-                Revert
+                {t("server.revert")}
               </button>
               <button class="btn btn-primary" disabled={!changed() || !!problem() || busy() || !canApply()} onClick={apply}>
-                {busy() ? "Applying…" : "Apply…"}
+                {busy() ? t("server.applying") : t("server.apply")}
               </button>
             </footer>
           </>
@@ -515,23 +515,23 @@ map $http_upgrade $connection_upgrade {
           <div class="modal-backdrop restart-backdrop">
             <div class="modal">
               <div class="spinner" />
-              <h3>Desktop Ultra is restarting…</h3>
+              <h3>{t("server.restarting")}</h3>
               <Show
                 when={r().same}
                 fallback={
                   <p class="modal-msg">
-                    Open the new address, sign in and confirm within 3 minutes:
+                    {t("server.openNew")}
                     <br />
                     <a href={r().url} target="_blank" rel="noopener">
                       {r().url}
                     </a>
                     <br />
                     <br />
-                    If it can't be reached, nothing to do: the previous settings come back on their own and this address works again.
+                    {t("server.unreachable")}
                   </p>
                 }
               >
-                <p class="modal-msg">This page reloads once it's back. Sign in again, then confirm the change.</p>
+                <p class="modal-msg">{t("server.reloadsSame")}</p>
               </Show>
             </div>
           </div>
@@ -563,11 +563,11 @@ export function PendingSettingsHost(props: { user: string }) {
     try {
       await api.confirmDuSettings(keep);
       if (keep) {
-        toast("Settings kept");
+        toast(t("server.kept"));
         setLeft(0);
       } else {
         setLeft(0);
-        toast("Restoring the previous settings…");
+        toast(t("server.restoring"));
       }
     } catch (e) {
       toastError(e);
@@ -581,16 +581,16 @@ export function PendingSettingsHost(props: { user: string }) {
       <div class="modal-backdrop">
         <div class="modal">
           <div class="modal-icon">?</div>
-          <h3>Keep these settings?</h3>
+          <h3>{t("server.keepTitle")}</h3>
           <p class="modal-msg">
-            Desktop Ultra restarted with new settings. Without an answer, the previous ones come back in {Math.floor(left() / 60)}:{String(left() % 60).padStart(2, "0")}.
+            {t("server.keepText", { time: `${Math.floor(left() / 60)}:${String(left() % 60).padStart(2, "0")}` })}
           </p>
           <div class="modal-actions">
             <button class="btn" disabled={busy()} onClick={() => answer(false)}>
-              Revert
+              {t("server.revert")}
             </button>
             <button class="btn btn-primary" disabled={busy()} onClick={() => answer(true)}>
-              Keep
+              {t("server.keep")}
             </button>
           </div>
         </div>

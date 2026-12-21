@@ -2,7 +2,7 @@
 // (open, save, choose a folder), instead of typing paths. Apps await
 // pickFiles / pickSavePath / pickFolder; installed apps reach it through
 // du.dialog.open / save / folder (appbridge.ts).
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { api, baseName, dirName, extOf, formatDate, formatSize, entryTitle, joinPath, kindOf, type Entry } from "../api";
 import { sidebarSections } from "../folders";
@@ -11,6 +11,7 @@ import { EntryIcon } from "./fileicon";
 import { errText } from "./form";
 import { FolderIcon, IconBack, IconChevronDown, IconComputer, IconEye, IconForward, IconGear, IconHome, IconLogs, IconNewFolder, IconSearch, IconTmp } from "./icons";
 import { askText, confirmAction } from "./overlays";
+import { t } from "../i18n";
 
 export interface PickOptions {
   /** the panel's title ("Open", "Choose a Picture"…) */
@@ -68,8 +69,8 @@ export async function pickFolder(opts: PickOptions = {}) {
 const SYSTEM_ICONS: Record<string, () => JSX.Element> = { "/etc": () => <IconGear />, "/var/log": () => <IconLogs />, "/tmp": () => <IconTmp /> };
 
 function Picker(props: { req: PickerReq }) {
-  const r = props.req;
-  const start = r.directory || lastDir || homeDir();
+  const r = untrack(() => props.req);
+  const start = r.directory || lastDir || untrack(homeDir);
   const [dir, setDir] = createSignal(start);
   const [entries, setEntries] = createSignal<Entry[]>([]);
   const [error, setError] = createSignal("");
@@ -178,7 +179,7 @@ function Picker(props: { req: PickerReq }) {
       const path = joinPath(dir(), n);
       const exists = entries().find((e) => e.name === n);
       if (exists?.dir) return go(exists.path);
-      if (exists && !(await confirmAction(`“${n}” already exists. Do you want to replace it?`, "A file with the same name already exists in this folder. Replacing it will overwrite its contents.", "Replace", true)))
+      if (exists && !(await confirmAction(t("picker.exists", { name: n }), t("picker.replaceText"), t("fileops.replace"), true)))
         return;
       return close([path]);
     }
@@ -211,13 +212,13 @@ function Picker(props: { req: PickerReq }) {
   };
   const confirmLabel = () => {
     if (r.confirm) return r.confirm;
-    if (r.mode === "save") return "Save";
-    if (r.mode === "folder") return "Choose";
-    return "Open";
+    if (r.mode === "save") return t("common.save");
+    if (r.mode === "folder") return t("picker.choose");
+    return t("common.open");
   };
 
   async function newFolder() {
-    const n = await askText("New Folder", "untitled folder", { confirm: "Create" });
+    const n = await askText(t("menubar.newFolder"), t("file.untitledFolder"), { confirm: t("picker.create") });
     if (!n) return;
     try {
       const e = await api.mkdir(joinPath(dir(), n));
@@ -269,10 +270,10 @@ function Picker(props: { req: PickerReq }) {
     } else list?.focus();
   });
 
-  const sideLabel = (p: string) => (p === homeDir() ? (session()?.user.name ?? "Home") : p === "/" ? (session()?.hostname ?? "Computer") : baseName(p) || p);
+  const sideLabel = (p: string) => (p === homeDir() ? (session()?.user.name ?? t("glyphs.home")) : p === "/" ? (session()?.hostname ?? t("go.computer")) : baseName(p) || p);
   const sideIcon = (p: string) =>
     p === homeDir() ? <IconHome /> : p === "/" ? <IconComputer /> : SYSTEM_ICONS[p] ? SYSTEM_ICONS[p]() : <FolderIcon size={16} />;
-  const sections = () => [...sidebarSections().filter((s) => s.items.length), { id: "locations", name: "Locations", items: ["/"] }];
+  const sections = () => [...sidebarSections().filter((s) => s.items.length), { id: "locations", name: t("picker.locations"), items: ["/"] }];
 
   /** the current folder and its parents, for the path menu */
   const ancestors = () => {
@@ -286,7 +287,7 @@ function Picker(props: { req: PickerReq }) {
     return out;
   };
 
-  const title = () => r.title ?? (r.mode === "save" ? "Save" : r.mode === "folder" ? "Choose a Folder" : "Open");
+  const title = () => r.title ?? (r.mode === "save" ? t("common.save") : r.mode === "folder" ? t("picker.chooseFolder") : t("common.open"));
 
   return (
     <div class="modal-backdrop picker-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close(null)}>
@@ -298,7 +299,7 @@ function Picker(props: { req: PickerReq }) {
           </Show>
           <Show when={r.mode === "save"}>
             <label class="picker-name">
-              <span>Save As:</span>
+              <span>{t("picker.saveAs")}</span>
               <input
                 ref={nameInput}
                 class="input"
@@ -332,10 +333,10 @@ function Picker(props: { req: PickerReq }) {
           <div class="picker-main">
             <div class="picker-bar">
               <div class="picker-nav">
-                <button class="icon-btn" title="Back" disabled={!back().length} onClick={goBack}>
+                <button class="icon-btn" title={t("picker.back")} disabled={!back().length} onClick={goBack}>
                   <IconBack />
                 </button>
-                <button class="icon-btn" title="Forward" disabled={!fwd().length} onClick={goFwd}>
+                <button class="icon-btn" title={t("picker.forward")} disabled={!fwd().length} onClick={goFwd}>
                   <IconForward />
                 </button>
               </div>
@@ -364,23 +365,23 @@ function Picker(props: { req: PickerReq }) {
                 </Show>
               </div>
               <div class="picker-tools">
-                <button class={["icon-btn", { on: hidden() }]} title={hidden() ? "Hide Hidden Files" : "Show Hidden Files"} onClick={() => setHidden(!hidden())}>
+                <button class={["icon-btn", { on: hidden() }]} title={hidden() ? t("picker.hideHidden") : t("picker.showHidden")} onClick={() => setHidden(!hidden())}>
                   <IconEye />
                 </button>
-                <button class="icon-btn" title="New Folder" onClick={newFolder}>
+                <button class="icon-btn" title={t("menubar.newFolder")} onClick={newFolder}>
                   <IconNewFolder />
                 </button>
                 <label class="picker-search">
                   <IconSearch size={13} />
-                  <input placeholder="Search" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
+                  <input placeholder={t("menubar.searchLabel")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
                 </label>
               </div>
             </div>
             <div class="picker-cols">
-              <span>Name</span>
-              <span>Date Modified</span>
-              <span>Size</span>
-              <span>Kind</span>
+              <span>{t("picker.name")}</span>
+              <span>{t("picker.modified")}</span>
+              <span>{t("picker.size")}</span>
+              <span>{t("picker.kind")}</span>
             </div>
             <div class="picker-list" ref={list} tabindex="0">
               <Show when={!error()} fallback={<div class="picker-empty">{error()}</div>}>
@@ -404,7 +405,7 @@ function Picker(props: { req: PickerReq }) {
                   )}
                 </For>
                 <Show when={!loading() && !shown().length}>
-                  <div class="picker-empty">{query() ? "No match in this folder." : "This folder is empty."}</div>
+                  <div class="picker-empty">{query() ? t("picker.noMatch") : t("picker.empty")}</div>
                 </Show>
               </Show>
             </div>
@@ -412,7 +413,7 @@ function Picker(props: { req: PickerReq }) {
         </div>
         <div class="picker-foot">
           <Show when={r.extensions?.length && r.mode === "open"}>
-            <span class="picker-filter">{r.extensions!.map((x) => x.toUpperCase()).join(", ")} files</span>
+            <span class="picker-filter">{t("picker.filter", { types: r.extensions!.map((x) => x.toUpperCase()).join(", ") })}</span>
           </Show>
           <Show when={r.mode === "folder" || (r.folders && r.mode === "open")}>
             <span class="picker-filter">
@@ -421,7 +422,7 @@ function Picker(props: { req: PickerReq }) {
           </Show>
           <div class="picker-actions">
             <button type="button" class="btn" onClick={() => close(null)}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button type="button" class="btn btn-primary" disabled={!canConfirm()} onClick={confirm}>
               {confirmLabel()}

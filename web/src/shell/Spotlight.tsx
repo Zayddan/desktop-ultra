@@ -6,6 +6,7 @@ import { openEntry } from "../fileops";
 import { homeDir } from "../state";
 import { EntryIcon } from "../ui/fileicon";
 import { IconSearch } from "../ui/icons";
+import { t } from "../i18n";
 
 const [open, setOpen] = createSignal(false);
 export const openSpotlight = () => setOpen(true);
@@ -54,7 +55,7 @@ function Panel() {
       if (a.name.toLowerCase().includes(q)) out.push({ kind: "app", app: a, key: `app:${a.key}` });
     }
     if (q.startsWith("/")) {
-      out.push({ kind: "action", label: `Go to folder “${query().trim()}”`, run: () => launch("files", { path: query().trim() }), key: "goto" });
+      out.push({ kind: "action", label: t("spotlight.goTo", { path: query().trim() }), run: () => launch("files", { path: query().trim() }), key: "goto" });
     }
     for (const e of files()) out.push({ kind: "file", entry: e, key: e.path });
     return out;
@@ -82,7 +83,7 @@ function Panel() {
     <div class="spotlight" onKeyDown={onKeyDown}>
       <div class="spot-input">
         <IconSearch size={22} />
-        <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" ref={input} placeholder="Search apps and files" value={query()} onInput={(e) => onInput(e.currentTarget.value)} spellcheck={false} />
+        <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" ref={input} placeholder={t("shortcuts.search")} value={query()} onInput={(e) => onInput(e.currentTarget.value)} spellcheck={false} />
       </div>
       <Show when={results().length}>
         <div class="spot-results">
@@ -99,7 +100,7 @@ function Panel() {
                 </span>
                 <span class="spot-text">
                   <span class="spot-name">{(() => { const x = r(); return x.kind === "app" ? x.app.name : x.kind === "file" ? x.entry.name : x.label; })()}</span>
-                  <span class="spot-sub">{(() => { const x = r(); return x.kind === "app" ? "Application" : x.kind === "file" ? `${kindOf(x.entry)} — ${dirName(x.entry.path).replace(homeDir(), "~")}` : ""; })()}</span>
+                  <span class="spot-sub">{(() => { const x = r(); return x.kind === "app" ? t("spotlight.app") : x.kind === "file" ? `${kindOf(x.entry)} — ${dirName(x.entry.path).replace(homeDir(), "~")}` : ""; })()}</span>
                 </span>
               </button>
             )}

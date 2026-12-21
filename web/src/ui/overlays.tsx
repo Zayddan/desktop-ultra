@@ -2,6 +2,7 @@
 // driven by a small imperative API so apps can `await askText(...)`.
 import { createSignal, For, Show, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import { t } from "../i18n";
 
 interface DialogReq {
   title: string;
@@ -25,13 +26,13 @@ export function askText(title: string, value = "", opts: { confirm?: string; mes
       title,
       message: opts.message,
       input: { value, select },
-      confirm: opts.confirm ?? "OK",
+      confirm: opts.confirm ?? t("common.ok"),
       resolve: (v) => resolve(typeof v === "string" ? v : null),
     });
   });
 }
 
-export function confirmAction(title: string, message: string, confirm = "OK", danger = false) {
+export function confirmAction(title: string, message: string, confirm = t("common.ok"), danger = false) {
   return new Promise<boolean>((resolve) => {
     setDialog({ title, message, confirm, danger, resolve: (v) => resolve(v === true) });
   });
@@ -77,7 +78,7 @@ function Dialog(props: { req: DialogReq }) {
         </Show>
         <div class="modal-actions">
           <button type="button" class="btn" onClick={() => close(null)}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button ref={okBtn} type="submit" class={["btn", props.req.danger ? "btn-danger" : "btn-primary"]}>
             {props.req.confirm}

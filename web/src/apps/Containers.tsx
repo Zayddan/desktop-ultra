@@ -36,6 +36,7 @@ import { cleanError, errorLine, highlightYaml } from "../ui/yaml";
 import { launch } from "./registry";
 import { confirmOverwrite } from "../fileops";
 import type { WinState } from "../wm/store";
+import { locale, t, tAround } from "../i18n";
 
 type View = { kind: "containers" } | { kind: "images" } | { kind: "volumes" } | { kind: "project"; name: string };
 type Action = "start" | "stop" | "restart" | "pause" | "unpause" | "kill";
@@ -56,7 +57,6 @@ const shortId = (id: string) => id.replace(/^sha256:/, "").slice(0, 12);
 const pct = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const PROJECT_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 function dot(c: { state: string; health?: string }) {
   if (c.health === "unhealthy" || c.state === "dead") return "err";
@@ -245,9 +245,9 @@ export default function Containers(props: { win: WinState }) {
 
   async function remove(c: Container) {
     const ok = await confirmAction(
-      `Remove ${c.name}?`,
-      isUp(c) ? "It's stopped first. Its volumes and its image are kept." : "Its volumes and its image are kept.",
-      "Remove",
+      t("ctr.removeTitle", { name: c.name }),
+      isUp(c) ? t("ctr.removeUpText") : t("ctr.removeText"),
+      t("common.remove"),
       true,
     );
     if (!ok) return;
@@ -255,7 +255,7 @@ export default function Containers(props: { win: WinState }) {
     try {
       await withAdmin(() => api.removeContainer(c.id));
       await loadList();
-      toast(`Removed ${c.name}.`);
+      toast(t("ctr.removed", { name: c.name }));
     } catch (e) {
       toastError(e);
     } finally {
@@ -280,20 +280,20 @@ export default function Containers(props: { win: WinState }) {
   };
 
   async function openExisting() {
-    const file = await pickFile({ title: "Open a Compose Project", message: "Choose its compose file (compose.yaml, docker-compose.yml…).", extensions: ["yaml", "yml"], confirm: "Open" });
+    const file = await pickFile({ title: t("ctr.openProjectTitle"), message: t("ctr.openProjectText"), extensions: ["yaml", "yml"], confirm: t("common.open") });
     if (!file) return;
     const dir = dirName(file);
-    const name = await askText("Project Name", toProjectName(baseName(dir)) || "project", {
-      message: "Lowercase letters, digits, - and _. Compose labels its containers with it.",
-      confirm: "Add Project",
+    const name = await askText(t("ctr.projectName"), toProjectName(baseName(dir)) || "project", {
+      message: t("ctr.projectNameHint"),
+      confirm: t("ctr.addProject"),
     });
     if (!name) return;
     if (!PROJECT_NAME.test(name)) {
-      toast("Invalid project name: lowercase letters, digits, - and _", "error");
+      toast(t("ctr.badProjectName"), "error");
       return;
     }
     if (projects().some((p) => p.name === name)) {
-      toast(`There's already a project named ${name}.`, "error");
+      toast(t("ctr.projectExists", { name }), "error");
       return;
     }
     saveProjects([...saved(), { name, dir, file }]);
@@ -304,27 +304,27 @@ export default function Containers(props: { win: WinState }) {
 
   useMenus(() => props.win, () => [
     {
-      label: "File",
+      label: t("menus.file"),
       items: () => [
-        { label: "New Container…", disabled: !ready(), action: () => setSheet("run") },
-        { label: "New Project…", disabled: !ready(), action: () => setSheet("new") },
-        { label: "Open Existing Project…", disabled: !ready(), action: openExisting },
+        { label: t("ctr.newContainer"), disabled: !ready(), action: () => setSheet("run") },
+        { label: t("ctr.newProject"), disabled: !ready(), action: () => setSheet("new") },
+        { label: t("ctr.openExisting"), disabled: !ready(), action: openExisting },
       ],
     },
     editMenu(),
     {
-      label: "View",
+      label: t("menus.view"),
       items: () => [
-        { label: "Containers", checked: view().kind === "containers", disabled: !ready(), action: () => setView({ kind: "containers" }) },
-        { label: "Images", checked: view().kind === "images", disabled: !ready(), action: () => setView({ kind: "images" }) },
-        { label: "Volumes", checked: view().kind === "volumes", disabled: !ready(), action: () => setView({ kind: "volumes" }) },
+        { label: t("apps.containers.name"), checked: view().kind === "containers", disabled: !ready(), action: () => setView({ kind: "containers" }) },
+        { label: t("ctr.imagesTitle"), checked: view().kind === "images", disabled: !ready(), action: () => setView({ kind: "images" }) },
+        { label: t("ctr.volumesTitle"), checked: view().kind === "volumes", disabled: !ready(), action: () => setView({ kind: "volumes" }) },
         {
-          label: "Projects",
+          label: t("ctr.projects"),
           disabled: !ready() || !projects().length,
           submenu: projects().map((p) => ({ label: p.name, checked: projectName() === p.name, action: () => setView({ kind: "project", name: p.name }) })),
         },
         "separator",
-        { label: "Refresh", action: () => (loadInfo(), loadList(), loadSaved()) },
+        { label: t("files.refresh"), action: () => (loadInfo(), loadList(), loadSaved()) },
       ],
     },
   ]);
@@ -337,20 +337,20 @@ export default function Containers(props: { win: WinState }) {
     <Show when={gate() === "ok"} fallback={<Gate state={gate()} info={info()} error={error()} starting={starting()} onUnlock={unlock} onStart={startDocker} onRetry={() => (setError(""), loadInfo())} />}>
     <div class="ctr">
       <Sidebar app="containers">
-        <SideItem icon={<IconBox size={16} />} label="Containers" count={list() ? `${running()}/${list()!.length}` : ""} current={view().kind === "containers"} onClick={() => setView({ kind: "containers" })} />
-        <SideItem icon={<IconLayers size={16} />} label="Images" current={view().kind === "images"} onClick={() => setView({ kind: "images" })} />
-        <SideItem icon={<IconCylinder size={16} />} label="Volumes" current={view().kind === "volumes"} onClick={() => setView({ kind: "volumes" })} />
+        <SideItem icon={<IconBox size={16} />} label={t("apps.containers.name")} count={list() ? `${running()}/${list()!.length}` : ""} current={view().kind === "containers"} onClick={() => setView({ kind: "containers" })} />
+        <SideItem icon={<IconLayers size={16} />} label={t("ctr.imagesTitle")} current={view().kind === "images"} onClick={() => setView({ kind: "images" })} />
+        <SideItem icon={<IconCylinder size={16} />} label={t("ctr.volumesTitle")} current={view().kind === "volumes"} onClick={() => setView({ kind: "volumes" })} />
         <div class="side-section ctr-projects">
           <SideTitle
             action={
               <button
                 class="icon-btn"
-                title="New or existing project"
+                title={t("ctr.newOrExisting")}
                 disabled={!ready()}
                 onClick={(e) =>
                   openMenuAt(e.currentTarget, [
-                    { label: "New Project…", action: () => setSheet("new") },
-                    { label: "Open Existing Project…", action: openExisting },
+                    { label: t("ctr.newProject"), action: () => setSheet("new") },
+                    { label: t("ctr.openExisting"), action: openExisting },
                   ])
                 }
               >
@@ -358,7 +358,7 @@ export default function Containers(props: { win: WinState }) {
               </button>
             }
           >
-            Projects
+            {t("ctr.projects")}
           </SideTitle>
           <For each={projects()} keyed={(p) => p.name}>
             {(p) => (
@@ -373,7 +373,7 @@ export default function Containers(props: { win: WinState }) {
             )}
           </For>
           <Show when={ready() && list() && !projects().length}>
-            <div class="side-empty">No Compose project yet</div>
+            <div class="side-empty">{t("ctr.noProject")}</div>
           </Show>
         </div>
       </Sidebar>
@@ -387,7 +387,7 @@ export default function Containers(props: { win: WinState }) {
                       <IconWarning size={16} />
                       <span>{error()}</span>
                       <button class="btn btn-small" onClick={() => (setError(""), loadInfo())}>
-                        Try Again
+                        {t("common.retry")}
                       </button>
                     </div>
                   </Show>
@@ -427,8 +427,8 @@ export default function Containers(props: { win: WinState }) {
             setSheet(null);
             setView({ kind: "containers" });
             loadList();
-            if (warning) toast(`${name} was created, but it didn't start: ${warning}`, "error");
-            else toast(`Started ${name}.`);
+            if (warning) toast(t("ctr.createdNotStarted", { name, warning }), "error");
+            else toast(t("ctr.started", { name }));
           }}
         />
       </Show>
@@ -457,47 +457,47 @@ function Gate(props: { state: string; info: DockerInfo | null; error: string; st
       </Show>
       <Show when={props.state === "missing"}>
         <ContainersAppIcon size={72} />
-        <h2>Docker isn't installed</h2>
-        <p>Containers manages Docker containers, images and Compose projects. Install Docker Engine on this server to use it.</p>
+        <h2>{t("ctr.noDocker")}</h2>
+        <p>{t("ctr.noDockerText")}</p>
         <div class="ctr-gate-actions">
           <button class="btn btn-primary" onClick={() => launch("packages", { query: "docker" })}>
-            Find Docker in Packages…
+            {t("ctr.findDocker")}
           </button>
           <button class="btn" onClick={props.onRetry}>
-            Check Again
+            {t("ctr.checkAgain")}
           </button>
         </div>
       </Show>
       <Show when={props.state === "stopped"}>
         <ContainersAppIcon size={72} />
-        <h2>Docker isn't running</h2>
-        <p>It is installed, but its service is stopped. Start it to see and manage the containers.</p>
+        <h2>{t("ctr.notRunning")}</h2>
+        <p>{t("ctr.notRunningText")}</p>
         <div class="ctr-gate-actions">
           <button class="btn btn-primary" disabled={props.starting} onClick={props.onStart}>
-            {props.starting ? "Starting…" : "Start Docker"}
+            {props.starting ? t("services.starting") : t("ctr.startDocker")}
           </button>
           <button class="btn" onClick={() => launch("services", { unit: "docker.service" })}>
-            Open in Services
+            {t("ctr.openServices")}
           </button>
         </div>
       </Show>
       <Show when={props.state === "locked"}>
         <IconLock size={34} />
-        <h2>Docker needs administrative access</h2>
-        <p>This account isn't in the docker group. Unlock to see and manage the containers, or add the account to the group in Users.</p>
+        <h2>{t("ctr.needsAdmin")}</h2>
+        <p>{t("ctr.needsAdminText")}</p>
         <div class="ctr-gate-actions">
           <button class="btn btn-primary" onClick={props.onUnlock}>
-            Unlock…
+            {t("logs.unlock")}
           </button>
         </div>
       </Show>
       <Show when={props.state === "error"}>
         <IconWarning size={34} />
-        <h2>Docker didn't answer</h2>
+        <h2>{t("ctr.noAnswer")}</h2>
         <p class="ctr-gate-error">{props.info?.error || props.error}</p>
         <div class="ctr-gate-actions">
           <button class="btn" onClick={props.onRetry}>
-            Try Again
+            {t("common.retry")}
           </button>
         </div>
       </Show>
@@ -521,11 +521,11 @@ function ContainersView(props: { ctx: Ctx; list: Container[] | null; version?: s
 
   async function pruneStopped() {
     const n = stopped();
-    const ok = await confirmAction(`Remove ${plural(n, "stopped container")}?`, "Containers that aren't running are removed. Their volumes and images are kept.", "Remove", true);
+    const ok = await confirmAction(t("ctr.pruneTitle", { count: n }), t("ctr.pruneText"), t("common.remove"), true);
     if (!ok) return;
     try {
       const r = await withAdmin(() => api.dockerPrune("containers"));
-      if (r) toast(`Removed ${plural(r.removed, "container")}${r.space ? `, ${formatSize(r.space)} freed` : ""}.`);
+      if (r) toast(r.space ? t("ctr.prunedFreed", { count: r.removed, size: formatSize(r.space) }) : t("ctr.pruned", { count: r.removed }));
       props.onChanged();
     } catch (e) {
       toastError(e);
@@ -535,30 +535,30 @@ function ContainersView(props: { ctx: Ctx; list: Container[] | null; version?: s
   return (
     <>
       <Toolbar
-        title="Containers"
-        subtitle={props.list ? `${(props.list ?? []).filter(isUp).length} running · ${(props.list ?? []).length} in all${props.version ? ` · Docker ${props.version}` : ""}` : "Loading…"}
+        title={t("apps.containers.name")}
+        subtitle={props.list ? `${t("ctr.runningOf", { n: (props.list ?? []).filter(isUp).length, count: (props.list ?? []).length })}${props.version ? ` · Docker ${props.version}` : ""}` : t("common.loading")}
       >
         <div class="segmented segmented-text">
           <button class={{ on: filter() === "all" }} onClick={() => setFilter("all")}>
-            All
+            {t("services.all")}
           </button>
           <button class={{ on: filter() === "running" }} onClick={() => setFilter("running")}>
-            Running
+            {t("services.running")}
           </button>
         </div>
         <button class="btn btn-small" disabled={!stopped()} onClick={pruneStopped}>
-          Remove Stopped…
+          {t("ctr.removeStopped")}
         </button>
         <button class="btn btn-small btn-primary" onClick={props.onRun}>
-          <IconPlus size={12} /> Run Container…
+          <IconPlus size={12} /> {t("ctr.runEllipsis")}
         </button>
-        <SearchField value={query()} onInput={setQuery} placeholder="Search containers" />
+        <SearchField value={query()} onInput={setQuery} placeholder={t("ctr.search")} />
       </Toolbar>
       <ContainerList
         ctx={props.ctx}
         containers={shown()}
         grouped
-        empty={(props.list ?? []).length ? "No container matches." : "No container on this server yet."}
+        empty={(props.list ?? []).length ? t("ctr.noMatch") : t("ctr.none")}
         loading={!props.list}
       />
     </>
@@ -603,19 +603,19 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
   const menu = (c: Container): MenuItem[] => [
     ...(isUp(c)
       ? ([
-          { label: "Stop", action: () => props.ctx.act(c, "stop") },
-          { label: "Restart", action: () => props.ctx.act(c, "restart") },
-          c.state === "paused" ? { label: "Resume", action: () => props.ctx.act(c, "unpause") } : { label: "Pause", action: () => props.ctx.act(c, "pause") },
-          { label: "Force Stop", action: () => props.ctx.act(c, "kill") },
+          { label: t("services.stop"), action: () => props.ctx.act(c, "stop") },
+          { label: t("updates.restart"), action: () => props.ctx.act(c, "restart") },
+          c.state === "paused" ? { label: t("activity.resume"), action: () => props.ctx.act(c, "unpause") } : { label: t("ctr.pause"), action: () => props.ctx.act(c, "pause") },
+          { label: t("ctr.forceStop"), action: () => props.ctx.act(c, "kill") },
         ] as MenuItem[])
-      : ([{ label: "Start", action: () => props.ctx.act(c, "start") }] as MenuItem[])),
+      : ([{ label: t("services.start"), action: () => props.ctx.act(c, "start") }] as MenuItem[])),
     "separator",
-    { label: "Show Logs", action: () => setSelected(c.id) },
-    { label: "Open Shell", disabled: c.state !== "running", action: () => props.ctx.shell(c) },
-    ...(c.project ? ([{ label: `Open Project ${c.project}`, action: () => props.ctx.openProject(c.project!) }] as MenuItem[]) : []),
+    { label: t("ctr.showLogs"), action: () => setSelected(c.id) },
+    { label: t("ctr.openShell"), disabled: c.state !== "running", action: () => props.ctx.shell(c) },
+    ...(c.project ? ([{ label: t("ctr.openProject", { name: c.project }), action: () => props.ctx.openProject(c.project!) }] as MenuItem[]) : []),
     "separator",
-    { label: "Copy ID", action: () => navigator.clipboard.writeText(c.id) },
-    { label: "Remove…", action: () => props.ctx.remove(c) },
+    { label: t("ctr.copyId"), action: () => navigator.clipboard.writeText(c.id) },
+    { label: t("alerts.removeEllipsis"), action: () => props.ctx.remove(c) },
   ];
 
   const toggle = (p: string) =>
@@ -629,7 +629,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
   return (
     <div class={["ctr-split", { "has-pane": !!current() }]}>
       <div class="ctr-list">
-        <Show when={!props.loading} fallback={<div class="placeholder">Loading…</div>}>
+        <Show when={!props.loading} fallback={<div class="placeholder">{t("common.loading")}</div>}>
           <Show when={props.containers.length} fallback={<div class="placeholder">{props.empty}</div>}>
             <For each={groups()} keyed={(g) => g.project}>
               {(g) => {
@@ -642,20 +642,20 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                         when={g().project}
                         fallback={
                           <Show when={groups().length > 1}>
-                            <h4 class="ctr-group-head plain">Other Containers</h4>
+                            <h4 class="ctr-group-head plain">{t("ctr.others")}</h4>
                           </Show>
                         }
                       >
                         <div class="ctr-group-head">
-                          <button class={["ctr-chevron", { open: open() }]} aria-label={open() ? "Collapse" : "Expand"} onClick={() => toggle(g().project)}>
+                          <button class={["ctr-chevron", { open: open() }]} aria-label={open() ? t("ctr.collapse") : t("ctr.expand")} onClick={() => toggle(g().project)}>
                             <IconChevronDown size={12} />
                           </button>
                           <span class={["ctr-dot", up() === g().items.length ? "ok" : up() ? "warn" : "off"]} />
-                          <button class="link-btn ctr-group-name" title="Open the project" onClick={() => props.ctx.openProject(g().project)}>
+                          <button class="link-btn ctr-group-name" title={t("ctr.openTheProject")} onClick={() => props.ctx.openProject(g().project)}>
                             {g().project}
                           </button>
                           <span class="muted">
-                            Compose · {up()}/{g().items.length} running
+                            Compose · {t("ctr.upOf", { up: up(), count: g().items.length })}
                           </span>
                         </div>
                       </Show>
@@ -682,7 +682,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                                       href={`http://${location.hostname}:${p.public}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      title={`Open port ${p.public} (container port ${p.private}/${p.type})`}
+                                      title={t("ctr.openPort", { port: p.public!, inner: `${p.private}/${p.type}` })}
                                       onClick={(e) => e.stopPropagation()}
                                     >
                                       {p.public}
@@ -693,7 +693,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                               <span class="ctr-num" title="CPU">
                                 {props.ctx.stats()[c().id] ? pct(props.ctx.stats()[c().id].cpu) : ""}
                               </span>
-                              <span class="ctr-num" title="Memory">
+                              <span class="ctr-num" title={t("widgets.memory")}>
                                 {props.ctx.stats()[c().id] ? formatSize(props.ctx.stats()[c().id].mem) : ""}
                               </span>
                               <span class="ctr-status muted">
@@ -706,16 +706,16 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                                 <Show
                                   when={isUp(c())}
                                   fallback={
-                                    <button class="icon-btn" title="Start" disabled={props.ctx.busy(c().id)} onClick={() => props.ctx.act(c(), "start")}>
+                                    <button class="icon-btn" title={t("services.start")} disabled={props.ctx.busy(c().id)} onClick={() => props.ctx.act(c(), "start")}>
                                       <IconPlay size={13} />
                                     </button>
                                   }
                                 >
-                                  <button class="icon-btn" title="Stop" disabled={props.ctx.busy(c().id)} onClick={() => props.ctx.act(c(), "stop")}>
+                                  <button class="icon-btn" title={t("services.stop")} disabled={props.ctx.busy(c().id)} onClick={() => props.ctx.act(c(), "stop")}>
                                     <IconStop size={13} />
                                   </button>
                                 </Show>
-                                <button class="icon-btn" title="More" onClick={(e) => openMenu(e, menu(c()))}>
+                                <button class="icon-btn" title={t("users.more")} onClick={(e) => openMenu(e, menu(c()))}>
                                   ⋯
                                 </button>
                               </span>
@@ -768,7 +768,7 @@ function ContainerPane(props: {
             {props.container.image} · {statusText(props.container)}
           </p>
         </div>
-        <button class="icon-btn" title="Close" onClick={props.onClose}>
+        <button class="icon-btn" title={t("common.close")} onClick={props.onClose}>
           ✕
         </button>
       </header>
@@ -777,22 +777,22 @@ function ContainerPane(props: {
           when={isUp(props.container)}
           fallback={
             <button class="btn btn-small btn-primary" disabled={props.busy} onClick={() => props.onAct("start")}>
-              Start
+              {t("services.start")}
             </button>
           }
         >
           <button class="btn btn-small" disabled={props.busy} onClick={() => props.onAct("stop")}>
-            Stop
+            {t("services.stop")}
           </button>
         </Show>
         <button class="btn btn-small" disabled={props.busy} onClick={() => props.onAct("restart")}>
-          Restart
+          {t("updates.restart")}
         </button>
         <button class="btn btn-small" disabled={props.container.state !== "running"} onClick={props.onShell}>
-          Open Shell
+          {t("ctr.openShell")}
         </button>
         <button class="btn btn-small ctr-remove" disabled={props.busy} onClick={props.onRemove}>
-          Remove…
+          {t("alerts.removeEllipsis")}
         </button>
         <span class="toolbar-spacer" />
         <Show when={props.stats}>
@@ -821,7 +821,7 @@ function ContainerPane(props: {
   );
 }
 
-const timeFmt = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+const timeFmt = new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 
 function LogsView(props: { id: string }) {
   const [lines, setLines] = createSignal<LogLine[]>([]);
@@ -870,7 +870,7 @@ function LogsView(props: { id: string }) {
         <p class="ctr-logs-err">{error()}</p>
       </Show>
       <Show when={loaded() && !lines().length && !error()}>
-        <p class="muted ctr-logs-empty">No output yet.</p>
+        <p class="muted ctr-logs-empty">{t("ctr.noOutput")}</p>
       </Show>
       <For each={lines()}>
         {(l) => (
@@ -911,42 +911,42 @@ function DetailsView(props: { id: string }) {
         when={d()}
         fallback={
           <Show when={!error()}>
-            <p class="muted">Loading…</p>
+            <p class="muted">{t("common.loading")}</p>
           </Show>
         }
       >
         {(c) => (
           <>
             <section>
-              <h4>General</h4>
+              <h4>{t("ctr.general")}</h4>
               {row("ID", shortId(c().id))}
-              {row("Image", `${c().image} (${shortId(c().imageId)})`)}
-              {row("Created", formatDate(c().created))}
-              {row(c().state === "running" ? "Started" : "Last started", c().startedAt ? formatDate(c().startedAt) : "")}
-              {row("Stopped", c().state !== "running" && c().finishedAt ? `${formatDate(c().finishedAt)} · exit code ${c().exitCode}` : "")}
-              {row("Error", c().error)}
-              {row("Health", c().health)}
-              {row("Restart policy", c().restartPolicy || "no")}
-              {row("Restarts", c().restartCount || "")}
-              {row("Command", [...(c().entrypoint ?? []), ...(c().cmd ?? [])].join(" "))}
-              {row("Working directory", c().workingDir)}
-              {row("User", c().user)}
+              {row(t("ctr.image"), `${c().image} (${shortId(c().imageId)})`)}
+              {row(t("ctr.created"), formatDate(c().created))}
+              {row(c().state === "running" ? t("ctr.startedRow") : t("ctr.lastStarted"), c().startedAt ? formatDate(c().startedAt) : "")}
+              {row(t("ctr.stopped"), c().state !== "running" && c().finishedAt ? `${formatDate(c().finishedAt)} · ${t("ctr.exitCode", { code: c().exitCode })}` : "")}
+              {row(t("ctr.error"), c().error)}
+              {row(t("ctr.health"), c().health)}
+              {row(t("services.restartPolicy"), c().restartPolicy || "no")}
+              {row(t("services.restarts"), c().restartCount || "")}
+              {row(t("ctr.command"), [...(c().entrypoint ?? []), ...(c().cmd ?? [])].join(" "))}
+              {row(t("ctr.workdir"), c().workingDir)}
+              {row(t("activity.user"), c().user)}
             </section>
             <Show when={c().mounts.length}>
               <section>
-                <h4>Storage</h4>
+                <h4>{t("ctr.storage")}</h4>
                 <For each={c().mounts}>
                   {(m) => (
                     <div class="ctr-kv">
-                      <span class="muted">{m.type === "volume" ? `Volume ${m.name && m.name.length > 20 ? shortId(m.name) : (m.name ?? "")}` : m.type === "bind" ? "Folder" : m.type}</span>
+                      <span class="muted">{m.type === "volume" ? t("ctr.volumeName", { name: m.name && m.name.length > 20 ? shortId(m.name) : (m.name ?? "") }) : m.type === "bind" ? t("ctr.folder") : m.type}</span>
                       <span>
                         <Show when={m.type === "bind"} fallback={<code>{m.destination}</code>}>
-                          <button class="link-btn" title="Open in Files" onClick={() => launch("files", { path: m.source })}>
+                          <button class="link-btn" title={t("disks.openInFiles")} onClick={() => launch("files", { path: m.source })}>
                             {m.source}
                           </button>{" "}
                           → <code>{m.destination}</code>
                         </Show>
-                        {m.readOnly ? " (read-only)" : ""}
+                        {m.readOnly ? ` (${t("disks.readOnly")})` : ""}
                       </span>
                     </div>
                   )}
@@ -955,16 +955,16 @@ function DetailsView(props: { id: string }) {
             </Show>
             <Show when={c().networks.length}>
               <section>
-                <h4>Networks</h4>
+                <h4>{t("ctr.networks")}</h4>
                 <For each={c().networks}>{(n) => row(n.name, n.ip || "—")}</For>
               </section>
             </Show>
             <Show when={(c().env ?? []).length}>
               <section>
                 <h4>
-                  Environment
+                  {t("ctr.environment")}
                   <button class="link-btn ctr-env-toggle" onClick={() => setShowEnv(!showEnv())}>
-                    {showEnv() ? "Hide Values" : "Show Values"}
+                    {showEnv() ? t("ctr.hideValues") : t("ctr.showValues")}
                   </button>
                 </h4>
                 <For each={c().env ?? []}>
@@ -979,7 +979,7 @@ function DetailsView(props: { id: string }) {
             </Show>
             <Show when={userLabels().length}>
               <section>
-                <h4>Labels</h4>
+                <h4>{t("ctr.labels")}</h4>
                 <For each={userLabels()}>{([k, v]) => row(k, v)}</For>
               </section>
             </Show>
@@ -992,11 +992,11 @@ function DetailsView(props: { id: string }) {
 
 const JOB_TITLES: Record<string, [string, string, string]> = {
   // running, done, failed
-  up: ["Deploying", "Deployed", "Deploy failed"],
-  down: ["Removing containers", "Containers removed", "Couldn't remove the containers"],
-  pull: ["Pulling images", "Images pulled", "Couldn't pull the images"],
-  restart: ["Restarting", "Restarted", "Couldn't restart"],
-  stop: ["Stopping", "Stopped", "Couldn't stop"],
+  up: [t("ctr.deploying"), t("ctr.deployed"), t("ctr.deployFailed")],
+  down: [t("ctr.downing"), t("ctr.downed"), t("ctr.downFailed")],
+  pull: [t("ctr.pullingImages"), t("ctr.imagesPulled"), t("ctr.pullImagesFailed")],
+  restart: [t("ctr.restarting"), t("ctr.restarted"), t("ctr.restartFailed")],
+  stop: [t("ctr.stopping"), t("ctr.stopped"), t("ctr.stopFailed")],
 };
 
 function ProjectView(props: { ctx: Ctx; name: string; project?: Project; containers: Container[]; onChanged: () => void; onForget: () => void }) {
@@ -1047,10 +1047,10 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
       timer = setTimeout(poll, 1000);
     } else if (wasRunning) {
       wasRunning = false;
-      const t = JOB_TITLES[j.action] ?? ["", "Done", "Failed"];
-      if (j.success) toast(`${props.name}: ${t[1]}.`);
+      const titles = JOB_TITLES[j.action] ?? ["", t("ctr.done"), t("ctr.failed")];
+      if (j.success) toast(`${props.name}: ${titles[1]}.`);
       else {
-        toast(`${props.name}: ${t[2]}.`, "error");
+        toast(`${props.name}: ${titles[2]}.`, "error");
         setShowOutput(true);
       }
       props.onChanged();
@@ -1070,9 +1070,9 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
     if (!p) return;
     if (action === "down") {
       const ok = await confirmAction(
-        `Remove the containers of ${props.name}?`,
-        "They're stopped and removed (docker compose down). Volumes and images are kept: Deploy creates the containers again.",
-        "Remove",
+        t("ctr.downTitle", { name: props.name }),
+        t("ctr.downText"),
+        t("common.remove"),
         true,
       );
       if (!ok) return;
@@ -1108,25 +1108,25 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
   const jobShown = () => !!job() && !dismissed() && (job()!.running || Date.now() - (job()!.finished ?? 0) < 15 * 60_000);
   const jobTitle = () => {
     const j = job()!;
-    return (JOB_TITLES[j.action] ?? ["Working", "Done", "Failed"])[j.running ? 0 : j.success ? 1 : 2];
+    return (JOB_TITLES[j.action] ?? [t("ctr.working"), t("ctr.done"), t("ctr.failed")])[j.running ? 0 : j.success ? 1 : 2];
   };
 
   const more = (): MenuItem[] => [
     ...(spec()
       ? ([
-          { label: "Restart", disabled: running() || !up(), action: () => run("restart") },
-          { label: "Pull Images", disabled: running(), action: () => run("pull") },
+          { label: t("updates.restart"), disabled: running() || !up(), action: () => run("restart") },
+          { label: t("ctr.pullImages"), disabled: running(), action: () => run("pull") },
           "separator",
-          { label: "Open Folder in Files", action: () => launch("files", { path: props.project!.dir }) },
+          { label: t("code.openFolderTitle"), action: () => launch("files", { path: props.project!.dir }) },
           "separator",
-          { label: "Remove Containers…", disabled: running() || !props.containers.length, action: () => run("down") },
+          { label: t("ctr.removeContainers"), disabled: running() || !props.containers.length, action: () => run("down") },
         ] as MenuItem[])
       : ([
-          { label: "Restart", disabled: !up(), action: () => apiAction("restart") },
+          { label: t("updates.restart"), disabled: !up(), action: () => apiAction("restart") },
           "separator",
-          { label: "Remove Containers…", disabled: !props.containers.length, action: () => apiAction("remove") },
+          { label: t("ctr.removeContainers"), disabled: !props.containers.length, action: () => apiAction("remove") },
         ] as MenuItem[])),
-    ...(props.project?.saved && !props.containers.length ? (["separator", { label: "Remove from List", action: props.onForget }] as MenuItem[]) : []),
+    ...(props.project?.saved && !props.containers.length ? (["separator", { label: t("ctr.forget"), action: props.onForget }] as MenuItem[]) : []),
   ];
 
   return (
@@ -1136,14 +1136,14 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
         title={props.name}
         subtitle={
           <>
-            {props.containers.length ? `${up()}/${props.containers.length} running` : "Not deployed"}
-            {props.project?.dir ? ` · ${props.project.dir}` : " · folder unknown"}
+            {props.containers.length ? t("ctr.upOf", { up: up(), count: props.containers.length }) : t("ctr.notDeployed")}
+            {props.project?.dir ? ` · ${props.project.dir}` : ` · ${t("ctr.folderUnknown")}`}
           </>
         }
       >
         <div class="segmented segmented-text">
           <button class={{ on: tab() === "containers" }} onClick={() => setTab("containers")}>
-            Containers
+            {t("apps.containers.name")}
           </button>
           <button class={{ on: tab() === "file" }} disabled={!spec()} onClick={() => setTab("file")}>
             {fileName()}
@@ -1156,26 +1156,26 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
               when={up()}
               fallback={
                 <button class="btn btn-small btn-primary" disabled={!props.containers.length} onClick={() => apiAction("start")}>
-                  <IconPlay size={11} /> Start
+                  <IconPlay size={11} /> {t("services.start")}
                 </button>
               }
             >
               <button class="btn btn-small" onClick={() => apiAction("stop")}>
-                <IconStop size={10} /> Stop
+                <IconStop size={10} /> {t("services.stop")}
               </button>
             </Show>
           }
         >
           <Show when={up()}>
             <button class="btn btn-small" disabled={running()} onClick={() => run("stop")}>
-              <IconStop size={10} /> Stop
+              <IconStop size={10} /> {t("services.stop")}
             </button>
           </Show>
-          <button class="btn btn-small btn-primary" disabled={running()} onClick={() => run("up")} title="Create or update the containers from the compose file, and start them (docker compose up)">
-            <IconPlay size={11} /> Deploy
+          <button class="btn btn-small btn-primary" disabled={running()} onClick={() => run("up")} title={t("ctr.deployTitle")}>
+            <IconPlay size={11} /> {t("ctr.deploy")}
           </button>
         </Show>
-        <button class="icon-btn" title="More" onClick={(e) => openMenuAt(e.currentTarget, more())}>
+        <button class="icon-btn" title={t("users.more")} onClick={(e) => openMenuAt(e.currentTarget, more())}>
           ⋯
         </button>
       </Toolbar>
@@ -1187,19 +1187,19 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
               <span class="ctr-spinner" />
             </Show>
             <strong>{jobTitle()}</strong>
-            <span class="muted ctr-job-last">{job()!.running ? (jobLines().at(-1) ?? "") : job()!.success ? "" : `exit code ${job()!.exitCode}`}</span>
+            <span class="muted ctr-job-last">{job()!.running ? (jobLines().at(-1) ?? "") : job()!.success ? "" : t("ctr.exitCode", { code: job()!.exitCode })}</span>
             <span class="toolbar-spacer" />
             <button class="link-btn" onClick={() => setShowOutput(!showOutput())}>
-              {showOutput() ? "Hide Output" : "Show Output"}
+              {showOutput() ? t("ctr.hideOutput") : t("ctr.showOutput")}
             </button>
             <Show when={!job()!.running}>
-              <button class="icon-btn" title="Dismiss" onClick={() => setDismissed(true)}>
+              <button class="icon-btn" title={t("ctr.dismiss")} onClick={() => setDismissed(true)}>
                 ✕
               </button>
             </Show>
           </div>
           <Show when={showOutput()}>
-            <pre class="ctr-job-out">{jobLines().join("\n") || "No output yet."}</pre>
+            <pre class="ctr-job-out">{jobLines().join("\n") || t("ctr.noOutput")}</pre>
           </Show>
         </div>
       </Show>
@@ -1207,13 +1207,13 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
       <Show when={!spec() && props.project}>
         <div class="banner ctr-banner">
           <IconWarning size={15} />
-          <span>Docker doesn't say where this project's compose file is: you can start and stop its containers, not deploy or edit it.</span>
+          <span>{t("ctr.noSpec")}</span>
         </div>
       </Show>
 
       <Show
         when={tab() === "file" ? spec() : null}
-        fallback={<ContainerList ctx={props.ctx} containers={props.containers} empty={spec() ? "Not deployed yet: Deploy creates and starts its containers." : "No container."} />}
+        fallback={<ContainerList ctx={props.ctx} containers={props.containers} empty={spec() ? t("ctr.notDeployedYet") : t("ctr.noContainer")} />}
       >
         {(p) => <ComposeEditor project={p()} onDeploy={() => run("up")} deploying={running()} />}
       </Show>
@@ -1247,11 +1247,11 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
       if (n !== seq) return;
       if (v.ok) setCheck({ state: v.warnings ? "warn" : "ok", msg: v.warnings ? cleanError(v.warnings.split("\n")[0]) : "", line: null, text: content });
       else {
-        const msg = v.error || "docker compose doesn't accept this file.";
+        const msg = v.error || t("ctr.rejected");
         setCheck({ state: "bad", msg: cleanError(msg), line: errorLine(msg, content), text: content });
       }
     } catch (e) {
-      if (n === seq) setCheck({ state: "warn", msg: `Couldn't check the file: ${errText(e)}`, line: null, text: content });
+      if (n === seq) setCheck({ state: "warn", msg: t("ctr.checkFailed", { error: errText(e) }), line: null, text: content });
     }
   }
   const edited = (v: string) => {
@@ -1271,7 +1271,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
         setLoaded(true);
         validate(t);
       },
-      (e) => setError(`Couldn't open ${file()}: ${errText(e)}`),
+      (e) => setError(t("ctr.openFailed", { file: file(), error: errText(e) })),
     );
     return () => clearTimeout(timer);
   });
@@ -1317,7 +1317,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
           }
         }
         setSavedText(content);
-        toast(`Saved ${baseName(file())}.`);
+        toast(t("ctr.saved", { name: baseName(file()) }));
       }
       if (deploy) props.onDeploy();
     } catch (e) {
@@ -1337,16 +1337,16 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
           <code class="muted">{file()}</code>
           <span class="toolbar-spacer" />
           <Show when={dirty()}>
-            <span class="muted ctr-editor-state">Edited</span>
+            <span class="muted ctr-editor-state">{t("editor.edited")}</span>
             <button class="btn btn-small" disabled={busy()} onClick={() => edited(savedText())}>
-              Revert
+              {t("server.revert")}
             </button>
           </Show>
           <button class="btn btn-small" disabled={busy() || !dirty() || check().state === "bad"} onClick={() => save(false)}>
-            Save
+            {t("common.save")}
           </button>
           <button class="btn btn-small btn-primary" disabled={busy() || props.deploying || check().state === "bad"} onClick={() => save(true)}>
-            {dirty() ? "Save & Deploy" : "Deploy"}
+            {dirty() ? t("ctr.saveDeploy") : t("ctr.deploy")}
           </button>
         </div>
         <Show when={problem()}>
@@ -1385,24 +1385,24 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
         <div class={["ctr-editor-status", check().state]}>
           <Show when={check().state === "checking"}>
             <span class="ctr-spinner small" />
-            <span>Checking…</span>
+            <span>{t("admin.checking")}</span>
           </Show>
           <Show when={check().state === "ok"}>
             <IconCheck size={14} />
-            <span>docker compose accepts this file.</span>
+            <span>{t("ctr.accepted")}</span>
           </Show>
           <Show when={check().state === "warn" || check().state === "bad"}>
             <IconWarning size={14} />
             <Show when={check().line} fallback={<span class="ctr-editor-msg">{check().msg}</span>}>
               {(l) => (
-                <button class="link-btn ctr-editor-msg" title="Go to the line" onClick={() => goTo(l())}>
-                  Line {l()}: {check().msg}
+                <button class="link-btn ctr-editor-msg" title={t("ctr.goToLine")} onClick={() => goTo(l())}>
+                  {t("ctr.lineMsg", { line: l(), msg: check().msg })}
                 </button>
               )}
             </Show>
           </Show>
           <span class="toolbar-spacer" />
-          <span class="muted">YAML · spaces</span>
+          <span class="muted">{t("ctr.yamlSpaces")}</span>
         </div>
       </Show>
     </div>
@@ -1428,7 +1428,7 @@ function NewProjectSheet(props: { taken: (name: string) => boolean; onCancel: ()
 
   const dir = () => (folderEdited() ? folder() : `${homeDir()}/compose/${name() || "…"}`);
   const problem = () =>
-    !name() ? "" : !PROJECT_NAME.test(name()) ? "Lowercase letters, digits, - and _ (starting with a letter or digit)." : props.taken(name()) ? "There's already a project with this name." : "";
+    !name() ? "" : !PROJECT_NAME.test(name()) ? t("ctr.badName") : props.taken(name()) ? t("ctr.nameTaken") : "";
 
   async function create() {
     const d = dir().replace(/\/+$/, "");
@@ -1448,7 +1448,7 @@ function NewProjectSheet(props: { taken: (name: string) => boolean; onCancel: ()
         () => false,
       );
       if (exists) {
-        const ok = await confirmAction(`${file} already exists`, "Use it for this project as it is? Nothing is overwritten.", "Use It");
+        const ok = await confirmAction(t("ctr.fileExists", { file }), t("ctr.useExisting"), t("ctr.useIt"));
         if (!ok) return;
       } else {
         await api.write(file, NEW_PROJECT, "create");
@@ -1466,11 +1466,11 @@ function NewProjectSheet(props: { taken: (name: string) => boolean; onCancel: ()
   }
 
   return (
-    <Sheet title="New Compose Project" confirm="Create Project" busy={busy()} disabled={!name() || !!problem() || !dir()} error={error() || problem()} onCancel={props.onCancel} onSubmit={create}>
-      <Field label="Name" hint="Compose labels the project's containers with it: web-1 becomes name-web-1.">
+    <Sheet title={t("ctr.newProjectTitle")} confirm={t("ctr.createProject")} busy={busy()} disabled={!name() || !!problem() || !dir()} error={error() || problem()} onCancel={props.onCancel} onSubmit={create}>
+      <Field label={t("picker.name")} hint={t("ctr.nameHint")}>
         <TextInput value={name()} onInput={(v) => setName(v.trim())} placeholder="my-site" autofocus mono />
       </Field>
-      <Field label="Folder" hint="It gets a compose.yaml running nginx on port 8081, and a site folder it serves: edit both as you like.">
+      <Field label={t("ctr.folder")} hint={t("ctr.folderHint")}>
         <div class="ctr-folder">
           <TextInput
             value={dir()}
@@ -1484,14 +1484,14 @@ function NewProjectSheet(props: { taken: (name: string) => boolean; onCancel: ()
             type="button"
             class="btn btn-small"
             onClick={async () => {
-              const f = await pickFolder({ title: "Choose the Project's Folder", directory: homeDir() });
+              const f = await pickFolder({ title: t("ctr.chooseFolder"), directory: homeDir() });
               if (f) {
                 setFolderEdited(true);
                 setFolder(name() && baseName(f) !== name() ? `${f}/${name()}` : f);
               }
             }}
           >
-            Choose…
+            {t("appsapp.chooseEllipsis")}
           </button>
         </div>
       </Field>
@@ -1540,32 +1540,32 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
       if (!p.host && !p.container) continue;
       const h = Number(p.host || p.container);
       const c = Number(p.container || p.host);
-      if (!Number.isInteger(h) || !Number.isInteger(c) || h < 1 || h > 65535 || c < 1 || c > 65535) return "Ports are numbers from 1 to 65535.";
+      if (!Number.isInteger(h) || !Number.isInteger(c) || h < 1 || h > 65535 || c < 1 || c > 65535) return t("ctr.badPorts");
       out.ports.push({ host: h, container: c, proto: p.proto });
     }
     out.mounts = [];
     for (const m of mounts()) {
       if (!m.source && !m.target) continue;
-      if (!m.source.trim() || !m.target.trim().startsWith("/")) return "Storage needs a folder or a volume name, and an absolute path in the container (/data).";
+      if (!m.source.trim() || !m.target.trim().startsWith("/")) return t("ctr.badStorage");
       out.mounts.push({ source: m.source.trim(), target: m.target.trim(), readOnly: m.readOnly });
     }
     out.env = env()
       .split("\n")
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith("#"));
-    for (const e of out.env) if (!/^[A-Za-z_][A-Za-z0-9_.]*=/.test(e)) return `“${e}”: write variables as NAME=value, one per line.`;
+    for (const e of out.env) if (!/^[A-Za-z_][A-Za-z0-9_.]*=/.test(e)) return t("ctr.badEnv", { line: e });
     return out;
   }
 
   /** pull the image, then come back */
   async function pull(ref: string) {
-    setBusy(`Pulling ${ref}…`);
+    setBusy(t("ctr.pulling", { ref }));
     await withAdmin(() => api.pullImage(ref));
     for (;;) {
       await new Promise((r) => setTimeout(r, 1500));
       const p = (await api.pulls()).pulls.filter((x) => x.image === ref).at(-1);
       if (!p || p.running) continue;
-      if (p.error) throw new Error(`Couldn't pull ${ref}: ${p.error}`);
+      if (p.error) throw new Error(t("ctr.pullFailed", { ref, error: p.error }));
       return;
     }
   }
@@ -1578,14 +1578,14 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
     }
     setError("");
     try {
-      setBusy("Starting…");
+      setBusy(t("services.starting"));
       let r: { id: string; warning?: string } | undefined;
       try {
         r = await withAdmin(() => api.runContainer(s));
       } catch (e) {
         if (!(e instanceof ApiError && e.code === "no_image")) throw e;
         await pull(s.image);
-        setBusy("Starting…");
+        setBusy(t("services.starting"));
         r = await withAdmin(() => api.runContainer(s));
       }
       if (!r) return;
@@ -1601,10 +1601,10 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
   const setMount = (id: number, k: "source" | "target" | "readOnly", v: string | boolean) => setMounts((l) => l.map((m) => (m.id === id ? { ...m, [k]: v } : m)));
 
   return (
-    <Sheet title="Run a Container" confirm={busy() || "Run"} busy={!!busy()} disabled={!image().trim()} error={error()} wide onCancel={props.onCancel} onSubmit={submit}>
+    <Sheet title={t("ctr.runTitle")} confirm={busy() || t("ctr.run")} busy={!!busy()} disabled={!image().trim()} error={error()} wide onCancel={props.onCancel} onSubmit={submit}>
       <div class="ctr-run">
         <div class="ctr-run-row">
-          <Field label="Image" hint="From Docker Hub or another registry; pulled first when it isn't here.">
+          <Field label={t("ctr.image")} hint={t("ctr.imageHint")}>
             <input
               class="input mono"
               list="ctr-run-images"
@@ -1622,30 +1622,30 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
               <For each={images()}>{(t) => <option value={t} />}</For>
             </datalist>
           </Field>
-          <Field label="Name" hint="Optional: Docker picks one otherwise.">
+          <Field label={t("picker.name")} hint={t("ctr.nameOptional")}>
             <TextInput value={name()} onInput={setName} placeholder="my-container" mono />
           </Field>
         </div>
 
         <div class="ctr-run-section">
           <div class="ctr-run-head">
-            <span>Ports</span>
+            <span>{t("network.ports")}</span>
             <button type="button" class="link-btn" onClick={() => setPorts((l) => [...l, { id: ++rowSeq, host: "", container: "", proto: "tcp" }])}>
-              Add Port
+              {t("ctr.addPort")}
             </button>
           </div>
           <For each={ports()} keyed={(p) => p.id}>
             {(p) => (
               <div class="ctr-run-line">
-                <input class="input mono ctr-run-port" inputmode="numeric" placeholder="8080" value={p().host} onInput={(e) => setPort(p().id, "host", e.currentTarget.value.trim())} aria-label="Port on this server" />
+                <input class="input mono ctr-run-port" inputmode="numeric" placeholder="8080" value={p().host} onInput={(e) => setPort(p().id, "host", e.currentTarget.value.trim())} aria-label={t("ctr.hostPort")} />
                 <span class="muted">→</span>
-                <input class="input mono ctr-run-port" inputmode="numeric" placeholder="80" value={p().container} onInput={(e) => setPort(p().id, "container", e.currentTarget.value.trim())} aria-label="Port in the container" />
+                <input class="input mono ctr-run-port" inputmode="numeric" placeholder="80" value={p().container} onInput={(e) => setPort(p().id, "container", e.currentTarget.value.trim())} aria-label={t("ctr.innerPort")} />
                 <select class="select select-small" value={p().proto} onChange={(e) => setPort(p().id, "proto", e.currentTarget.value)}>
                   <option value="tcp">TCP</option>
                   <option value="udp">UDP</option>
                 </select>
-                <span class="muted ctr-run-note">this server → the container</span>
-                <button type="button" class="icon-btn" title="Remove" onClick={() => setPorts((l) => l.filter((x) => x.id !== p().id))}>
+                <span class="muted ctr-run-note">{t("ctr.portArrow")}</span>
+                <button type="button" class="icon-btn" title={t("common.remove")} onClick={() => setPorts((l) => l.filter((x) => x.id !== p().id))}>
                   ✕
                 </button>
               </div>
@@ -1655,34 +1655,34 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
 
         <div class="ctr-run-section">
           <div class="ctr-run-head">
-            <span>Storage</span>
+            <span>{t("ctr.storage")}</span>
             <button type="button" class="link-btn" onClick={() => setMounts((l) => [...l, { id: ++rowSeq, source: "", target: "", readOnly: false }])}>
-              Add Folder or Volume
+              {t("ctr.addStorage")}
             </button>
           </div>
           <Show when={!mounts().length}>
-            <p class="muted ctr-run-empty">Without storage, what the container writes is lost when it is removed.</p>
+            <p class="muted ctr-run-empty">{t("ctr.noStorage")}</p>
           </Show>
           <For each={mounts()} keyed={(m) => m.id}>
             {(m) => (
               <div class="ctr-run-line">
-                <input class="input mono ctr-run-src" placeholder="/srv/data or a volume name" value={m().source} onInput={(e) => setMount(m().id, "source", e.currentTarget.value)} aria-label="Folder on this server, or volume" />
+                <input class="input mono ctr-run-src" placeholder={t("ctr.srcPh")} value={m().source} onInput={(e) => setMount(m().id, "source", e.currentTarget.value)} aria-label={t("ctr.srcLabel")} />
                 <button
                   type="button"
                   class="btn btn-small"
                   onClick={async () => {
-                    const f = await pickFolder({ title: "Choose a Folder", directory: homeDir() });
+                    const f = await pickFolder({ title: t("picker.chooseFolder"), directory: homeDir() });
                     if (f) setMount(m().id, "source", f);
                   }}
                 >
-                  Choose…
+                  {t("appsapp.chooseEllipsis")}
                 </button>
                 <span class="muted">→</span>
-                <input class="input mono ctr-run-src" placeholder="/data" value={m().target} onInput={(e) => setMount(m().id, "target", e.currentTarget.value)} aria-label="Path in the container" />
+                <input class="input mono ctr-run-src" placeholder="/data" value={m().target} onInput={(e) => setMount(m().id, "target", e.currentTarget.value)} aria-label={t("ctr.targetLabel")} />
                 <label class="acct-check">
-                  <input type="checkbox" checked={m().readOnly} onChange={(e) => setMount(m().id, "readOnly", e.currentTarget.checked)} /> Read-only
+                  <input type="checkbox" checked={m().readOnly} onChange={(e) => setMount(m().id, "readOnly", e.currentTarget.checked)} /> {t("ctr.readOnly")}
                 </label>
-                <button type="button" class="icon-btn" title="Remove" onClick={() => setMounts((l) => l.filter((x) => x.id !== m().id))}>
+                <button type="button" class="icon-btn" title={t("common.remove")} onClick={() => setMounts((l) => l.filter((x) => x.id !== m().id))}>
                   ✕
                 </button>
               </div>
@@ -1691,15 +1691,15 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
         </div>
 
         <div class="ctr-run-row">
-          <Field label="Environment" hint="One per line: NAME=value.">
+          <Field label={t("ctr.environment")} hint={t("ctr.envHint")}>
             <textarea class="input mono ctr-run-env" rows={3} spellcheck={false} placeholder="TZ=Europe/Paris" value={env()} onInput={(e) => setEnv(e.currentTarget.value)} />
           </Field>
-          <Field label="Restart" hint="When the container stops, or the server starts.">
+          <Field label={t("updates.restart")} hint={t("ctr.restartHint")}>
             <select class="select" value={restart()} onChange={(e) => setRestart(e.currentTarget.value as NonNullable<RunSpec["restart"]>)}>
-              <option value="unless-stopped">Unless stopped by hand</option>
-              <option value="always">Always</option>
-              <option value="on-failure">When it fails</option>
-              <option value="no">Never</option>
+              <option value="unless-stopped">{t("ctr.unlessStopped")}</option>
+              <option value="always">{t("server.always")}</option>
+              <option value="on-failure">{t("ctr.onFailure")}</option>
+              <option value="no">{t("server.never")}</option>
             </select>
           </Field>
         </div>
@@ -1732,8 +1732,8 @@ function ImagesView(props: { onError: (e: unknown) => void; onRun: () => void })
         if (!p.running && !seenDone.has(key)) {
           seenDone.add(key);
           if (p.finished && Date.now() - p.finished < 15000) {
-            if (p.error) toast(`Couldn't pull ${p.image}: ${p.error}`, "error");
-            else toast(`Pulled ${p.image}.`);
+            if (p.error) toast(t("ctr.pullFailed", { ref: p.image, error: p.error }), "error");
+            else toast(t("ctr.pulled", { ref: p.image }));
             load();
           }
         }
@@ -1758,7 +1758,7 @@ function ImagesView(props: { onError: (e: unknown) => void; onRun: () => void })
   });
 
   async function pull() {
-    const image = await askText("Pull an Image", "", { message: "From Docker Hub or another registry: nginx, nginx:alpine, ghcr.io/owner/app:tag…", confirm: "Pull" });
+    const image = await askText(t("ctr.pullTitle"), "", { message: t("ctr.pullHint"), confirm: t("ctr.pull") });
     if (!image?.trim()) return;
     try {
       const p = await withAdmin(() => api.pullImage(image.trim()));
@@ -1771,9 +1771,9 @@ function ImagesView(props: { onError: (e: unknown) => void; onRun: () => void })
   async function remove(im: DockerImage) {
     const name = im.tags[0] ?? shortId(im.id);
     const ok = await confirmAction(
-      `Remove ${name}?`,
-      im.containers ? `${plural(im.containers, "container")} ${im.containers === 1 ? "uses" : "use"} it: remove ${im.containers === 1 ? "it" : "them"} first.` : "It can be pulled again later.",
-      "Remove",
+      t("ctr.removeTitle", { name }),
+      im.containers ? t("ctr.imageInUse", { count: im.containers }) : t("ctr.canPullAgain"),
+      t("common.remove"),
       true,
     );
     if (!ok) return;
@@ -1786,11 +1786,11 @@ function ImagesView(props: { onError: (e: unknown) => void; onRun: () => void })
   }
 
   async function prune() {
-    const ok = await confirmAction("Remove unused images?", "Every image no container uses (running or stopped) is removed. They can be pulled again later.", "Remove", true);
+    const ok = await confirmAction(t("ctr.pruneImagesTitle"), t("ctr.pruneImagesText"), t("common.remove"), true);
     if (!ok) return;
     try {
       const r = await withAdmin(() => api.dockerPrune("images", true));
-      if (r) toast(r.removed ? `Removed ${plural(r.removed, "image layer")}, ${formatSize(r.space)} freed.` : "No unused image.");
+      if (r) toast(r.removed ? t("ctr.layersRemoved", { count: r.removed, size: formatSize(r.space) }) : t("ctr.noUnusedImage"));
       load();
     } catch (e) {
       toastError(e);
@@ -1805,29 +1805,31 @@ function ImagesView(props: { onError: (e: unknown) => void; onRun: () => void })
 
   return (
     <>
-      <Toolbar title="Images" subtitle={list() ? `${plural((list() ?? []).length, "image")} · ${formatSize(total())}` : "Loading…"}>
+      <Toolbar title={t("ctr.imagesTitle")} subtitle={list() ? `${t("ctr.images", { count: (list() ?? []).length })} · ${formatSize(total())}` : t("common.loading")}>
         <button class="btn btn-small" onClick={prune}>
-          Remove Unused…
+          {t("ctr.removeUnused")}
         </button>
         <button class="btn btn-small" onClick={props.onRun}>
-          Run Container…
+          {t("ctr.runEllipsis")}
         </button>
         <button class="btn btn-small btn-primary" onClick={pull}>
-          <IconPlus size={12} /> Pull Image…
+          <IconPlus size={12} /> {t("ctr.pullEllipsis")}
         </button>
-        <SearchField value={query()} onInput={setQuery} placeholder="Search images" />
+        <SearchField value={query()} onInput={setQuery} placeholder={t("ctr.searchImages")} />
       </Toolbar>
       <div class="ctr-list">
         <For each={pulls().filter((p) => p.running)}>
           {(p) => (
             <div class="ctr-pull">
               <span class="ctr-spinner" />
-              Pulling <strong>{p.image}</strong>…
+              {tAround("ctr.pullingImage", "ref")[0]}
+              <strong>{p.image}</strong>
+              {tAround("ctr.pullingImage", "ref")[1]}
             </div>
           )}
         </For>
-        <Show when={list()} fallback={<div class="placeholder">Loading…</div>}>
-          <Show when={shown().length} fallback={<div class="placeholder">{(list() ?? []).length ? "No image matches." : "No image yet."}</div>}>
+        <Show when={list()} fallback={<div class="placeholder">{t("common.loading")}</div>}>
+          <Show when={shown().length} fallback={<div class="placeholder">{(list() ?? []).length ? t("ctr.noImageMatch") : t("ctr.noImage")}</div>}>
             <div class="upd-rows">
               <For each={shown()} keyed={(im) => im.id}>
                 {(im) => (
@@ -1836,15 +1838,15 @@ function ImagesView(props: { onError: (e: unknown) => void; onRun: () => void })
                       <strong>{im().tags[0] ?? "<untagged>"}</strong>
                       <span class="muted ctr-image">
                         {shortId(im().id)}
-                        {im().tags.length > 1 ? ` · also ${im().tags.slice(1).join(", ")}` : ""}
+                        {im().tags.length > 1 ? ` · ${t("ctr.alsoTags", { tags: im().tags.slice(1).join(", ") })}` : ""}
                       </span>
                     </span>
                     <span class="ctr-num">{formatSize(im().size)}</span>
                     <span class="ctr-status muted">{formatDate(im().created)}</span>
-                    <span class={["ctr-use", { muted: !im().containers }]}>{im().containers ? plural(im().containers, "container") : "Unused"}</span>
+                    <span class={["ctr-use", { muted: !im().containers }]}>{im().containers ? t("ctr.containers", { count: im().containers }) : t("ctr.unused")}</span>
                     <span class="ctr-acts">
                       <button class="link-btn link-danger" onClick={() => remove(im())}>
-                        Remove
+                        {t("common.remove")}
                       </button>
                     </span>
                   </div>
@@ -1874,7 +1876,7 @@ function VolumesView(props: { onError: (e: unknown) => void }) {
   });
 
   async function remove(v: DockerVolume) {
-    const ok = await confirmAction(`Remove the volume ${v.anonymous ? shortId(v.name) : v.name}?`, "Its data is deleted for good.", "Remove", true);
+    const ok = await confirmAction(t("ctr.removeVolumeTitle", { name: v.anonymous ? shortId(v.name) : v.name }), t("ctr.volumeText"), t("common.remove"), true);
     if (!ok) return;
     try {
       await withAdmin(() => api.removeVolume(v.name));
@@ -1885,11 +1887,11 @@ function VolumesView(props: { onError: (e: unknown) => void }) {
   }
 
   async function prune() {
-    const ok = await confirmAction("Remove unused volumes?", "Every volume no container uses (running or stopped) is deleted, with its data, for good.", "Remove", true);
+    const ok = await confirmAction(t("ctr.pruneVolumesTitle"), t("ctr.pruneVolumesText"), t("common.remove"), true);
     if (!ok) return;
     try {
       const r = await withAdmin(() => api.dockerPrune("volumes", true));
-      if (r) toast(r.removed ? `Removed ${plural(r.removed, "volume")}, ${formatSize(r.space)} freed.` : "No unused volume.");
+      if (r) toast(r.removed ? t("ctr.volumesRemoved", { count: r.removed, size: formatSize(r.space) }) : t("ctr.noUnusedVolume"));
       load();
     } catch (e) {
       toastError(e);
@@ -1903,31 +1905,31 @@ function VolumesView(props: { onError: (e: unknown) => void }) {
 
   return (
     <>
-      <Toolbar title="Volumes" subtitle={list() ? plural((list() ?? []).length, "volume") : "Measuring volumes…"}>
+      <Toolbar title={t("ctr.volumesTitle")} subtitle={list() ? t("ctr.volumes", { count: (list() ?? []).length }) : t("ctr.measuring")}>
         <button class="btn btn-small" onClick={prune}>
-          Remove Unused…
+          {t("ctr.removeUnused")}
         </button>
-        <SearchField value={query()} onInput={setQuery} placeholder="Search volumes" />
+        <SearchField value={query()} onInput={setQuery} placeholder={t("ctr.searchVolumes")} />
       </Toolbar>
       <div class="ctr-list">
-        <Show when={list()} fallback={<div class="placeholder">Measuring volumes…</div>}>
-          <Show when={shown().length} fallback={<div class="placeholder">{(list() ?? []).length ? "No volume matches." : "No volume yet."}</div>}>
+        <Show when={list()} fallback={<div class="placeholder">{t("ctr.measuring")}</div>}>
+          <Show when={shown().length} fallback={<div class="placeholder">{(list() ?? []).length ? t("ctr.noVolumeMatch") : t("ctr.noVolume")}</div>}>
             <div class="upd-rows">
               <For each={shown()} keyed={(v) => v.name}>
                 {(v) => (
                   <div class="ctr-row ctr-img">
                     <span class="ctr-name">
-                      <strong>{v().anonymous ? `Anonymous ${shortId(v().name)}` : v().name}</strong>
+                      <strong>{v().anonymous ? t("ctr.anonymous", { id: shortId(v().name) }) : v().name}</strong>
                       <span class="muted ctr-image" title={v().mountpoint}>
                         {v().project ? `Compose ${v().project} · ` : ""}
                         {v().mountpoint}
                       </span>
                     </span>
                     <span class="ctr-num">{v().size >= 0 ? formatSize(v().size) : "—"}</span>
-                    <span class={["ctr-use", { muted: !v().containers }]}>{v().containers ? plural(v().containers, "container") : "Unused"}</span>
+                    <span class={["ctr-use", { muted: !v().containers }]}>{v().containers ? t("ctr.containers", { count: v().containers }) : t("ctr.unused")}</span>
                     <span class="ctr-acts">
                       <button class="link-btn link-danger" onClick={() => remove(v())}>
-                        Remove
+                        {t("common.remove")}
                       </button>
                     </span>
                   </div>

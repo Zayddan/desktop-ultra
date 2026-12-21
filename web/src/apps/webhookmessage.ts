@@ -1,6 +1,8 @@
 // A webhook's own JSON message: the same placeholders as the server
 // (internal/monitor/template.go), to show what will be sent before saving.
 
+import { t } from "../i18n";
+
 export interface Placeholder {
   name: string;
   /** inserted escaped, between quotes; otherwise a JSON value of its own */
@@ -95,14 +97,14 @@ export function render(tpl: string, m: SampleMessage): { body: string } | { erro
     const v = values[name]();
     return p.text ? JSON.stringify(v).slice(1, -1) : v;
   });
-  if (unknown) return { error: `Unknown placeholder ${unknown}` };
-  if (unquoted) return { error: `Put ${unquoted} between quotes: it is text` };
+  if (unknown) return { error: t("alerts.unknownPh", { name: unknown }) };
+  if (unquoted) return { error: t("alerts.quotePh", { name: unquoted }) };
   try {
     return { body: JSON.stringify(JSON.parse(out), null, 2) };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const pos = Number(/position (\d+)/.exec(msg)?.[1]);
     const line = Number.isFinite(pos) ? out.slice(0, pos).split("\n").length : 0;
-    return { error: `Not valid JSON${line ? ` (line ${line})` : ""}: ${msg.replace(/^JSON\.parse: /, "")}` };
+    return { error: line ? t("alerts.badJsonLine", { line, msg: msg.replace(/^JSON\.parse: /, "") }) : t("alerts.badJson", { msg: msg.replace(/^JSON\.parse: /, "") }) };
   }
 }

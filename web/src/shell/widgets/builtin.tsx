@@ -8,6 +8,7 @@ import { launch } from "../../apps/registry";
 import { session, uiPrefs, weekStartDay } from "../../state";
 import type { MenuItem } from "../../ui/overlays";
 import { editingWidgets, type WidgetInst, type WidgetSize } from "../../widgets";
+import { locale, t } from "../../i18n";
 
 export interface WidgetProps {
   inst: WidgetInst;
@@ -135,11 +136,8 @@ const useDisks = poll(async () => {
 const useServices = poll(async () => (await api.services()).services, 20000);
 
 const pct = (v: number) => `${Math.round(v)}%`;
-function rate(n: number) {
-  if (n < 1000) return `${Math.round(n)} B/s`;
-  return `${formatSize(n).replace(" bytes", " B")}/s`;
-}
-const shortSize = (n: number) => formatSize(n).replace(" bytes", " B");
+const shortSize = (n: number) => (n < 1000 ? t("units.b", { n: Math.round(n) }) : formatSize(n));
+const rate = (n: number) => t("units.perSecond", { size: shortSize(n) });
 
 /** a ring from 0 to 1 */
 function Ring(props: { value: number; size: number; label: string; text: string }) {
@@ -196,7 +194,7 @@ function Bar(props: { value: number }) {
 
 const Waiting = () => <div class="wg-wait">…</div>;
 
-const timeText = (d: Date) => d.toLocaleTimeString("en", { hour: uiPrefs.clock24 ? "2-digit" : "numeric", minute: "2-digit", hour12: !uiPrefs.clock24 });
+const timeText = (d: Date) => d.toLocaleTimeString(locale(), { hour: uiPrefs.clock24 ? "2-digit" : "numeric", minute: "2-digit", hour12: !uiPrefs.clock24 });
 
 function Clock(p: WidgetProps) {
   const now = useNow();
@@ -213,14 +211,14 @@ function Clock(p: WidgetProps) {
       when={p.size === "small"}
       fallback={
         <div class="wg-pad wg-clock-digital">
-          <div class="wg-title">{session()?.hostname ?? "Clock"}</div>
+          <div class="wg-title">{session()?.hostname ?? t("widgets.clock")}</div>
           <div class="wg-time">
             {timeText(now()).replace(/\s?[AP]M$/, "")}
             <Show when={!uiPrefs.clock24}>
               <span class="wg-ampm">{now().getHours() < 12 ? "AM" : "PM"}</span>
             </Show>
           </div>
-          <div class="wg-sub">{now().toLocaleDateString("en", { weekday: "long", month: "long", day: "numeric" })}</div>
+          <div class="wg-sub">{now().toLocaleDateString(locale(), { weekday: "long", month: "long", day: "numeric" })}</div>
         </div>
       }
     >
@@ -255,7 +253,7 @@ function Month(props: { now: Date; big?: boolean }) {
   };
   return (
     <div class={["wg-month", { big: props.big }]}>
-      <div class="wg-month-name">{props.now.toLocaleDateString("en", { month: "long" }).toUpperCase()}</div>
+      <div class="wg-month-name">{props.now.toLocaleDateString(locale(), { month: "long" }).toUpperCase()}</div>
       <div class="wg-month-grid">
         <For each={names()}>{(d) => <span class="wg-month-dow">{d}</span>}</For>
         <For each={days()}>{(d) => <span class={["wg-month-day", { today: d === props.now.getDate() }]}>{d || ""}</span>}</For>
@@ -268,9 +266,9 @@ function Calendar(p: WidgetProps) {
   const now = useNow();
   const day = () => (
     <div class="wg-day">
-      <div class="wg-day-dow">{now().toLocaleDateString("en", { weekday: "long" }).toUpperCase()}</div>
+      <div class="wg-day-dow">{now().toLocaleDateString(locale(), { weekday: "long" }).toUpperCase()}</div>
       <div class="wg-day-num">{now().getDate()}</div>
-      <div class="wg-sub">{now().toLocaleDateString("en", { month: "long", year: "numeric" })}</div>
+      <div class="wg-sub">{now().toLocaleDateString(locale(), { month: "long", year: "numeric" })}</div>
     </div>
   );
   return (
@@ -300,23 +298,23 @@ function System(p: WidgetProps) {
               </div>
               <Spark values={s().hist} max={100} />
               <div class="wg-row">
-                <div class="wg-title">Memory</div>
+                <div class="wg-title">{t("widgets.memory")}</div>
                 <div class="wg-sub">
-                  {shortSize(s().memUsed)} of {shortSize(s().memTotal)}
+                  {t("widgets.of", { used: shortSize(s().memUsed), total: shortSize(s().memTotal) })}
                 </div>
               </div>
               <Bar value={s().memUsed / s().memTotal} />
               <div class="wg-sub wg-foot">
-                Load {(s().load ?? []).map((l) => l.toFixed(2)).join("  ") || "—"} · {s().cpus} cores
+                {t("widgets.load", { load: (s().load ?? []).map((l) => l.toFixed(2)).join("  ") || "—" })} · {t("widgets.cores", { count: s().cpus })}
               </div>
             </div>
           }
         >
           <div class="wg-pad wg-system-small">
-            <div class="wg-title">System</div>
+            <div class="wg-title">{t("widgets.system")}</div>
             <div class="wg-rings">
               <Ring value={s().cpu / 100} size={58} label="CPU" text={pct(s().cpu)} />
-              <Ring value={s().memUsed / s().memTotal} size={58} label="Memory" text={pct((s().memUsed / s().memTotal) * 100)} />
+              <Ring value={s().memUsed / s().memTotal} size={58} label={t("widgets.memory")} text={pct((s().memUsed / s().memTotal) * 100)} />
             </div>
           </div>
         </Show>
@@ -325,7 +323,7 @@ function System(p: WidgetProps) {
   );
 }
 
-const fsName = (f: Filesystem) => (f.mount === "/" ? "System" : f.mount.split("/").pop() || f.mount);
+const fsName = (f: Filesystem) => (f.mount === "/" ? t("widgets.system") : f.mount.split("/").pop() || f.mount);
 
 function Storage(p: WidgetProps) {
   const disks = useDisks();
@@ -336,7 +334,7 @@ function Storage(p: WidgetProps) {
           when={p.size === "small"}
           fallback={
             <div class="wg-pad wg-storage">
-              <div class="wg-title">Storage</div>
+              <div class="wg-title">{t("widgets.storage")}</div>
               <div class="wg-fs-list">
                 <For each={list().slice(0, p.size === "large" ? 7 : 3)}>
                   {(f) => (
@@ -345,7 +343,7 @@ function Storage(p: WidgetProps) {
                         <span class="wg-fs-name" title={f.mount}>
                           {fsName(f)}
                         </span>
-                        <span class="wg-sub">{shortSize(f.avail)} free</span>
+                        <span class="wg-sub">{t("widgets.free", { size: shortSize(f.avail) })}</span>
                       </div>
                       <Bar value={f.used / f.size} />
                     </div>
@@ -358,9 +356,9 @@ function Storage(p: WidgetProps) {
           <Show when={list()[0]}>
             {(f) => (
               <div class="wg-pad wg-storage-small">
-                <div class="wg-title">Storage</div>
+                <div class="wg-title">{t("widgets.storage")}</div>
                 <Ring value={f().used / f().size} size={70} label="" text={pct((f().used / f().size) * 100)} />
-                <div class="wg-sub wg-center">{shortSize(f().avail)} free</div>
+                <div class="wg-sub wg-center">{t("widgets.free", { size: shortSize(f().avail) })}</div>
               </div>
             )}
           </Show>
@@ -374,7 +372,7 @@ function Network(p: WidgetProps) {
   const net = useNetwork();
   return (
     <div class={["wg-pad", "wg-network", p.size]}>
-      <div class="wg-title">{session()?.hostname ?? "Network"}</div>
+      <div class="wg-title">{session()?.hostname ?? t("widgets.network")}</div>
       <div class="wg-rates">
         <div class="wg-rate">
           <span class="wg-arrow down">↓</span>
@@ -405,22 +403,22 @@ function Services(p: WidgetProps) {
   return (
     <Show when={list()} fallback={<Waiting />}>
       <div class={["wg-pad", "wg-services", p.size]}>
-        <div class="wg-title">Services</div>
+        <div class="wg-title">{t("widgets.services")}</div>
         <div class="wg-row wg-services-head">
           <div>
             <div class="wg-big">{stats().running}</div>
-            <div class="wg-sub">running</div>
+            <div class="wg-sub">{t("widgets.running")}</div>
           </div>
           <Show
             when={stats().failed.length}
             fallback={
               <div class="wg-status ok">
-                <span class="wg-dot" /> All good
+                <span class="wg-dot" /> {t("widgets.allGood")}
               </div>
             }
           >
             <div class="wg-status bad">
-              <span class="wg-dot" /> {stats().failed.length} failed
+              <span class="wg-dot" /> {t("widgets.failedCount", { count: stats().failed.length })}
             </div>
           </Show>
         </div>
@@ -435,7 +433,7 @@ function Services(p: WidgetProps) {
               )}
             </For>
             <Show when={!stats().failed.length}>
-              <div class="wg-sub">No service has failed.</div>
+              <div class="wg-sub">{t("widgets.noFailed")}</div>
             </Show>
           </div>
         </Show>
@@ -451,9 +449,9 @@ let knownContainers: Container[] = [];
 
 const useDocker = poll<DockerView>(async () => {
   const i = await api.dockerInfo();
-  if (!i.installed) return { ok: false, text: "Docker isn't installed on this server." };
-  if (i.running === false) return { ok: false, text: "Docker isn't running." };
-  if (i.locked) return { ok: false, text: "Unlock administrative access to see them." };
+  if (!i.installed) return { ok: false, text: t("widgets.noDocker") };
+  if (i.running === false) return { ok: false, text: t("errors.docker_down") };
+  if (i.locked) return { ok: false, text: t("widgets.dockerLocked") };
   if (i.error) return { ok: false, text: i.error };
   knownContainers = (await api.containers()).containers;
   return { ok: true, list: knownContainers };
@@ -470,10 +468,10 @@ const useDockerStats = poll(async () => {
 }, 10000);
 
 function ctrProblem(c: Container) {
-  if (c.state === "dead") return "Dead";
-  if (c.state === "restarting") return "Restarting";
-  if (c.health === "unhealthy") return "Unhealthy";
-  if (c.state === "exited" && !/^Exited \(0\)/.test(c.status)) return "Failed";
+  if (c.state === "dead") return t("widgets.state.dead");
+  if (c.state === "restarting") return t("widgets.state.restarting");
+  if (c.health === "unhealthy") return t("widgets.state.unhealthy");
+  if (c.state === "exited" && !/^Exited \(0\)/.test(c.status)) return t("widgets.state.failed");
   return "";
 }
 
@@ -481,7 +479,7 @@ type Tone = "ok" | "warn" | "bad" | "off";
 const ctrTone = (c: Container): Tone =>
   ctrProblem(c) ? "bad" : c.state === "running" ? (c.health === "starting" ? "warn" : "ok") : c.state === "paused" ? "warn" : "off";
 const ctrLabel = (c: Container) =>
-  ctrProblem(c) || (c.health === "starting" ? "Starting" : ({ running: "Running", paused: "Paused", exited: "Stopped", created: "Not started" } as Record<string, string>)[c.state] || c.state);
+  ctrProblem(c) || (c.health === "starting" ? t("widgets.state.starting") : ({ running: t("widgets.state.running"), paused: t("widgets.state.paused"), exited: t("widgets.state.stopped"), created: t("widgets.state.created") } as Record<string, string>)[c.state] || c.state);
 
 function ctrOrder(list: Container[], stats?: Record<string, ContainerStats>) {
   const rank = (c: Container) => (ctrProblem(c) ? 0 : c.state === "running" ? 1 : 2);
@@ -531,7 +529,7 @@ function Containers(p: WidgetProps) {
   return (
     <Show when={docker()} fallback={<Waiting />}>
       {(d) => (
-        <Show when={d().ok && d()} fallback={<DockerMessage title="Containers" text={(d() as { text: string }).text} />}>
+        <Show when={d().ok && d()} fallback={<DockerMessage title={t("widgets.containers")} text={(d() as { text: string }).text} />}>
           {(ok) => {
             const list = () => (ok() as { list: Container[] }).list;
             const running = () => list().filter((c) => c.state === "running").length;
@@ -540,18 +538,18 @@ function Containers(p: WidgetProps) {
               <>
                 <div>
                   <div class="wg-big">{running()}</div>
-                  <div class="wg-sub">{list().length ? `running of ${list().length}` : "no containers yet"}</div>
+                  <div class="wg-sub">{list().length ? t("widgets.runningOf", { count: list().length }) : t("widgets.noneYet")}</div>
                 </div>
                 <Show
                   when={problems()}
                   fallback={
                     <div class="wg-status ok">
-                      <span class="wg-dot" /> All good
+                      <span class="wg-dot" /> {t("widgets.allGood")}
                     </div>
                   }
                 >
                   <div class="wg-status bad">
-                    <span class="wg-dot" /> {problems()} failing
+                    <span class="wg-dot" /> {t("widgets.failingCount", { count: problems() })}
                   </div>
                 </Show>
               </>
@@ -561,7 +559,7 @@ function Containers(p: WidgetProps) {
                 when={p.size === "medium"}
                 fallback={
                   <div class={["wg-pad", "wg-ctrs", p.size]}>
-                    <div class="wg-title">Containers</div>
+                    <div class="wg-title">{t("widgets.containers")}</div>
                     <div class="wg-row wg-ctrs-head">{head}</div>
                     <Show when={p.size === "large"}>
                       <CtrRows list={list()} max={9} mem />
@@ -571,7 +569,7 @@ function Containers(p: WidgetProps) {
               >
                 <div class="wg-pad wg-ctrs medium">
                   <div class="wg-ctrs-left">
-                    <div class="wg-title">Containers</div>
+                    <div class="wg-title">{t("widgets.containers")}</div>
                     {head}
                   </div>
                   <CtrRows list={list()} max={5} />
@@ -598,7 +596,7 @@ function OneContainer(p: WidgetProps) {
   return (
     <Show when={docker()} fallback={<Waiting />}>
       {(d) => (
-        <Show when={d().ok && d()} fallback={<DockerMessage title="Container" text={(d() as { text: string }).text} />}>
+        <Show when={d().ok && d()} fallback={<DockerMessage title={t("widgets.container")} text={(d() as { text: string }).text} />}>
           {(ok) => {
             const c = () => pickContainer((ok() as { list: Container[] }).list, pickedName(p.inst));
             return (
@@ -606,8 +604,8 @@ function OneContainer(p: WidgetProps) {
                 when={c()}
                 fallback={
                   <DockerMessage
-                    title={pickedName(p.inst) || "Container"}
-                    text={pickedName(p.inst) ? "This container doesn't exist any more. Choose another from this widget's menu." : "No containers yet."}
+                    title={pickedName(p.inst) || t("widgets.container")}
+                    text={pickedName(p.inst) ? t("widgets.containerGone") : t("widgets.noContainersYet")}
                   />
                 }
               >
@@ -652,7 +650,7 @@ function ContainerCard(props: { c: Container; size: WidgetSize }) {
           fallback={
             <div class="wg-rings">
               <Ring value={(s()?.cpu ?? 0) / 100} size={58} label="CPU" text={s() ? pct(s()!.cpu) : "…"} />
-              <Ring value={memShare()} size={58} label="Memory" text={s() ? shortSize(s()!.mem) : "…"} />
+              <Ring value={memShare()} size={58} label={t("widgets.memory")} text={s() ? shortSize(s()!.mem) : "…"} />
             </div>
           }
         >
@@ -665,8 +663,8 @@ function ContainerCard(props: { c: Container; size: WidgetSize }) {
             <Spark values={st()?.hist[props.c.id] ?? []} />
           </div>
           <div class="wg-row">
-            <div class="wg-sub">Memory</div>
-            <div class="wg-sub">{s() ? shortSize(s()!.mem) + (s()!.memLimit ? ` of ${shortSize(s()!.memLimit)}` : "") : "…"}</div>
+            <div class="wg-sub">{t("widgets.memory")}</div>
+            <div class="wg-sub">{s() ? (s()!.memLimit ? t("widgets.of", { used: shortSize(s()!.mem), total: shortSize(s()!.memLimit) }) : shortSize(s()!.mem)) : "…"}</div>
           </div>
           <Bar value={memShare()} />
         </Show>
@@ -676,13 +674,13 @@ function ContainerCard(props: { c: Container; size: WidgetSize }) {
 }
 
 export const NOTE_COLORS: Record<string, { name: string; light: string; dark: string }> = {
-  yellow: { name: "Yellow", light: "#fff3a8", dark: "#5c5020" },
-  orange: { name: "Orange", light: "#ffd9a8", dark: "#5e3d1c" },
-  pink: { name: "Pink", light: "#ffd1e6", dark: "#5c2944" },
-  violet: { name: "Violet", light: "#e3d9ff", dark: "#3d3166" },
-  blue: { name: "Blue", light: "#cfe6ff", dark: "#1f3d5c" },
-  green: { name: "Green", light: "#d4f5d0", dark: "#264d2a" },
-  glass: { name: "Glass", light: "", dark: "" },
+  yellow: { name: t("accents.yellow"), light: "#fff3a8", dark: "#5c5020" },
+  orange: { name: t("accents.orange"), light: "#ffd9a8", dark: "#5e3d1c" },
+  pink: { name: t("accents.pink"), light: "#ffd1e6", dark: "#5c2944" },
+  violet: { name: t("accents.violet"), light: "#e3d9ff", dark: "#3d3166" },
+  blue: { name: t("accents.blue"), light: "#cfe6ff", dark: "#1f3d5c" },
+  green: { name: t("accents.green"), light: "#d4f5d0", dark: "#264d2a" },
+  glass: { name: t("widgets.glass"), light: "", dark: "" },
 };
 
 function Note(p: WidgetProps) {
@@ -695,7 +693,7 @@ function Note(p: WidgetProps) {
     <textarea
       ref={ref}
       class="wg-note"
-      placeholder="Write a note…"
+      placeholder={t("widgets.writeNote")}
       value={initial}
       readonly={p.preview}
       tabindex={p.preview ? -1 : 0}
@@ -710,8 +708,8 @@ function Note(p: WidgetProps) {
 export const BUILTIN_WIDGETS: BuiltinWidget[] = [
   {
     kind: "clock",
-    name: "Clock",
-    description: "The time, on a dial or in numbers.",
+    name: t("widgets.clock"),
+    description: t("widgets.clockText"),
     sizes: ["small", "medium"],
     source: "datetime",
     open: () => launch("settings", { pane: "clock" }),
@@ -719,8 +717,8 @@ export const BUILTIN_WIDGETS: BuiltinWidget[] = [
   },
   {
     kind: "calendar",
-    name: "Calendar",
-    description: "Today's date and the month.",
+    name: t("widgets.calendar"),
+    description: t("widgets.calendarText"),
     sizes: ["small", "medium", "large"],
     source: "datetime",
     open: () => launch("settings", { pane: "clock" }),
@@ -728,8 +726,8 @@ export const BUILTIN_WIDGETS: BuiltinWidget[] = [
   },
   {
     kind: "system",
-    name: "System",
-    description: "Processor and memory use.",
+    name: t("widgets.system"),
+    description: t("widgets.systemText"),
     sizes: ["small", "medium"],
     source: "activity",
     open: () => launch("activity"),
@@ -737,8 +735,8 @@ export const BUILTIN_WIDGETS: BuiltinWidget[] = [
   },
   {
     kind: "storage",
-    name: "Storage",
-    description: "Free space on the server's disks.",
+    name: t("widgets.storage"),
+    description: t("widgets.storageText"),
     sizes: ["small", "medium", "large"],
     source: "disks",
     open: () => launch("disks"),
@@ -746,8 +744,8 @@ export const BUILTIN_WIDGETS: BuiltinWidget[] = [
   },
   {
     kind: "network",
-    name: "Network",
-    description: "Traffic in and out, and the server's address.",
+    name: t("widgets.network"),
+    description: t("widgets.networkText"),
     sizes: ["small", "medium"],
     source: "network",
     open: () => launch("network"),
@@ -755,8 +753,8 @@ export const BUILTIN_WIDGETS: BuiltinWidget[] = [
   },
   {
     kind: "services",
-    name: "Services",
-    description: "Running services, and the ones that failed.",
+    name: t("widgets.services"),
+    description: t("widgets.servicesText"),
     sizes: ["small", "medium", "large"],
     source: "services",
     open: () => launch("services"),
@@ -764,8 +762,8 @@ export const BUILTIN_WIDGETS: BuiltinWidget[] = [
   },
   {
     kind: "containers",
-    name: "Containers",
-    description: "How many containers run, and the ones that failed.",
+    name: t("widgets.containers"),
+    description: t("widgets.containersText"),
     sizes: ["small", "medium", "large"],
     source: "containers",
     open: () => launch("containers"),
@@ -773,8 +771,8 @@ export const BUILTIN_WIDGETS: BuiltinWidget[] = [
   },
   {
     kind: "container",
-    name: "Container",
-    description: "One container: its state, processor and memory use.",
+    name: t("widgets.container"),
+    description: t("widgets.containerText"),
     sizes: ["small", "medium"],
     source: "containers",
     open: (inst) => {
@@ -784,26 +782,26 @@ export const BUILTIN_WIDGETS: BuiltinWidget[] = [
     render: OneContainer,
     menu: (inst, setConfig) => [
       {
-        label: "Container",
+        label: t("widgets.container"),
         submenu: knownContainers.length
           ? [...knownContainers]
               .sort((a, b) => a.name.localeCompare(b.name))
               .map((c) => ({ label: c.name, checked: pickedName(inst) === c.name, action: () => setConfig({ name: c.name }) }))
-          : [{ label: "No containers", action: () => {}, disabled: true }],
+          : [{ label: t("widgets.noContainers"), action: () => {}, disabled: true }],
       },
     ],
   },
   {
     kind: "note",
-    name: "Note",
-    description: "A note that stays on the desktop.",
+    name: t("widgets.note"),
+    description: t("widgets.noteText"),
     sizes: ["small", "medium", "large"],
     source: "editor",
     render: Note,
     tinted: (inst) => (typeof inst.config?.color === "string" ? (inst.config.color as string) : "yellow"),
     menu: (inst, setConfig) => [
       {
-        label: "Color",
+        label: t("widgets.color"),
         submenu: Object.entries(NOTE_COLORS).map(([id, c]) => ({
           label: c.name,
           checked: (inst.config?.color ?? "yellow") === id,

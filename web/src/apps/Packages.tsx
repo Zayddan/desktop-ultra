@@ -13,6 +13,7 @@ import { toastError } from "../ui/overlays";
 import { Toolbar } from "../ui/frame";
 import type { WinState } from "../wm/store";
 import { editMenu, useMenus } from "../wm/menus";
+import { t } from "../i18n";
 
 const SHOWN = 300; // rows drawn at once: refine the search for the rest
 
@@ -112,12 +113,12 @@ export default function Packages(props: { win: WinState }) {
   useMenus(() => props.win, () => [
     editMenu(() => searchEl?.focus()),
     {
-      label: "View",
+      label: t("menus.view"),
       items: () => [
-        { label: "Installed by You", checked: results() === null && filter() === "manual", action: () => (onQuery(""), setFilter("manual")) },
-        { label: "All Installed", checked: results() === null && filter() === "all", action: () => (onQuery(""), setFilter("all")) },
+        { label: t("packages.byYou"), checked: results() === null && filter() === "manual", action: () => (onQuery(""), setFilter("manual")) },
+        { label: t("packages.all"), checked: results() === null && filter() === "all", action: () => (onQuery(""), setFilter("all")) },
         "separator",
-        { label: "Refresh", action: loadInstalled },
+        { label: t("files.refresh"), action: loadInstalled },
       ],
     },
   ]);
@@ -128,19 +129,19 @@ export default function Packages(props: { win: WinState }) {
         app="packages"
         subtitle={
           searching()
-            ? "Searching…"
+            ? t("files.searching")
             : results()
-              ? `${results()!.length}${results()!.length >= 200 ? "+" : ""} found`
-              : `${shownInstalled().length} package${shownInstalled().length === 1 ? "" : "s"}`
+              ? t(results()!.length >= 200 ? "packages.foundMany" : "packages.found", { count: results()!.length })
+              : t("packages.count", { count: shownInstalled().length })
         }
       >
         <Show when={results() === null}>
           <div class="segmented segmented-text">
-            <button class={{ on: filter() === "manual" }} onClick={() => setFilter("manual")} title="Installed on purpose, not as a dependency of another package">
-              Installed by You
+            <button class={{ on: filter() === "manual" }} onClick={() => setFilter("manual")} title={t("packages.byYouTitle")}>
+              {t("packages.byYou")}
             </button>
             <button class={{ on: filter() === "all" }} onClick={() => setFilter("all")}>
-              All Installed
+              {t("packages.all")}
             </button>
           </div>
         </Show>
@@ -151,7 +152,7 @@ export default function Packages(props: { win: WinState }) {
             data-bwignore="true"
             data-1p-ignore="true"
             data-lpignore="true"
-            placeholder={manager() === "dnf" ? "Find packages by name" : "Find packages"}
+            placeholder={manager() === "dnf" ? t("packages.find") : t("packages.findShort")}
             value={query()}
             onInput={(e) => onQuery(e.currentTarget.value)}
             onKeyDown={(e) => e.key === "Escape" && onQuery("")}
@@ -174,14 +175,14 @@ export default function Packages(props: { win: WinState }) {
       <div class="pkgs-list">
         <Show
           when={manager() !== ""}
-          fallback={<div class="placeholder">This server uses neither apt nor dnf: packages can't be managed here yet.</div>}
+          fallback={<div class="placeholder">{t("packages.noManager")}</div>}
         >
-          <Show when={manager() !== null} fallback={<div class="placeholder">Loading…</div>}>
+          <Show when={manager() !== null} fallback={<div class="placeholder">{t("common.loading")}</div>}>
             <Show
               when={listed().length}
               fallback={
                 <div class="placeholder">
-                  {searching() ? "Searching…" : results() ? `No package matches “${query().trim()}”.` : query() ? "No installed package matches." : "No package."}
+                  {searching() ? t("files.searching") : results() ? t("packages.noMatch", { query: query().trim() }) : query() ? t("packages.noInstalledMatch") : t("packages.none")}
                 </div>
               }
             >
@@ -193,7 +194,7 @@ export default function Packages(props: { win: WinState }) {
                         <span class="upd-name">
                           {p().name}
                           <Show when={results() && p().installed}>
-                            <span class="badge pkg-installed">Installed</span>
+                            <span class="badge pkg-installed">{t("packages.installed")}</span>
                           </Show>
                         </span>
                         <span class="upd-sum muted">{p().summary}</span>
@@ -210,12 +211,12 @@ export default function Packages(props: { win: WinState }) {
                         when={p().installed}
                         fallback={
                           <button class="btn btn-small btn-primary pkg-act" disabled={jobRunning() || !!planning()} onClick={() => ask("install", p())}>
-                            {planning() === p().name ? "Checking…" : "Install"}
+                            {planning() === p().name ? t("admin.checking") : t("packages.install")}
                           </button>
                         }
                       >
                         <button class="btn btn-small pkg-act" disabled={jobRunning() || !!planning()} onClick={() => ask("remove", p())}>
-                          {planning() === p().name ? "Checking…" : "Remove"}
+                          {planning() === p().name ? t("admin.checking") : t("common.remove")}
                         </button>
                       </Show>
                     </div>
@@ -233,8 +234,8 @@ export default function Packages(props: { win: WinState }) {
       <Show when={pending()}>
         {(p) => (
           <Sheet
-            title={p().action === "install" ? `Install ${p().pkg.name}?` : `Remove ${p().pkg.name}?`}
-            confirm={p().action === "install" ? "Install" : "Remove"}
+            title={p().action === "install" ? t("packages.installTitle", { name: p().pkg.name }) : t("packages.removeTitle", { name: p().pkg.name })}
+            confirm={p().action === "install" ? t("packages.install") : t("common.remove")}
             danger={p().action === "remove" || p().plan.remove.length > 0}
             wide
             onCancel={() => setPending(null)}
@@ -252,9 +253,9 @@ function PlanView(props: { plan: PackagePlan; main: string }) {
   const others = (list: { name: string; version?: string }[]) => list.filter((i) => i.name !== props.main);
   const sections = () =>
     [
-      { title: "Also installed", items: others(props.plan.install), cls: "" },
-      { title: "Updated", items: others(props.plan.upgrade), cls: "" },
-      { title: props.plan.remove.some((i) => i.name === props.main) ? "Also removed" : "Removed", items: others(props.plan.remove), cls: "pkg-plan-remove" },
+      { title: t("packages.alsoInstalled"), items: others(props.plan.install), cls: "" },
+      { title: t("packages.updated"), items: others(props.plan.upgrade), cls: "" },
+      { title: props.plan.remove.some((i) => i.name === props.main) ? t("packages.alsoRemoved") : t("packages.removed"), items: others(props.plan.remove), cls: "pkg-plan-remove" },
     ].filter((s) => s.items.length);
   return (
     <div class="pkg-plan">
@@ -266,7 +267,7 @@ function PlanView(props: { plan: PackagePlan; main: string }) {
           </div>
         )}
       </For>
-      <Show when={sections().length} fallback={<p class="muted">Nothing else changes.</p>}>
+      <Show when={sections().length} fallback={<p class="muted">{t("packages.nothingElse")}</p>}>
         <For each={sections()}>
           {(s) => (
             <section>

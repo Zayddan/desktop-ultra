@@ -5,6 +5,7 @@ import { api, baseName, dirName, isArchive, joinPath, previewKind, type Entry, t
 import { bumpFs, clipboard, setClipboard, trashDir } from "./state";
 import { confirmAction, toast, toastError } from "./ui/overlays";
 import { launch } from "./apps/registry";
+import { t } from "./i18n";
 
 export const [uploading, setUploading] = createSignal<{ loaded: number; total: number; count: number } | null>(null);
 
@@ -22,7 +23,7 @@ async function run<T>(op: () => Promise<T>): Promise<T | undefined> {
 }
 
 export function openEntry(e: Entry, opts: { newWindow?: boolean } = {}) {
-  if (e.broken) return toast("This alias's original item can't be found.", "error");
+  if (e.broken) return toast(t("fileops.aliasBroken"), "error");
   if (e.dir) {
     if (opts.newWindow !== false) launch("files", { path: e.path });
     return;
@@ -43,15 +44,15 @@ export function download(entries: Entry[]) {
 }
 
 /** Create "untitled folder" (or "untitled folder 2"...) and return it. */
-export const newFolder = (dir: string) => run(() => api.mkdir(joinPath(dir, "untitled folder"), { unique: true }));
+export const newFolder = (dir: string) => run(() => api.mkdir(joinPath(dir, t("file.untitledFolder")), { unique: true }));
 
-export const newTextFile = (dir: string) => run(() => api.write(joinPath(dir, "untitled.txt"), "", "unique"));
+export const newTextFile = (dir: string) => run(() => api.write(joinPath(dir, t("file.untitledText")), "", "unique"));
 
 export async function rename(e: Entry, name: string) {
   name = name.trim();
   if (!name || name === e.name) return e;
   if (name.includes("/")) {
-    toast("A name can't contain “/”.", "error");
+    toast(t("fileops.noSlash"), "error");
     return undefined;
   }
   return run(() => api.rename(e.path, joinPath(dirName(e.path), name)));
@@ -81,22 +82,22 @@ async function slow<T>(label: string, op: () => Promise<T>) {
 }
 
 export const compress = (entries: Entry[]) =>
-  slow(entries.length === 1 ? `Compressing “${entries[0].name}”…` : `Compressing ${entries.length} items…`, () =>
+  slow(entries.length === 1 ? t("fileops.compressingOne", { name: entries[0].name }) : t("fileops.compressingMany", { count: entries.length }), () =>
     api.compress(entries.map((e) => e.path))
   );
 
-export const extract = (e: Entry) => slow(`Extracting “${e.name}”…`, () => api.extract(e.path));
+export const extract = (e: Entry) => slow(t("fileops.extracting", { name: e.name }), () => api.extract(e.path));
 
 export async function moveToTrash(paths: string[]) {
   if (!paths.length) return;
   const r = await run(() => api.trash(paths));
-  if (r !== undefined) toast(paths.length === 1 ? `“${baseName(paths[0])}” moved to Trash` : `${paths.length} items moved to Trash`);
+  if (r !== undefined) toast(paths.length === 1 ? t("fileops.trashedOne", { name: baseName(paths[0]) }) : t("fileops.trashedMany", { count: paths.length }));
 }
 
 export async function deleteForever(paths: string[]) {
   if (!paths.length) return;
-  const what = paths.length === 1 ? `“${baseName(paths[0])}”` : `these ${paths.length} items`;
-  const ok = await confirmAction(`Are you sure you want to delete ${what} immediately?`, "You can't undo this action.", "Delete", true);
+  const title = paths.length === 1 ? t("fileops.deleteOne", { name: baseName(paths[0]) }) : t("fileops.deleteMany", { count: paths.length });
+  const ok = await confirmAction(title, t("fileops.cantUndo"), t("common.delete"), true);
   if (ok) await run(() => api.remove(paths));
 }
 
@@ -104,9 +105,9 @@ export const putBack = (paths: string[]) => run(() => api.restore(paths));
 
 export async function emptyTrash() {
   const ok = await confirmAction(
-    "Are you sure you want to permanently erase the items in the Trash?",
-    "You can't undo this action.",
-    "Empty Trash",
+    t("fileops.emptyTrashTitle"),
+    t("fileops.cantUndo"),
+    t("dock.emptyTrashButton"),
     true
   );
   if (ok) await run(() => api.emptyTrash());
@@ -161,13 +162,13 @@ export function pickAndUpload(dir: string, onDone?: (saved: Entry[]) => void) {
  *  the desktop's; saveAs: the window offers Save As. True: save anyway. */
 export function confirmOverwrite(path: string, code?: string, opts: { by?: string; saveAs?: boolean } = {}) {
   const name = baseName(path);
-  const opener = opts.by ? `${opts.by} opened it` : "you opened it";
+  const by = opts.by ? "By" : "";
   return code === "deleted"
-    ? confirmAction(`“${name}” was deleted`, `It was deleted after ${opener}. Save it again?`, "Save")
+    ? confirmAction(t("fileops.deletedTitle", { name }), t(`fileops.deletedText${by}`, { app: opts.by ?? "" }), t("common.save"))
     : confirmAction(
-        `“${name}” was changed since ${opener}`,
-        `Someone else, another window or a program saved it in the meantime. Saving now replaces their changes.${opts.saveAs ? " To keep both, cancel and use Save As…" : ""}`,
-        "Replace",
+        t(`fileops.changedTitle${by}`, { name, app: opts.by ?? "" }),
+        t("fileops.changedText") + (opts.saveAs ? " " + t("fileops.keepBoth") : ""),
+        t("fileops.replace"),
         true
       );
 }

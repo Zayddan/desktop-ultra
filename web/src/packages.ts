@@ -5,6 +5,7 @@ import { createSignal } from "solid-js";
 import { api, type DuUpdateInfo, type PackageJob, type UpdatesInfo } from "./api";
 import { withAdmin } from "./admin";
 import { toast, toastError } from "./ui/overlays";
+import { t } from "./i18n";
 
 const [info, setInfo] = createSignal<UpdatesInfo | null>(null);
 export const updatesInfo = info;
@@ -84,7 +85,7 @@ export function onJobDone(fn: (j: PackageJob) => void) {
 
 export function jobLabel(j: PackageJob) {
   const p = j.packages ?? [];
-  return p.length <= 3 ? p.join(", ") : `${p.slice(0, 2).join(", ")} and ${p.length - 2} more`;
+  return p.length <= 3 ? p.join(", ") : t("jobs.andMore", { list: p.slice(0, 2).join(", "), count: p.length - 2 });
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -117,23 +118,12 @@ function follow() {
 
 function announce(j: PackageJob) {
   const what = jobLabel(j);
-  if (!j.success) {
-    const msg = {
-      refresh: "Checking for updates failed.",
-      upgrade: "Some updates couldn't be installed.",
-      update: "Some updates couldn't be installed.",
-      install: `Couldn't install ${what}.`,
-      remove: `Couldn't remove ${what}.`,
-    }[j.kind];
-    toast(msg, "error");
-    return;
-  }
+  const kind = j.kind === "update" ? "upgrade" : j.kind;
+  if (!j.success) return toast(t(`jobs.toastFailed.${kind}`, { what }), "error");
   if (j.kind === "refresh") {
     const n = info()?.updates.length ?? 0;
-    toast(n ? `${n} update${n > 1 ? "s" : ""} available.` : "Your server is up to date.");
-  } else if (j.kind === "install") toast(`Installed ${what}.`);
-  else if (j.kind === "remove") toast(`Removed ${what}.`);
-  else toast("Updates installed.");
+    toast(n ? t("jobs.available", { count: n }) : t("jobs.upToDate"));
+  } else toast(t(`jobs.toastDone.${kind}`, { what }));
 }
 
 /** start a job (asks for administrative access if needed); false if it didn't start */

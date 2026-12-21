@@ -1,5 +1,6 @@
 // Thin client for the desktop-ultra API. Every request goes to the daemon,
 // which forwards session requests to the user's worker process.
+import { hasText, pickTranslation, t, type Vars, locale } from "./i18n";
 
 export interface UserInfo {
   name: string;
@@ -345,9 +346,13 @@ export interface AdminStatus {
   nopasswd?: boolean;
 }
 
+/** message is in the interface's language when the server gave a code it has a text for */
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public code?: string) {
-    super(message);
+  /** the server's own words, in English */
+  english: string;
+  constructor(public status: number, message: string, public code?: string, public args?: Vars) {
+    super(code && hasText(`errors.${code}`) ? t(`errors.${code}`, args) : message);
+    this.english = message;
   }
 }
 
@@ -581,6 +586,8 @@ export interface ServerAlert {
   app: string;
   props?: Record<string, unknown>;
   critical?: boolean;
+  code?: string;
+  args?: Record<string, string | number>;
 }
 
 export interface AlertRule {
@@ -668,6 +675,26 @@ export interface AppManifest {
   permissions?: string[];
   opens?: { extensions?: string[]; folders?: boolean; label?: string }[];
   widgets?: { id: string; name: string; description?: string; entry: string; sizes: ("small" | "medium" | "large")[] }[];
+  /** by language code: name, description and widgets' texts in that language */
+  translations?: Record<string, AppTexts>;
+}
+
+export interface AppTexts {
+  name?: string;
+  description?: string;
+  widgets?: Record<string, { name?: string; description?: string }>;
+}
+
+/** an app's manifest with its texts in the interface's language, where it has them */
+export function localizeApp<T extends AppManifest>(m: T): T {
+  const tr = pickTranslation(m.translations);
+  if (!tr) return m;
+  return {
+    ...m,
+    name: tr.name || m.name,
+    description: tr.description || m.description,
+    widgets: m.widgets?.map((w) => ({ ...w, name: tr.widgets?.[w.id]?.name || w.name, description: tr.widgets?.[w.id]?.description || w.description })),
+  };
 }
 
 export interface AppInfo extends AppManifest {
@@ -693,6 +720,7 @@ export interface CatalogEntry {
   maintainers?: string[];
   download: string;
   sha256: string;
+  translations?: Record<string, { name?: string; description?: string }>;
 }
 
 export interface StagedApp {
@@ -720,12 +748,14 @@ async function request(method: string, url: string, body?: unknown, extra?: Reco
   if (!res.ok || res.status === 207) {
     let msg = res.statusText;
     let code: string | undefined;
+    let args: Vars | undefined;
     try {
       const j = await res.json();
       if (j.error) msg = j.error;
       code = j.code;
+      args = j.args;
     } catch {}
-    throw new ApiError(res.status, msg, code);
+    throw new ApiError(res.status, msg, code, args);
   }
   return res;
 }
@@ -880,11 +910,19 @@ export const api = {
   applyDuSettings: (s: DuSettings) => json<{ restartIn: number; confirmWithin: number }>("POST", "/api/sys/du-settings", s),
   confirmDuSettings: (keep: boolean) => json<void>("POST", `/api/du/settings/${keep ? "confirm" : "revert"}`, {}),
 
-  installedApps: () =>
-    json<{ apps: AppInfo[]; broken: { folder: string; scope: string; error: string }[]; catalog: boolean; systemDir: string; userDir: string; permission: Record<string, string> }>("GET", "/api/apps"),
-  appCatalog: (refresh = false) => json<{ apps: CatalogEntry[] }>("GET", `/api/apps/catalog${refresh ? "?refresh=1" : ""}`),
-  appStage: (src: { url?: string; sha256?: string; id?: string; path?: string }) => json<StagedApp>("POST", "/api/apps/stage", src),
-  appInstall: (stage: string, scope: "user" | "system") => json<AppInfo>("POST", "/api/apps/install", { stage, scope }),
+  installedApps: async () => {
+    const r = await json<{ apps: AppInfo[]; broken: { folder: string; scope: string; error: string }[]; catalog: boolean; systemDir: string; userDir: string; permission: Record<string, string> }>("GET", "/api/apps");
+    return { ...r, apps: r.apps.map(localizeApp) };
+  },
+  appCatalog: async (refresh = false) => {
+    const r = await json<{ apps: CatalogEntry[] }>("GET", `/api/apps/catalog${refresh ? "?refresh=1" : ""}`);
+    return { ...r, apps: r.apps?.map((e) => { const tr = pickTranslation(e.translations); return tr ? { ...e, name: tr.name || e.name, description: tr.description || e.description } : e; }) };
+  },
+  appStage: async (src: { url?: string; sha256?: string; id?: string; path?: string }) => {
+    const r = await json<StagedApp>("POST", "/api/apps/stage", src);
+    return { ...r, manifest: localizeApp(r.manifest) };
+  },
+  appInstall: async (stage: string, scope: "user" | "system") => localizeApp(await json<AppInfo>("POST", "/api/apps/install", { stage, scope })),
   appRemove: (id: string, scope: string) => json<void>("DELETE", `/api/apps/${q(id)}?scope=${scope}`),
   appFrame: (id: string) => json<{ base: string }>("POST", "/api/du/app-frame", { id }),
   appIconUrl: (p: { id: string; version: string }) => `/api/apps/${q(p.id)}/icon?v=${q(p.version)}`,
@@ -933,9 +971,9 @@ export const api = {
         } catch {}
         if (xhr.status === 401) unauthorized();
         if (xhr.status >= 200 && xhr.status < 300) resolve(body.saved ?? []);
-        else reject(new ApiError(xhr.status, body.error ?? xhr.statusText));
+        else reject(new ApiError(xhr.status, body.error ?? xhr.statusText, body.code, body.args));
       };
-      xhr.onerror = () => reject(new ApiError(0, "network error"));
+      xhr.onerror = () => reject(new ApiError(0, "network error", "network"));
       xhr.send(fd);
     });
   },
@@ -949,26 +987,27 @@ export const api = {
 };
 
 export function formatSize(n: number): string {
-  if (n < 1000) return `${n} bytes`;
-  const units = ["KB", "MB", "GB", "TB"];
+  if (n < 1000) return t("units.bytes", { count: n });
+  const units = ["kb", "mb", "gb", "tb"];
   let i = -1;
   do {
     n /= 1000; // decimal units, like macOS
     i++;
   } while (n >= 1000 && i < units.length - 1);
-  return `${n.toFixed(n < 10 ? 1 : 0)} ${units[i]}`;
+  const digits = n < 10 ? 1 : 0;
+  return t(`units.${units[i]}`, { n: new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n) });
 }
 
-const dateFmt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
-const timeFmt = new Intl.DateTimeFormat("en", { timeStyle: "short" });
+const dateFmt = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" });
+const timeFmt = new Intl.DateTimeFormat(locale(), { timeStyle: "short" });
 
 export function formatDate(ms: number): string {
   if (!ms) return "—";
   const d = new Date(ms);
   const now = new Date();
   const days = Math.floor((now.setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 86400000);
-  if (days === 0) return `Today at ${timeFmt.format(d)}`;
-  if (days === 1) return `Yesterday at ${timeFmt.format(d)}`;
+  if (days === 0) return t("time.todayAt", { time: timeFmt.format(d) });
+  if (days === 1) return t("time.yesterdayAt", { time: timeFmt.format(d) });
   return dateFmt.format(d);
 }
 
@@ -976,9 +1015,9 @@ export function formatDuration(seconds: number): string {
   const d = Math.floor(seconds / 86400);
   const h = Math.floor((seconds % 86400) / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  if (d) return `${d} day${d > 1 ? "s" : ""}, ${h} hour${h !== 1 ? "s" : ""}`;
-  if (h) return `${h} hour${h > 1 ? "s" : ""}, ${m} min`;
-  return `${m} min`;
+  if (d) return t("time.daysHours", { days: t("time.days", { count: d }), hours: t("time.hours", { count: h }) });
+  if (h) return t("time.hoursMin", { hours: t("time.hours", { count: h }), min: m });
+  return t("time.min", { min: m });
 }
 
 export function joinPath(dir: string, name: string) {
@@ -1014,26 +1053,27 @@ PREVIEW.pdf = "pdf";
 /** what Preview shows for this file name, if anything (same list as the server) */
 export const previewKind = (name: string) => PREVIEW[extOf(name)] ?? null;
 
+const KINDS: Record<string, string> = {
+  txt: "text", md: "markdown", json: "json", yml: "yaml", yaml: "yaml", toml: "toml", xml: "xml",
+  conf: "config", cfg: "config", ini: "config", log: "log", csv: "csv",
+  sh: "shell", bash: "shell", py: "python", js: "javascript", ts: "typescript",
+  go: "go", rs: "rust", c: "c", h: "cHeader", html: "html", css: "css",
+  png: "png", jpg: "jpeg", jpeg: "jpeg", gif: "gif", webp: "webp", svg: "svg",
+  pdf: "pdf", zip: "zip", gz: "gzip", tar: "tar", xz: "xz",
+  deb: "deb", rpm: "rpm", iso: "iso", mp3: "mp3", mp4: "mp4",
+};
+
 export function kindOf(e: Entry): string {
-  if (e.link) return "Alias";
-  if (e.dir) return "Folder";
+  if (e.link) return t("kinds.alias");
+  if (e.dir) return t("kinds.folder");
   const ext = extOf(e.name);
-  const kinds: Record<string, string> = {
-    txt: "Plain Text", md: "Markdown", json: "JSON", yml: "YAML", yaml: "YAML", toml: "TOML", xml: "XML",
-    conf: "Configuration", cfg: "Configuration", ini: "Configuration", log: "Log File", csv: "CSV Document",
-    sh: "Shell Script", bash: "Shell Script", py: "Python Script", js: "JavaScript", ts: "TypeScript",
-    go: "Go Source", rs: "Rust Source", c: "C Source", h: "C Header", html: "HTML Document", css: "CSS",
-    png: "PNG Image", jpg: "JPEG Image", jpeg: "JPEG Image", gif: "GIF Image", webp: "WebP Image", svg: "SVG Image",
-    pdf: "PDF Document", zip: "ZIP Archive", gz: "Gzip Archive", tar: "Tar Archive", xz: "XZ Archive",
-    deb: "Debian Package", rpm: "RPM Package", iso: "Disk Image", mp3: "MP3 Audio", mp4: "MPEG-4 Video",
-  };
-  return kinds[ext] ?? (ext ? `${ext.toUpperCase()} File` : "Document");
+  return KINDS[ext] ? t(`kinds.${KINDS[ext]}`) : ext ? t("kinds.file", { ext: ext.toUpperCase() }) : t("kinds.document");
 }
 
 /** the name, and for an alias what it points to */
 export function entryTitle(e: Entry) {
   if (!e.link) return e.name;
-  return `${e.name} → ${e.target ?? "?"}${e.broken ? " (can't be found)" : ""}`;
+  return `${e.name} → ${e.target ?? "?"}${e.broken ? " " + t("kinds.notFound") : ""}`;
 }
 
 /** development builds run everything */

@@ -4,10 +4,11 @@
 import { createSignal } from "solid-js";
 import { api } from "./api";
 import { DOCK_RESERVE, MENUBAR_H } from "./wm/store";
+import { t } from "./i18n";
 
 export type WidgetSize = "small" | "medium" | "large";
 export const WIDGET_SIZES: WidgetSize[] = ["small", "medium", "large"];
-export const SIZE_NAMES: Record<WidgetSize, string> = { small: "Small", medium: "Medium", large: "Large" };
+export const SIZE_NAMES: Record<WidgetSize, string> = { small: t("widgets.small"), medium: t("widgets.medium"), large: t("widgets.large") };
 
 /** a small widget is one unit square; medium two units wide; large two by two */
 export const UNIT = 164;

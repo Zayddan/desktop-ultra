@@ -7,6 +7,7 @@ import { confirmAction, openMenu, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Sidebar, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
+import { t } from "../i18n";
 
 type Filter = "active" | "all" | "failed";
 
@@ -30,10 +31,10 @@ function parseTs(s: unknown): Date | null {
 
 function ago(d: Date) {
   const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
-  if (s < 60) return `${s} s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min ago`;
-  return `${Math.floor(s / 86400)} days ago`;
+  if (s < 60) return t("services.agoS", { n: s });
+  if (s < 3600) return t("services.agoM", { n: Math.floor(s / 60) });
+  if (s < 86400) return t("services.agoHm", { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
+  return t("services.agoD", { count: Math.floor(s / 86400) });
 }
 
 function formatNs(ns: number) {
@@ -45,14 +46,14 @@ function formatNs(ns: number) {
 }
 
 const ACTION_DONE: Record<string, string> = {
-  start: "Started",
-  stop: "Stopped",
-  restart: "Restarted",
-  reload: "Reloaded",
-  enable: "Enabled at boot:",
-  disable: "Disabled at boot:",
-  mask: "Masked",
-  unmask: "Unmasked",
+  start: "services.started",
+  stop: "services.stopped",
+  restart: "services.restarted",
+  reload: "services.reloaded",
+  enable: "services.enabled",
+  disable: "services.disabled",
+  mask: "services.masked",
+  unmask: "services.unmasked",
 };
 
 export default function Services(props: { win: WinState }) {
@@ -137,11 +138,11 @@ export default function Services(props: { win: WinState }) {
     if (!name || busy()) return;
     if (action === "stop" || action === "mask") {
       const ok = await confirmAction(
-        `${action === "stop" ? "Stop" : "Mask"} ${short(name)}?`,
+        t(action === "stop" ? "services.stopTitle" : "services.maskTitle", { name: short(name) }),
         action === "stop"
-          ? "Anything depending on this service may stop working."
-          : "A masked service cannot be started at all, not even by other services.",
-        action === "stop" ? "Stop" : "Mask",
+          ? t("services.stopText")
+          : t("services.maskText"),
+        action === "stop" ? t("services.stop") : t("services.mask"),
         true
       );
       if (!ok) return;
@@ -151,7 +152,7 @@ export default function Services(props: { win: WinState }) {
       const d = await withAdmin(() => api.serviceAction(name, action));
       if (d) {
         if (selected() === name) setDetail(d);
-        toast(`${ACTION_DONE[action] ?? "Done:"} ${short(name)}`);
+        toast(t(ACTION_DONE[action] ?? "services.done", { name: short(name) }));
         loadList();
       }
     } catch (e) {
@@ -178,13 +179,13 @@ export default function Services(props: { win: WinState }) {
     select(s.name);
     const running = s.active === "active";
     openMenu(e, [
-      { label: "Start", disabled: running, action: () => act("start") },
-      { label: "Stop", disabled: !running, action: () => act("stop") },
-      { label: "Restart", action: () => act("restart") },
+      { label: t("services.start"), disabled: running, action: () => act("start") },
+      { label: t("services.stop"), disabled: !running, action: () => act("stop") },
+      { label: t("updates.restart"), action: () => act("restart") },
       "separator",
       s.state === "enabled"
-        ? { label: "Don't Start at Boot", action: () => act("disable") }
-        : { label: "Start at Boot", disabled: s.state !== "disabled", action: () => act("enable") },
+        ? { label: t("services.noBoot"), action: () => act("disable") }
+        : { label: t("services.atBoot"), disabled: s.state !== "disabled", action: () => act("enable") },
     ]);
   }
 
@@ -199,32 +200,32 @@ export default function Services(props: { win: WinState }) {
     return [
       editMenu(() => search?.focus()),
       {
-        label: "View",
+        label: t("menus.view"),
         items: () => [
-          { label: "Active Services", checked: filter() === "active", action: () => setFilter("active") },
-          { label: "Failed Services", checked: filter() === "failed", action: () => setFilter("failed") },
-          { label: "All Services", checked: filter() === "all", action: () => setFilter("all") },
+          { label: t("services.activeList"), checked: filter() === "active", action: () => setFilter("active") },
+          { label: t("services.failedList"), checked: filter() === "failed", action: () => setFilter("failed") },
+          { label: t("services.allList"), checked: filter() === "all", action: () => setFilter("all") },
           "separator",
-          { label: "Overview", checked: tab() === "overview", disabled: !detail(), action: () => setTab("overview") },
-          { label: "Unit File", checked: tab() === "file", disabled: !detail()?.UnitFile, action: () => setTab("file") },
+          { label: t("services.overview"), checked: tab() === "overview", disabled: !detail(), action: () => setTab("overview") },
+          { label: t("services.unitFile"), checked: tab() === "file", disabled: !detail()?.UnitFile, action: () => setTab("file") },
           "separator",
-          { label: "Refresh", action: () => (loadList(), selected() && loadDetail(selected()!)) },
+          { label: t("files.refresh"), action: () => (loadList(), selected() && loadDetail(selected()!)) },
         ],
       },
       {
-        label: "Service",
+        label: t("services.service"),
         items: () => [
-          { label: "Start", disabled: none || isActive() || enabledState() === "masked", action: () => act("start") },
-          { label: "Stop", disabled: none || !isActive(), action: () => act("stop") },
-          { label: "Restart", disabled: none, action: () => act("restart") },
-          { label: "Reload", disabled: none || !isActive() || detail()?.CanReload !== "yes", action: () => act("reload") },
+          { label: t("services.start"), disabled: none || isActive() || enabledState() === "masked", action: () => act("start") },
+          { label: t("services.stop"), disabled: none || !isActive(), action: () => act("stop") },
+          { label: t("updates.restart"), disabled: none, action: () => act("restart") },
+          { label: t("services.reload"), disabled: none || !isActive() || detail()?.CanReload !== "yes", action: () => act("reload") },
           "separator",
           enabledState() === "enabled"
-            ? { label: "Don't Start at Boot", disabled: none, action: () => act("disable") }
-            : { label: "Start at Boot", disabled: none || !canToggleBoot(), action: () => act("enable") },
+            ? { label: t("services.noBoot"), disabled: none, action: () => act("disable") }
+            : { label: t("services.atBoot"), disabled: none || !canToggleBoot(), action: () => act("enable") },
           enabledState() === "masked"
-            ? { label: "Unmask", disabled: none, action: () => act("unmask") }
-            : { label: "Mask…", disabled: none, danger: true, action: () => act("mask") },
+            ? { label: t("services.unmask"), disabled: none, action: () => act("unmask") }
+            : { label: t("services.maskEllipsis"), disabled: none, danger: true, action: () => act("mask") },
         ],
       },
     ];
@@ -235,18 +236,18 @@ export default function Services(props: { win: WinState }) {
     if (!d) return [];
     const rows: [string, string][] = [];
     const add = (k: string, v: unknown) => v !== undefined && v !== "" && v !== 0 && rows.push([k, String(v)]);
-    add("Main PID", d.MainPID);
-    if (typeof d.MemoryCurrent === "number") add("Memory", formatSize(d.MemoryCurrent));
-    if (typeof d.CPUUsageNSec === "number") add("CPU time", formatNs(d.CPUUsageNSec));
-    add("Tasks", d.TasksCurrent);
-    add("Type", d.Type);
-    add("Runs as", d.User || "root");
-    add("Restart policy", d.Restart);
-    add("Restarts", d.NRestarts);
-    add("Unit file", d.FragmentPath);
-    add("Requires", d.Requires);
-    add("Wanted by", d.WantedBy);
-    add("Docs", d.Documentation);
+    add(t("services.mainPid"), d.MainPID);
+    if (typeof d.MemoryCurrent === "number") add(t("widgets.memory"), formatSize(d.MemoryCurrent));
+    if (typeof d.CPUUsageNSec === "number") add(t("services.cpuTime"), formatNs(d.CPUUsageNSec));
+    add(t("services.tasks"), d.TasksCurrent);
+    add(t("services.type"), d.Type);
+    add(t("services.runsAs"), d.User || "root");
+    add(t("services.restartPolicy"), d.Restart);
+    add(t("services.restarts"), d.NRestarts);
+    add(t("services.unitFileRow"), d.FragmentPath);
+    add(t("services.requires"), d.Requires);
+    add(t("services.wantedBy"), d.WantedBy);
+    add(t("services.docs"), d.Documentation);
     return rows;
   });
 
@@ -259,12 +260,12 @@ export default function Services(props: { win: WinState }) {
           <>
           <label class="search-field svc-search" data-no-drag>
             <IconSearch size={13} />
-            <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder="Search services" value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
+            <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder={t("services.search")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
           </label>
           <div class="segmented segmented-text">
-            <button class={{ on: filter() === "active" }} onClick={() => setFilter("active")}>Active</button>
-            <button class={{ on: filter() === "failed" }} onClick={() => setFilter("failed")}>Failed</button>
-            <button class={{ on: filter() === "all" }} onClick={() => setFilter("all")}>All</button>
+            <button class={{ on: filter() === "active" }} onClick={() => setFilter("active")}>{t("services.active")}</button>
+            <button class={{ on: filter() === "failed" }} onClick={() => setFilter("failed")}>{t("services.failed")}</button>
+            <button class={{ on: filter() === "all" }} onClick={() => setFilter("all")}>{t("services.all")}</button>
           </div>
           </>
         }
@@ -296,13 +297,13 @@ export default function Services(props: { win: WinState }) {
                   <span class="svc-desc">{s().description || "—"}</span>
                 </span>
                 <Show when={s().state === "enabled"}>
-                  <span class="badge" title="Starts at boot">boot</span>
+                  <span class="badge" title={t("services.startsAtBoot")}>{t("services.bootBadge")}</span>
                 </Show>
               </button>
             )}
           </For>
           <Show when={!error() && services().length > 0 && !visible().length}>
-            <div class="placeholder">No matching services</div>
+            <div class="placeholder">{t("services.noMatch")}</div>
           </Show>
         </div>
       </Sidebar>
@@ -313,7 +314,7 @@ export default function Services(props: { win: WinState }) {
           fallback={
             <>
               <Toolbar title="" />
-              <div class="placeholder">Select a service to see its status and logs.</div>
+              <div class="placeholder">{t("services.selectHint")}</div>
             </>
           }
         >
@@ -324,7 +325,7 @@ export default function Services(props: { win: WinState }) {
                   {(d) => (
                     <span class={["pill", stateTone(d().ActiveState)]}>
                       <span class={["dot", stateTone(d().ActiveState)]} />
-                      {d().ActiveState === "active" ? (d().SubState === "running" ? "Running" : `Active (${d().SubState})`) : d().ActiveState === "failed" ? "Failed" : d().ActiveState === "inactive" ? "Stopped" : d().ActiveState}
+                      {d().ActiveState === "active" ? (d().SubState === "running" ? t("services.running") : t("services.activeSub", { state: d().SubState })) : d().ActiveState === "failed" ? t("services.failed") : d().ActiveState === "inactive" ? t("services.stoppedState") : d().ActiveState}
                     </span>
                   )}
                 </Show>
@@ -332,40 +333,40 @@ export default function Services(props: { win: WinState }) {
                   when={isActive()}
                   fallback={
                     <button class="btn btn-primary" disabled={!!busy() || !detail() || enabledState() === "masked"} onClick={() => act("start")}>
-                      <IconPlay size={13} /> {busy() === "start" ? "Starting…" : "Start"}
+                      <IconPlay size={13} /> {busy() === "start" ? t("services.starting") : t("services.start")}
                     </button>
                   }
                 >
                   <button class="btn" disabled={!!busy()} onClick={() => act("stop")}>
-                    <IconStop size={12} /> {busy() === "stop" ? "Stopping…" : "Stop"}
+                    <IconStop size={12} /> {busy() === "stop" ? t("services.stopping") : t("services.stop")}
                   </button>
                 </Show>
                 <button class="btn" disabled={!!busy() || !detail()} onClick={() => act("restart")}>
-                  <IconRefresh size={14} /> {busy() === "restart" ? "Restarting…" : "Restart"}
+                  <IconRefresh size={14} /> {busy() === "restart" ? t("services.restarting") : t("updates.restart")}
                 </button>
                 <Show when={detail()?.CanReload === "yes" && isActive()}>
                   <button class="btn" disabled={!!busy()} onClick={() => act("reload")}>
-                    Reload
+                    {t("services.reload")}
                   </button>
                 </Show>
               </Toolbar>
 
               <div class="svc-actions">
                 <div class="segmented segmented-text">
-                  <button class={{ on: tab() === "overview" }} onClick={() => setTab("overview")}>Overview</button>
-                  <button class={{ on: tab() === "file" }} onClick={() => setTab("file")} disabled={!detail()?.UnitFile}>Unit File</button>
+                  <button class={{ on: tab() === "overview" }} onClick={() => setTab("overview")}>{t("services.overview")}</button>
+                  <button class={{ on: tab() === "file" }} onClick={() => setTab("file")} disabled={!detail()?.UnitFile}>{t("services.unitFile")}</button>
                 </div>
                 <span class="toolbar-spacer" />
                 <Show
                   when={enabledState() !== "masked"}
                   fallback={
                     <button class="btn btn-small" disabled={!!busy()} onClick={() => act("unmask")}>
-                      Unmask
+                      {t("services.unmask")}
                     </button>
                   }
                 >
-                  <label class={["boot-toggle", { disabled: !canToggleBoot() }]} title={canToggleBoot() ? "" : `Unit file state: ${enabledState() || "unknown"}`}>
-                    <span>Start at boot</span>
+                  <label class={["boot-toggle", { disabled: !canToggleBoot() }]} title={canToggleBoot() ? "" : t("services.unitState", { state: enabledState() || "unknown" })}>
+                    <span>{t("services.startAtBoot")}</span>
                     <button
                       class={["switch", { on: enabledState() === "enabled" }]}
                       role="switch"
@@ -383,12 +384,12 @@ export default function Services(props: { win: WinState }) {
                 <div class="banner banner-err">
                   <IconWarning size={15} />
                   <span>
-                    This service failed{detail()?.Result && detail()?.Result !== "success" ? ` (${detail()?.Result})` : ""}. Its log below usually says why.
+                    {detail()?.Result && detail()?.Result !== "success" ? t("services.failedWhy", { result: String(detail()?.Result) }) : t("services.failedText")}
                   </span>
                 </div>
               </Show>
               <Show when={!adminUnlocked()}>
-                <p class="svc-note muted">Starting, stopping and boot settings ask for administrative access.</p>
+                <p class="svc-note muted">{t("services.adminNote")}</p>
               </Show>
 
 
@@ -398,12 +399,12 @@ export default function Services(props: { win: WinState }) {
               >
                 <div class="svc-overview">
                   <dl class="kv">
-                    <dt>Status</dt>
+                    <dt>{t("services.status")}</dt>
                     <dd>
                       {String(detail()?.ActiveState ?? "…")} ({String(detail()?.SubState ?? "")})
-                      <Show when={since()}>{(d) => <span class="muted"> · since {ago(d())}</span>}</Show>
+                      <Show when={since()}>{(d) => <span class="muted"> · {t("services.since", { ago: ago(d()) })}</span>}</Show>
                     </dd>
-                    <dt>At boot</dt>
+                    <dt>{t("services.atBootRow")}</dt>
                     <dd>{enabledState() || "—"}</dd>
                     <For each={info()} keyed={(r) => r[0]}>
                       {(r) => (
@@ -415,7 +416,7 @@ export default function Services(props: { win: WinState }) {
                     </For>
                   </dl>
                   <div class="svc-log">
-                    <div class="svc-log-title">Log</div>
+                    <div class="svc-log-title">{t("services.log")}</div>
                     <For each={[name()]} keyed={(n) => n}>
                       {(n) => <JournalView unit={n()} compact lines={150} />}
                     </For>

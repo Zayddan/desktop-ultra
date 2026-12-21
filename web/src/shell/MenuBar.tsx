@@ -5,7 +5,7 @@ import { apps, launch } from "../apps/registry";
 import { newFolder, newTextFile, pickAndUpload, uploading } from "../fileops";
 import { darkMode, homeDir, session, setSession, setTheme, setWallpaper, uiPrefs, setUiPrefs, saveUiPrefs, type Theme } from "../state";
 import { IconAuto, IconMoon, IconSearch, IconSliders, IconSun, IconUnlock, IconWarning, LogoMark } from "../ui/icons";
-import { alerts, askNotifications, canAskNotifications, openAlert } from "../alerts";
+import { alerts, alertText, askNotifications, canAskNotifications, openAlert } from "../alerts";
 import { openPasskeys } from "../passkeys";
 import { adminStatus, adminUnlocked, lockAdmin, requestAdmin } from "../admin";
 import { closeMenu, confirmAction, menuOpen, openMenuAt, type MenuItem } from "../ui/overlays";
@@ -19,6 +19,7 @@ import { showAbout } from "../ui/aboutapp";
 import { goItems } from "./go";
 import { openSpotlight } from "./Spotlight";
 import { customId, wallpaperClass, wallpaperName, wallpaperStyle, WALLPAPERS } from "./wallpapers";
+import { locale, t } from "../i18n";
 
 export async function logout() {
   try {
@@ -28,14 +29,14 @@ export async function logout() {
   setSession(null);
 }
 
-const dateFmt = new Intl.DateTimeFormat("en", { weekday: "short", month: "short", day: "numeric" });
+const dateFmt = new Intl.DateTimeFormat(locale(), { weekday: "short", month: "short", day: "numeric" });
 
 /** The menu bar clock, as set in Settings > Date & Time. */
 function Clock() {
   const [now, setNow] = createSignal(new Date());
   const timeFmt = createMemo(
     () =>
-      new Intl.DateTimeFormat("en", {
+      new Intl.DateTimeFormat(locale(), {
         hour: uiPrefs.clock24 ? "2-digit" : "numeric",
         minute: "2-digit",
         second: uiPrefs.clockSeconds ? "2-digit" : undefined,
@@ -53,7 +54,7 @@ function Clock() {
     return () => clearTimeout(t);
   });
   return (
-    <span class="mb-clock" title={now().toLocaleString("en")}>
+    <span class="mb-clock" title={now().toLocaleString(locale())}>
       <Show when={uiPrefs.clockDate}>
         {dateFmt.format(now())}&nbsp;&nbsp;
       </Show>
@@ -77,14 +78,14 @@ function ControlCenter(props: { onClose: () => void }) {
     };
   });
   const themes: { id: Theme; label: string; icon: () => any }[] = [
-    { id: "light", label: "Light", icon: () => <IconSun size={18} /> },
-    { id: "dark", label: "Dark", icon: () => <IconMoon size={18} /> },
-    { id: "auto", label: "Auto", icon: () => <IconAuto size={18} /> },
+    { id: "light", label: t("settings.appearance.light"), icon: () => <IconSun size={18} /> },
+    { id: "dark", label: t("settings.appearance.dark"), icon: () => <IconMoon size={18} /> },
+    { id: "auto", label: t("menubar.auto"), icon: () => <IconAuto size={18} /> },
   ];
   return (
     <div class="control-center">
       <div class="cc-tile">
-        <div class="cc-title">Appearance</div>
+        <div class="cc-title">{t("settings.panes.appearance")}</div>
         <div class="cc-themes">
           <For each={themes}>
             {(t) => (
@@ -97,7 +98,7 @@ function ControlCenter(props: { onClose: () => void }) {
         </div>
       </div>
       <div class="cc-tile">
-        <div class="cc-title">Wallpaper</div>
+        <div class="cc-title">{t("settings.panes.wallpaper")}</div>
         <div class="cc-wallpapers">
           <For each={[...WALLPAPERS.map((w) => w.id as string), ...uiPrefs.customWallpapers.map(customId)]}>
             {(id) => (
@@ -109,7 +110,7 @@ function ControlCenter(props: { onClose: () => void }) {
         </div>
       </div>
       <div class="cc-tile cc-row">
-        <span>Dock magnification</span>
+        <span>{t("menubar.dockMagnify")}</span>
         <button
           class={["switch", { on: uiPrefs.dockMagnify }]}
           role="switch"
@@ -129,18 +130,18 @@ function ControlCenter(props: { onClose: () => void }) {
 }
 
 const SHORTCUTS = [
-  ["Search apps and files", "Ctrl Space  ·  Ctrl K"],
-  ["Open selection", "Enter  ·  double-click"],
-  ["Rename", "F2"],
-  ["Move to Trash", "Delete"],
-  ["Delete immediately", "Shift Delete"],
-  ["Copy / Cut / Paste files", "Ctrl C / X / V"],
-  ["Select all", "Ctrl A"],
-  ["Go to enclosing folder", "Backspace"],
-  ["Back / Forward", "Alt ← / Alt →"],
-  ["Show hidden files", "Ctrl H"],
-  ["Save (Text Editor)", "Ctrl S"],
-  ["Copy instead of move while dragging", "hold Alt"],
+  [t("shortcuts.search"), "Ctrl Space  ·  Ctrl K"],
+  [t("shortcuts.open"), t("shortcuts.openKeys")],
+  [t("common.rename"), "F2"],
+  [t("shortcuts.trash"), "Delete"],
+  [t("shortcuts.deleteNow"), "Shift Delete"],
+  [t("shortcuts.copyFiles"), "Ctrl C / X / V"],
+  [t("shortcuts.selectAll"), "Ctrl A"],
+  [t("shortcuts.up"), "Backspace"],
+  [t("shortcuts.backForward"), "Alt ← / Alt →"],
+  [t("shortcuts.hidden"), "Ctrl H"],
+  [t("shortcuts.save"), "Ctrl S"],
+  [t("shortcuts.dragCopy"), t("shortcuts.dragCopyKeys")],
 ];
 
 export default function MenuBar() {
@@ -150,8 +151,8 @@ export default function MenuBar() {
   const active = () => windows.find((w) => w.id === activeId());
   const appName = () => {
     const w = active();
-    if (!w) return "Desktop";
-    return appOfWindow(w)?.name ?? (w.app === "app" ? String(w.props.name ?? "App") : apps[w.app].name);
+    if (!w) return t("menubar.desktop");
+    return appOfWindow(w)?.name ?? (w.app === "app" ? String(w.props.name ?? t("menubar.app")) : apps[w.app].name);
   };
 
   const fullscreen = () => !!document.fullscreenElement;
@@ -167,20 +168,20 @@ export default function MenuBar() {
       const name = appName();
       if (!w) {
         return [
-          { label: "About This Server", action: () => launch("about") },
+          { label: t("menubar.aboutServer"), action: () => launch("about") },
           "separator",
-          { label: "Settings…", action: () => launch("settings") },
-          { label: "Apps…", action: () => launch("apps") },
+          { label: t("menubar.settings"), action: () => launch("settings") },
+          { label: t("menubar.apps"), action: () => launch("apps") },
         ];
       }
       const about = appOfWindow(w);
       return [
         // About This Server is already an about window
-        ...(about && w.app !== "about" ? ([{ label: `About ${name}`, action: () => showAbout(about) }, "separator"] as MenuItem[]) : []),
-        { label: `Hide ${name}`, action: () => siblings(w).forEach((x) => minimizeWindow(x.id)) },
-        { label: "Hide Others", disabled: windows.length < 2, action: () => windows.forEach((x) => !siblings(w).includes(x) && !x.minimized && minimizeWindow(x.id)) },
+        ...(about && w.app !== "about" ? ([{ label: t("menubar.aboutApp", { name }), action: () => showAbout(about) }, "separator"] as MenuItem[]) : []),
+        { label: t("menubar.hide", { name }), action: () => siblings(w).forEach((x) => minimizeWindow(x.id)) },
+        { label: t("menubar.hideOthers"), disabled: windows.length < 2, action: () => windows.forEach((x) => !siblings(w).includes(x) && !x.minimized && minimizeWindow(x.id)) },
         "separator",
-        { label: `Quit ${name}`, action: () => siblings(w).forEach((x) => requestClose(x.id)) },
+        { label: t("menubar.quit", { name }), action: () => siblings(w).forEach((x) => requestClose(x.id)) },
       ];
     },
   });
@@ -188,56 +189,56 @@ export default function MenuBar() {
   /** The desktop's own menus, when no window is in front (like the Finder). */
   const desktopMenus = (): AppMenu[] => [
     {
-      label: "File",
+      label: t("menus.file"),
       items: () => [
-        { label: "New Files Window", action: () => launch("files", { path: homeDir() }) },
-        { label: "New Folder", action: () => newFolder(homeDir()) },
-        { label: "New Text File", action: () => newTextFile(homeDir()) },
+        { label: t("menubar.newFilesWindow"), action: () => launch("files", { path: homeDir() }) },
+        { label: t("menubar.newFolder"), action: () => newFolder(homeDir()) },
+        { label: t("menubar.newTextFile"), action: () => newTextFile(homeDir()) },
         "separator",
-        { label: "New Terminal Window", action: () => launch("terminal") },
-        { label: "New Text Document", action: () => launch("editor") },
+        { label: t("menubar.newTerminal"), action: () => launch("terminal") },
+        { label: t("menubar.newTextDocument"), action: () => launch("editor") },
         "separator",
-        { label: "Upload Files to Desktop…", action: () => pickAndUpload(homeDir()) },
+        { label: t("menubar.upload"), action: () => pickAndUpload(homeDir()) },
       ],
     },
     {
-      label: "View",
+      label: t("menus.view"),
       items: () => [
-        { label: fullscreen() ? "Exit Full Screen" : "Enter Full Screen", action: toggleFullscreen },
+        { label: fullscreen() ? t("menubar.exitFullScreen") : t("menubar.enterFullScreen"), action: toggleFullscreen },
         "separator",
         {
-          label: "Appearance",
+          label: t("settings.panes.appearance"),
           submenu: [
-            { label: "Light", checked: uiPrefs.theme === "light", action: () => setTheme("light") },
-            { label: "Dark", checked: uiPrefs.theme === "dark", action: () => setTheme("dark") },
-            { label: "Automatic", checked: uiPrefs.theme === "auto", action: () => setTheme("auto") },
+            { label: t("settings.appearance.light"), checked: uiPrefs.theme === "light", action: () => setTheme("light") },
+            { label: t("settings.appearance.dark"), checked: uiPrefs.theme === "dark", action: () => setTheme("dark") },
+            { label: t("settings.appearance.auto"), checked: uiPrefs.theme === "auto", action: () => setTheme("auto") },
           ],
         },
-        { label: "Wallpaper", submenu: WALLPAPERS.map((w) => ({ label: w.name, checked: uiPrefs.wallpaper === w.id, action: () => setWallpaper(w.id) })) },
+        { label: t("settings.panes.wallpaper"), submenu: WALLPAPERS.map((w) => ({ label: w.name, checked: uiPrefs.wallpaper === w.id, action: () => setWallpaper(w.id) })) },
         "separator",
-        { label: "Edit Widgets…", action: () => setEditingWidgets(true) },
+        { label: t("menubar.editWidgets"), action: () => setEditingWidgets(true) },
       ],
     },
-    { label: "Go", items: () => goItems((p) => launch("files", { path: p })) },
+    { label: t("menus.go"), items: () => goItems((p) => launch("files", { path: p })) },
   ];
 
   /** Default menus for an app that doesn't provide its own. */
   const defaultMenus = (w: WinState): AppMenu[] => [
-    ...(apps[w.app].single || w.app === "app" ? [] : [{ label: "File", items: () => [{ label: `New ${apps[w.app].name} Window`, action: () => launch(w.app) }] as MenuItem[] }]),
+    ...(apps[w.app].single || w.app === "app" ? [] : [{ label: t("menus.file"), items: () => [{ label: t("menubar.newWindow", { name: apps[w.app].name }), action: () => launch(w.app) }] as MenuItem[] }]),
     // apps in a frame (Code, installed apps) handle editing themselves
-    ...(w.app === "code" || w.app === "app" ? [] : [{ label: "Edit", items: textEditItems }]),
+    ...(w.app === "code" || w.app === "app" ? [] : [{ label: t("menus.edit"), items: textEditItems }]),
   ];
 
   const windowMenu = (): AppMenu => ({
-    label: "Window",
+    label: t("menus.window"),
     items: () => {
       const w = active();
       const list: MenuItem[] = [
-        { label: "Minimize", disabled: !w, action: () => w && minimizeWindow(w.id) },
-        { label: "Zoom", disabled: !w, action: () => w && toggleMaximize(w.id) },
+        { label: t("menubar.minimize"), disabled: !w, action: () => w && minimizeWindow(w.id) },
+        { label: t("menubar.zoom"), disabled: !w, action: () => w && toggleMaximize(w.id) },
         "separator",
-        { label: "Bring All to Front", disabled: !windows.length, action: bringAllToFront },
-        { label: "Show Desktop", disabled: !windows.length, action: () => windows.forEach((x) => !x.minimized && minimizeWindow(x.id)) },
+        { label: t("menubar.bringAll"), disabled: !windows.length, action: bringAllToFront },
+        { label: t("menubar.showDesktop"), disabled: !windows.length, action: () => windows.forEach((x) => !x.minimized && minimizeWindow(x.id)) },
       ];
       if (windows.length) list.push("separator");
       for (const x of windows) list.push({ label: windowTitle(x), checked: x.id === activeId(), action: () => focusWindow(x.id) });
@@ -246,35 +247,37 @@ export default function MenuBar() {
   });
 
   const helpMenu: AppMenu = {
-    label: "Help",
+    label: t("menus.help"),
     items: () => [
-      { label: "Keyboard Shortcuts", action: () => confirmAction("Keyboard Shortcuts", SHORTCUTS.map(([a, k]) => `${a}\u2003${k}`).join("\n"), "Done") },
-      { label: "About This Server", action: () => launch("about") },
+      { label: t("menubar.shortcuts"), action: () => confirmAction(t("menubar.shortcuts"), SHORTCUTS.map(([a, k]) => `${a}\u2003${k}`).join("\n"), t("common.done")) },
+      { label: t("menubar.aboutServer"), action: () => launch("about") },
     ],
   };
 
   /** What every app's menus have, whether it wrote them or not: Close Window
    *  (in File, or a File menu of its own) and Full Screen (in View). */
   const withStandard = (w: WinState, own: AppMenu[]): AppMenu[] => {
+    // apps not translated yet still name their menus in English
+    const named = (m: AppMenu, key: "file" | "edit" | "view") => m.label === t(`menus.${key}`) || m.label === { file: "File", edit: "Edit", view: "View" }[key];
     const has = (m: AppMenu, label: string) => m.items().some((it) => typeof it === "object" && "label" in it && it.label === label);
-    const fs = (): MenuItem => ({ label: fullscreen() ? "Exit Full Screen" : "Enter Full Screen", action: toggleFullscreen });
-    const close: MenuItem = { label: "Close Window", action: () => requestClose(w.id) };
+    const fs = (): MenuItem => ({ label: fullscreen() ? t("menubar.exitFullScreen") : t("menubar.enterFullScreen"), action: toggleFullscreen });
+    const close: MenuItem = { label: t("menubar.closeWindow"), action: () => requestClose(w.id) };
     const out = own.map((m) =>
-      m.label === "View" && !has(m, "Enter Full Screen") && !has(m, "Exit Full Screen")
+      named(m, "view") && !has(m, t("menubar.enterFullScreen")) && !has(m, t("menubar.exitFullScreen"))
         ? { ...m, items: () => [...m.items(), "separator" as const, fs()] }
         : m
     );
-    if (!out.some((m) => has(m, "Close Window"))) {
-      const i = out.findIndex((m) => m.label === "File");
-      if (i < 0) out.unshift({ label: "File", items: () => [close] });
+    if (!out.some((m) => has(m, t("menubar.closeWindow")))) {
+      const i = out.findIndex((m) => named(m, "file"));
+      if (i < 0) out.unshift({ label: t("menus.file"), items: () => [close] });
       else {
         const file = out[i];
         out[i] = { ...file, items: () => [...file.items(), "separator", close] };
       }
     }
-    if (!out.some((m) => m.label === "View")) {
-      const at = out.findIndex((m) => m.label !== "File" && m.label !== "Edit");
-      out.splice(at < 0 ? out.length : at, 0, { label: "View", items: () => [fs()] });
+    if (!out.some((m) => named(m, "view"))) {
+      const at = out.findIndex((m) => !named(m, "file") && !named(m, "edit"));
+      out.splice(at < 0 ? out.length : at, 0, { label: t("menus.view"), items: () => [fs()] });
     }
     return out;
   };
@@ -291,20 +294,20 @@ export default function MenuBar() {
   };
 
   const logoItems = (): MenuItem[] => [
-    { label: "About This Server", action: () => launch("about") },
-    { label: "Settings…", action: () => launch("settings") },
-    { label: "Apps…", action: () => launch("apps") },
+    { label: t("menubar.aboutServer"), action: () => launch("about") },
+    { label: t("menubar.settings"), action: () => launch("settings") },
+    { label: t("menubar.apps"), action: () => launch("apps") },
     "separator",
-    { label: "Search…", action: openSpotlight, hint: "Ctrl Space" },
-    { label: darkMode() ? "Switch to Light Mode" : "Switch to Dark Mode", action: () => setTheme(darkMode() ? "light" : "dark") },
+    { label: t("menubar.search"), action: openSpotlight, hint: "Ctrl Space" },
+    { label: darkMode() ? t("menubar.toLight") : t("menubar.toDark"), action: () => setTheme(darkMode() ? "light" : "dark") },
     "separator",
     ...(adminStatus().root
       ? []
       : adminUnlocked()
-        ? [{ label: "Lock Administrative Access", action: lockAdmin }]
-        : [{ label: "Unlock Administrative Access…", action: () => void requestAdmin() }]),
-    { label: "Passkeys…", action: openPasskeys },
-    { label: `Log Out ${session()?.user.name ?? ""}…`, action: async () => (await confirmAction("Are you sure you want to log out?", "All windows will be closed and running terminal sessions ended.", "Log Out")) && logout() },
+        ? [{ label: t("menubar.lockAdmin"), action: lockAdmin }]
+        : [{ label: t("menubar.unlockAdmin"), action: () => void requestAdmin() }]),
+    { label: t("menubar.passkeys"), action: openPasskeys },
+    { label: t("menubar.logOutAs", { user: session()?.user.name ?? "" }), action: async () => (await confirmAction(t("menubar.logOutTitle"), t("menubar.logOutText"), t("menubar.logOut"))) && logout() },
   ];
 
   function open(key: string, anchor: HTMLElement, items: MenuItem[]) {
@@ -336,7 +339,7 @@ export default function MenuBar() {
           onMouseDown={(e) => e.preventDefault()}
           onClick={(e) => open("logo", e.currentTarget, logoItems())}
           onPointerEnter={(e) => hover("logo", e.currentTarget, logoItems)}
-          aria-label="Main menu"
+          aria-label={t("menubar.mainMenu")}
         >
           <LogoMark size={15} />
         </button>
@@ -356,38 +359,38 @@ export default function MenuBar() {
       <div class="mb-right">
         <Show when={uploading()}>
           {(u) => (
-            <span class="mb-upload" title="Uploading">
+            <span class="mb-upload" title={t("menubar.uploading")}>
               <span class="mb-upload-ring" style={{ "--p": `${u().total ? (u().loaded / u().total) * 100 : 0}` }} />
-              {u().count} file{u().count > 1 ? "s" : ""}
+              {t("menubar.files", { count: u().count })}
             </span>
           )}
         </Show>
         <Show when={adminUnlocked() && !adminStatus().root}>
           <button
             class="mb-item mb-admin"
-            title="Administrative access is unlocked"
+            title={t("menubar.adminUnlocked")}
             onClick={(e) =>
               open("admin", e.currentTarget, [
-                { header: "Administrative access" },
-                { label: "Lock Administrative Access", action: lockAdmin },
+                { header: t("menubar.adminAccess") },
+                { label: t("menubar.lockAdmin"), action: lockAdmin },
               ])
             }
           >
             <IconUnlock size={13} />
-            <span>Admin</span>
+            <span>{t("menubar.admin")}</span>
           </button>
         </Show>
         <Show when={alerts().length}>
           <button
             class={["mb-item mb-alerts", { critical: alerts().some((a) => a.critical) }]}
-            title="Alerts"
+            title={t("settings.panes.alerts")}
             onClick={(e) =>
               open("alerts", e.currentTarget, [
-                { header: "Alerts" },
-                ...alerts().map((a): MenuItem => ({ label: a.text, action: () => openAlert(a) })),
+                { header: t("settings.panes.alerts") },
+                ...alerts().map((a): MenuItem => ({ label: alertText(a), action: () => openAlert(a) })),
                 "separator",
-                ...(canAskNotifications() ? [{ label: "Notify Me in the Background…", action: askNotifications }] : []),
-                { label: "Alert Settings…", action: () => launch("settings", { pane: "alerts" }) },
+                ...(canAskNotifications() ? [{ label: t("menubar.notifyBackground"), action: askNotifications }] : []),
+                { label: t("menubar.alertSettings"), action: () => launch("settings", { pane: "alerts" }) },
               ])
             }
           >
@@ -395,10 +398,10 @@ export default function MenuBar() {
             <span>{alerts().length}</span>
           </button>
         </Show>
-        <button class="mb-item mb-icon" onClick={openSpotlight} aria-label="Search">
+        <button class="mb-item mb-icon" onClick={openSpotlight} aria-label={t("menubar.searchLabel")}>
           <IconSearch size={14} />
         </button>
-        <button class={["mb-item mb-icon mb-cc", { open: cc() }]} onClick={() => setCc((v) => !v)} aria-label="Quick Settings" title="Quick Settings">
+        <button class={["mb-item mb-icon mb-cc", { open: cc() }]} onClick={() => setCc((v) => !v)} aria-label={t("menubar.quickSettings")} title={t("menubar.quickSettings")}>
           <IconSliders size={15} />
         </button>
         <span class="mb-item mb-user">{session()?.user.name}@{session()?.hostname}</span>

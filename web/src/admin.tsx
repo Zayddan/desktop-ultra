@@ -5,6 +5,7 @@ import { api, ApiError, type AdminStatus } from "./api";
 import { session } from "./state";
 import { IconLock } from "./ui/icons";
 import { toast } from "./ui/overlays";
+import { t } from "./i18n";
 
 const [status, setStatus] = createSignal<AdminStatus>({ unlocked: false, root: false, likely: false });
 export const adminStatus = status;
@@ -12,7 +13,7 @@ export const adminUnlocked = () => status().unlocked;
 
 export function refreshAdmin() {
   api.adminStatus().then((s) => {
-    if (status().unlocked && !s.unlocked) toast("Administrative access locked after 15 minutes of inactivity");
+    if (status().unlocked && !s.unlocked) toast(t("admin.lockedIdle"));
     setStatus(s);
   }, () => {});
 }
@@ -45,7 +46,7 @@ export async function lockAdmin() {
     await api.adminLock();
   } catch {}
   setStatus((s) => ({ ...s, unlocked: s.root }));
-  toast("Administrative access locked");
+  toast(t("admin.locked"));
 }
 
 /** Run fn; if the server says administrative access is required, ask for it and retry once. */
@@ -91,7 +92,7 @@ function AdminDialog() {
     try {
       await api.adminUnlock(nopasswd() ? "" : password());
       setStatus((s) => ({ ...s, unlocked: true }));
-      toast("Administrative access unlocked");
+      toast(t("admin.unlocked"));
       finish(true);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -115,11 +116,11 @@ function AdminDialog() {
         <div class="modal-icon">
           <IconLock size={26} />
         </div>
-        <h3>Administrative Access</h3>
+        <h3>{t("admin.title")}</h3>
         <p class="modal-msg">
           {nopasswd()
-            ? "Your account can use sudo without a password. Unlock to manage the system as root; access lasts until you lock it or log out."
-            : "Enter your password to manage the system as root with sudo. Access lasts until you lock it or log out."}
+            ? t("admin.nopasswd")
+            : t("admin.password")}
         </p>
         <Show when={nopasswd() === false}>
         <input
@@ -127,7 +128,7 @@ function AdminDialog() {
           class="input"
           type="password"
           autocomplete="current-password"
-          placeholder={`Password for ${session()?.user.name ?? "your account"}`}
+          placeholder={session()?.user.name ? t("admin.passwordFor", { user: session()!.user.name }) : t("login.password")}
           value={password()}
           onInput={(e) => setPassword(e.currentTarget.value)}
           disabled={busy()}
@@ -137,14 +138,14 @@ function AdminDialog() {
           <p class="admin-error">{error()}</p>
         </Show>
         <Show when={!error() && !status().likely && nopasswd() === false}>
-          <p class="admin-hint">Your account is not in a sudo group; sudo may refuse it.</p>
+          <p class="admin-hint">{t("admin.notSudoer")}</p>
         </Show>
         <div class="modal-actions">
           <button type="button" class="btn" onClick={() => finish(false)}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button ref={unlockBtn} type="submit" class="btn btn-primary" disabled={busy() || nopasswd() === null || (!nopasswd() && !password())}>
-            {busy() ? "Checking…" : "Unlock"}
+            {busy() ? t("admin.checking") : t("admin.unlock")}
           </button>
         </div>
       </form>

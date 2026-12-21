@@ -1,5 +1,6 @@
 import { createSignal, onSettled, Show } from "solid-js";
 import { api } from "../api";
+import { t } from "../i18n";
 
 const KEY = "du-reloaded-for";
 const mine = () => document.querySelector<HTMLScriptElement>('script[type="module"][src^="/assets/"]')?.getAttribute("src") ?? "";
@@ -51,18 +52,18 @@ export function ReloadPrompt() {
               when={s() === "new"}
               fallback={
                 <>
-                  <strong>An old copy of Desktop Ultra is still loaded</strong>
-                  <span>Your browser or the proxy in front of the server keeps it. Clear its cache, then reload.</span>
+                  <strong>{t("reload.oldTitle")}</strong>
+                  <span>{t("reload.oldText")}</span>
                 </>
               }
             >
-              <strong>Desktop Ultra was updated</strong>
-              <span>Reload to use the new version. Open windows will close.</span>
+              <strong>{t("reload.updatedTitle")}</strong>
+              <span>{t("reload.updatedText")}</span>
             </Show>
           </div>
           <div class="reload-actions">
-            <button class="btn" onClick={() => setState(null)}>Later</button>
-            <button class="btn btn-primary" onClick={reload}>Reload</button>
+            <button class="btn" onClick={() => setState(null)}>{t("reload.later")}</button>
+            <button class="btn btn-primary" onClick={reload}>{t("reload.reload")}</button>
           </div>
         </div>
       )}

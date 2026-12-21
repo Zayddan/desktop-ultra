@@ -8,6 +8,7 @@ import { darkMode } from "../state";
 import { errText } from "../ui/form";
 import { activeId, focusWindow, type WinState } from "../wm/store";
 import { connectFrame, postToFrame } from "./appbridge";
+import { t } from "../i18n";
 
 export default function AppHost(props: { win: WinState }) {
   const id = props.win.props.appId as string;
@@ -18,16 +19,16 @@ export default function AppHost(props: { win: WinState }) {
 
   onSettled(() => {
     if (!info()) {
-      setError("This app is not installed any more.");
+      setError(t("errors.app_gone"));
       return;
     }
     const rv = info()!.revoked;
     if (rv) {
-      setError(`${info()!.name} was withdrawn from the app catalog${rv.reason ? `: ${rv.reason}` : ""}. Uninstall it from the Apps app.`);
+      setError(rv.reason ? t("apphost.revokedWhy", { name: info()!.name, reason: rv.reason }) : t("apphost.revoked", { name: info()!.name }));
       return;
     }
     if (!isAppEnabled(id)) {
-      setError("This app is hidden. Show it again from the Apps app.");
+      setError(t("apphost.hidden"));
       return;
     }
     api.appFrame(id).then(
@@ -65,7 +66,7 @@ export default function AppHost(props: { win: WinState }) {
             ref={frame}
             class="app-frame installed-frame"
             src={src()}
-            title={info()?.name ?? "App"}
+            title={info()?.name ?? t("apps.app.name")}
             sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"
             allow="clipboard-write"
           />

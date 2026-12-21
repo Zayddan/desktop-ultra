@@ -9,6 +9,7 @@ import { accentHex, setUiPref, uiPrefs } from "../state";
 import { activeId, closeWindow, requestClose, setWindowTitle, type WinState } from "../wm/store";
 import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
+import { t } from "../i18n";
 
 // keep in step with --term-bg in styles.css
 const BG = "#14131a";
@@ -39,10 +40,10 @@ const fontSize = () => Math.max(9, Math.min(28, uiPrefs.termFontSize || 13));
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
-function copySelection(t: XTerm) {
-  const text = t.getSelection();
+function copySelection(term: XTerm) {
+  const text = term.getSelection();
   if (text) navigator.clipboard.writeText(text).catch(() => {});
-  t.clearSelection();
+  term.clearSelection();
 }
 
 export default function Terminal(props: { win: WinState }) {
@@ -57,7 +58,7 @@ export default function Terminal(props: { win: WinState }) {
     ({ id, cwd, run }) => {
     // later changes come through the effect below
     const size = untrack(fontSize);
-    const t = new XTerm({
+    const xt = new XTerm({
       theme: theme(untrack(accentColor)),
       fontFamily: FALLBACK,
       fontSize: size,
@@ -67,23 +68,23 @@ export default function Terminal(props: { win: WinState }) {
       scrollback: 10000,
       allowProposedApi: true,
     });
-    term = t;
+    term = xt;
     const fit = new FitAddon();
-    t.loadAddon(fit);
-    t.loadAddon(new WebLinksAddon());
-    t.open(host!);
-    for (const [k, v] of [["data-bwignore", "true"], ["data-1p-ignore", "true"], ["data-lpignore", "true"]]) t.textarea?.setAttribute(k, v);
+    xt.loadAddon(fit);
+    xt.loadAddon(new WebLinksAddon());
+    xt.open(host!);
+    for (const [k, v] of [["data-bwignore", "true"], ["data-1p-ignore", "true"], ["data-lpignore", "true"]]) xt.textarea?.setAttribute(k, v);
     try {
       const gl = new WebglAddon();
       gl.onContextLoss(() => gl.dispose());
-      t.loadAddon(gl);
+      xt.loadAddon(gl);
     } catch {
       // no WebGL: xterm draws with the DOM
     }
     // whole cells only: what's left over is shared on both sides, so the text
     // sits in the middle of the window
     const fitCentered = () => {
-      const el = t.element;
+      const el = xt.element;
       const screen = el?.querySelector(".xterm-screen");
       if (!el || !screen || !host) return;
       el.style.padding = "0";
@@ -97,8 +98,8 @@ export default function Terminal(props: { win: WinState }) {
     // measured again once the bundled font is there, or the cells are too wide
     document.fonts.load(`${size}px ${FONT}`).then(
       () => {
-        if (term !== t) return;
-        t.options.fontFamily = `${FONT}, ${FALLBACK}`;
+        if (term !== xt) return;
+        xt.options.fontFamily = `${FONT}, ${FALLBACK}`;
         fitCentered();
       },
       () => {}
@@ -106,7 +107,7 @@ export default function Terminal(props: { win: WinState }) {
 
     // Ctrl+C still interrupts without a selection; pasting is left to the
     // browser's paste event, which needs no clipboard permission
-    t.attachCustomKeyEventHandler((ev) => {
+    xt.attachCustomKeyEventHandler((ev) => {
       // text size, instead of the browser's zoom
       if (ev.type === "keydown" && (isMac ? ev.metaKey : ev.ctrlKey) && !ev.altKey && ["=", "+", "-", "0"].includes(ev.key)) {
         ev.preventDefault();
@@ -115,46 +116,46 @@ export default function Terminal(props: { win: WinState }) {
       }
       if (isMac || ev.type !== "keydown" || !ev.ctrlKey || ev.altKey || ev.metaKey) return true;
       const k = ev.key.toLowerCase();
-      if (k === "c" && (ev.shiftKey || t.hasSelection())) {
+      if (k === "c" && (ev.shiftKey || xt.hasSelection())) {
         ev.preventDefault();
-        copySelection(t);
+        copySelection(xt);
         return false;
       }
       return k !== "v";
     });
 
-    const ws = new WebSocket(api.terminalUrl({ cols: t.cols, rows: t.rows, cwd }));
+    const ws = new WebSocket(api.terminalUrl({ cols: xt.cols, rows: xt.rows, cwd }));
     ws.binaryType = "arraybuffer";
     let ended = false;
     const enc = new TextEncoder();
 
     // a command to run (e.g. an installer), typed as if by the user
     if (run) ws.onopen = () => ws.send(enc.encode(run + "\r"));
-    ws.onmessage = (e) => t.write(typeof e.data === "string" ? e.data : new Uint8Array(e.data));
+    ws.onmessage = (e) => xt.write(typeof e.data === "string" ? e.data : new Uint8Array(e.data));
     ws.onclose = () => {
       if (ended) return;
       ended = true;
-      t.write("\r\n\x1b[2m— Session ended. Press any key to close this window. —\x1b[0m\r\n");
+      xt.write(`\r\n\x1b[2m— ${t("terminal.ended")} —\x1b[0m\r\n`);
     };
     const send = (data: string | Uint8Array<ArrayBuffer>) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(data);
     };
-    t.onData((d) => (ended ? closeWindow(id) : send(enc.encode(d))));
-    t.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
-    t.onResize(({ cols, rows }) => send(JSON.stringify({ type: "resize", cols, rows })));
-    t.onTitleChange((title) => setWindowTitle(id, title || "Terminal"));
+    xt.onData((d) => (ended ? closeWindow(id) : send(enc.encode(d))));
+    xt.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
+    xt.onResize(({ cols, rows }) => send(JSON.stringify({ type: "resize", cols, rows })));
+    xt.onTitleChange((title) => setWindowTitle(id, title || t("apps.terminal.name")));
 
     const ro = new ResizeObserver(() => {
       if (host && host.offsetWidth > 0 && host.offsetHeight > 0) fitCentered();
     });
     ro.observe(host!);
-    t.focus();
+    xt.focus();
 
     return () => {
       ended = true;
       ro.disconnect();
       ws.close();
-      t.dispose();
+      xt.dispose();
       term = undefined;
     };
     }
@@ -180,18 +181,18 @@ export default function Terminal(props: { win: WinState }) {
     (id) =>
       provideMenus(id, () => [
         {
-          label: "Shell",
+          label: t("terminal.shell"),
           items: () => [
-            { label: "New Terminal Window", action: () => launch("terminal") },
+            { label: t("menubar.newTerminal"), action: () => launch("terminal") },
             "separator",
-            { label: "Close Window", action: () => requestClose(id) },
+            { label: t("menubar.closeWindow"), action: () => requestClose(id) },
           ],
         },
         {
-          label: "Edit",
+          label: t("menus.edit"),
           items: () => [
             {
-              label: "Copy",
+              label: t("edit.copy"),
               hint: isMac ? "⌘C" : "Ctrl C",
               disabled: !term?.hasSelection(),
               action: () => {
@@ -200,7 +201,7 @@ export default function Terminal(props: { win: WinState }) {
               },
             },
             {
-              label: "Paste",
+              label: t("edit.paste"),
               hint: isMac ? "⌘V" : "Ctrl V",
               action: async () => {
                 try {
@@ -209,17 +210,17 @@ export default function Terminal(props: { win: WinState }) {
                 term?.focus();
               },
             },
-            { label: "Select All", action: () => term?.selectAll() },
+            { label: t("edit.selectAll"), action: () => term?.selectAll() },
             "separator",
-            { label: "Clear Scrollback", action: () => (term?.clear(), term?.focus()) },
+            { label: t("terminal.clear"), action: () => (term?.clear(), term?.focus()) },
           ],
         },
         {
-          label: "View",
+          label: t("menus.view"),
           items: () => [
-            { label: "Bigger", hint: isMac ? "⌘+" : "Ctrl +", action: () => setFontSize(fontSize() + 1) },
-            { label: "Smaller", hint: isMac ? "⌘-" : "Ctrl -", action: () => setFontSize(fontSize() - 1) },
-            { label: "Actual Size", hint: isMac ? "⌘0" : "Ctrl 0", action: () => setFontSize(13) },
+            { label: t("terminal.bigger"), hint: isMac ? "⌘+" : "Ctrl +", action: () => setFontSize(fontSize() + 1) },
+            { label: t("terminal.smaller"), hint: isMac ? "⌘-" : "Ctrl -", action: () => setFontSize(fontSize() - 1) },
+            { label: t("terminal.actual"), hint: isMac ? "⌘0" : "Ctrl 0", action: () => setFontSize(13) },
           ],
         },
       ])

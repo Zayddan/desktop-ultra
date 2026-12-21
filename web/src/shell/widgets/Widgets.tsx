@@ -19,6 +19,7 @@ import {
 } from "../../widgets";
 import { MENUBAR_H } from "../../wm/store";
 import { BUILTIN_WIDGETS, NOTE_COLORS, type BuiltinWidget } from "./builtin";
+import { t } from "../../i18n";
 
 interface Source {
   key: string;
@@ -36,7 +37,7 @@ interface WidgetKind {
   installed?: { app: AppInfo; entry: string; id: string };
 }
 
-const DATETIME: Source = { key: "datetime", name: "Date & Time", icon: (size) => <ClockAppIcon size={size} /> };
+const DATETIME: Source = { key: "datetime", name: t("settings.panes.clock"), icon: (size) => <ClockAppIcon size={size} /> };
 
 function sourceOf(key: string): Source | null {
   if (key === "datetime") return DATETIME;
@@ -186,14 +187,14 @@ function startDrag(
 function widgetMenu(w: WidgetInst, k: WidgetKind): MenuItem[] {
   const items: MenuItem[] = [];
   const open = k.builtin?.open;
-  if (open) items.push({ label: `Open ${k.source.name}`, action: () => open(w) }, "separator");
+  if (open) items.push({ label: t("widgets.open", { name: k.source.name }), action: () => open(w) }, "separator");
   if (k.sizes.length > 1) {
     for (const s of k.sizes) items.push({ label: SIZE_NAMES[s], checked: w.size === s, action: () => resizeWidget(w.id, s) });
     items.push("separator");
   }
   const extra = k.builtin?.menu?.(w, (c) => setWidgetConfig(w.id, c)) ?? [];
   if (extra.length) items.push(...extra, "separator");
-  items.push({ label: "Edit Widgets…", action: () => setEditingWidgets(true) }, { label: "Remove Widget", action: () => removeWidget(w.id) });
+  items.push({ label: t("menubar.editWidgets"), action: () => setEditingWidgets(true) }, { label: t("widgets.remove"), action: () => removeWidget(w.id) });
   return items;
 }
 
@@ -247,7 +248,7 @@ export function WidgetLayer() {
                 </Show>
               </div>
               <Show when={editingWidgets()}>
-                <button class="widget-remove" title="Remove Widget" onClick={() => removeWidget(w().id)}>
+                <button class="widget-remove" title={t("widgets.remove")} onClick={() => removeWidget(w().id)}>
                   <svg viewBox="0 0 16 16" width="10" height="10">
                     <path d="M3 8h10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
                   </svg>
@@ -308,7 +309,7 @@ function WidgetGallery() {
   return (
     <div class="widget-gallery" onContextMenu={(e) => e.preventDefault()}>
       <div class="wgal-side">
-        <div class="wgal-heading">Widgets</div>
+        <div class="wgal-heading">{t("widgets.title")}</div>
         <button class={["wgal-source", { active: source() === null }]} onClick={() => setSource(null)}>
           <span class="wgal-all">
             <svg viewBox="0 0 20 20" width="14" height="14">
@@ -317,7 +318,7 @@ function WidgetGallery() {
               <rect x="2" y="11" width="16" height="7" rx="2" fill="currentColor" />
             </svg>
           </span>
-          All Widgets
+          {t("widgets.all")}
         </button>
         <For each={sources()} keyed={(s) => s.key}>
           {(s) => (
@@ -341,7 +342,7 @@ function WidgetGallery() {
                     ref={card}
                     class="wgal-preview"
                     style={{ width: `${px().w * PREVIEW_SCALE}px`, height: `${px().h * PREVIEW_SCALE}px` }}
-                    title="Click or drag to add"
+                    title={t("widgets.clickToAdd")}
                     onPointerDown={(e) => {
                       const r = card!.getBoundingClientRect();
                       // the widget grows to its real size under the pointer
@@ -384,9 +385,9 @@ function WidgetGallery() {
           </For>
         </div>
         <div class="wgal-foot">
-          <span class="wgal-hint">Click a widget to add it, or drag it where you want it. Drag widgets on the desktop to move them.</span>
+          <span class="wgal-hint">{t("widgets.hint")}</span>
           <button class="btn btn-primary" onClick={() => setEditingWidgets(false)}>
-            Done
+            {t("common.done")}
           </button>
         </div>
       </div>

@@ -2,6 +2,7 @@
 // square, the hue on a bar, the hex code, and the browser's eyedropper when
 // it has one.
 import { createSignal, onSettled, Show, untrack } from "solid-js";
+import { t } from "../i18n";
 
 interface Hsv {
   h: number; // 0-360
@@ -119,7 +120,7 @@ export function ColorPicker(props: { value: string; onChange: (hex: string) => v
   const hueColor = () => `hsl(${hsv().h} 100% 50%)`;
 
   return (
-    <div class="color-picker" ref={panel} role="dialog" aria-label="Choose a color">
+    <div class="color-picker" ref={panel} role="dialog" aria-label={t("colorpicker.choose")}>
       <div class="cp-square" style={{ "background-color": hueColor() }} onPointerDown={onSquare}>
         <span
           class="cp-thumb"
@@ -136,14 +137,14 @@ export function ColorPicker(props: { value: string; onChange: (hex: string) => v
           value={text()}
           spellcheck={false}
           maxlength={7}
-          aria-label="Hex color"
+          aria-label={t("colorpicker.hex")}
           onInput={(e) => typed(e.currentTarget.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") props.onClose();
           }}
         />
         <Show when={dropper}>
-          <button class="btn btn-small cp-dropper" title="Pick a Color on Screen" onClick={pick}>
+          <button class="btn btn-small cp-dropper" title={t("colorpicker.eyedropper")} onClick={pick}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M14.5 5.5l4 4M17 3l4 4-3 3-4-4zM14 6l-9.3 9.3a2 2 0 0 0-.5 1L3 21l4.7-1.2a2 2 0 0 0 1-.5L18 10" />
             </svg>

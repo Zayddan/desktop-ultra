@@ -3,13 +3,14 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { api, type AlertRule, type AlertRuleKey, type AlertRules, type AlertsState, type WebhookFormat } from "../api";
 import { withAdmin } from "../admin";
-import { openAlert } from "../alerts";
+import { alertText, openAlert } from "../alerts";
 import { session, uiPrefs } from "../state";
 import type { AppId } from "../wm/store";
 import { errText, Hero, Switch, TextInput, Tile } from "../ui/form";
 import { G } from "../ui/glyphs";
 import { confirmAction, toast } from "../ui/overlays";
 import { inString, PLACEHOLDERS, render, sample, STARTER } from "./webhookmessage";
+import { locale, t } from "../i18n";
 
 const FORMATS: { id: WebhookFormat; label: string }[] = [
   { id: "slack", label: "Slack" },
@@ -19,10 +20,10 @@ const FORMATS: { id: WebhookFormat; label: string }[] = [
 ];
 
 const FORMAT_HINT: Record<WebhookFormat, string> = {
-  slack: "An incoming webhook address from your Slack workspace.",
-  discord: "A channel's webhook address, from its Integrations settings.",
-  ntfy: "A topic address, such as https://ntfy.sh/your-secret-topic: alerts arrive as push notifications on your phone.",
-  json: "Any address that accepts a JSON POST. Send the standard message, or write the one the service expects.",
+  slack: t("alerts.hintSlack"),
+  discord: t("alerts.hintDiscord"),
+  ntfy: t("alerts.hintNtfy"),
+  json: t("alerts.hintJson"),
 };
 
 function guessFormat(url: string): WebhookFormat | null {
@@ -49,27 +50,27 @@ interface RuleInfo {
 
 const SECTIONS: { title: string; rules: RuleInfo[] }[] = [
   {
-    title: "System",
+    title: t("alerts.system"),
     rules: [
-      { key: "cpu", title: "High CPU", hint: "The processor stays busy.", thresholds: [70, 80, 90, 95], minutes: [5, 10, 15, 30, 60] },
-      { key: "memory", title: "Memory running out", hint: "Programs use most of the memory.", thresholds: [70, 80, 90, 95], minutes: [5, 10, 15, 30, 60] },
-      { key: "disk", title: "Disk filling up", hint: "A disk or partition is nearly full.", thresholds: [80, 85, 90, 95] },
+      { key: "cpu", title: t("alerts.cpu"), hint: t("alerts.cpuHint"), thresholds: [70, 80, 90, 95], minutes: [5, 10, 15, 30, 60] },
+      { key: "memory", title: t("alerts.memory"), hint: t("alerts.memoryHint"), thresholds: [70, 80, 90, 95], minutes: [5, 10, 15, 30, 60] },
+      { key: "disk", title: t("alerts.disk"), hint: t("alerts.diskHint"), thresholds: [80, 85, 90, 95] },
     ],
   },
   {
-    title: "Services and containers",
+    title: t("alerts.servicesContainers"),
     rules: [
-      { key: "services", title: "A service fails", hint: "A systemd service crashes or can't start." },
-      { key: "containers", title: "A container stops on an error", hint: "It exits with an error, restarts over and over, or turns unhealthy. One you stop is left alone." },
-      { key: "images", title: "A container image has a newer version", hint: "For running containers, the registry is asked every 6 hours." },
+      { key: "services", title: t("alerts.service"), hint: t("alerts.serviceHint") },
+      { key: "containers", title: t("alerts.container"), hint: t("alerts.containerHint") },
+      { key: "images", title: t("alerts.image"), hint: t("alerts.imageHint") },
     ],
   },
   {
-    title: "Updates",
+    title: t("alerts.updates"),
     rules: [
-      { key: "security", title: "Security updates", hint: "Fixes for vulnerabilities are ready to install." },
-      { key: "updates", title: "Any update", hint: "Every package with a newer version, not only security fixes." },
-      { key: "reboot", title: "A restart is needed", hint: "An update only takes effect after the server restarts." },
+      { key: "security", title: t("alerts.security"), hint: t("alerts.securityHint") },
+      { key: "updates", title: t("alerts.any"), hint: t("alerts.anyHint") },
+      { key: "reboot", title: t("alerts.reboot"), hint: t("alerts.rebootHint") },
     ],
   },
 ];
@@ -85,10 +86,10 @@ function ruleOf(id: string): AlertRuleKey {
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const clock = (t: number) =>
-  new Intl.DateTimeFormat("en", { weekday: "short", hour: uiPrefs.clock24 ? "2-digit" : "numeric", minute: "2-digit", hourCycle: uiPrefs.clock24 ? "h23" : "h12" }).format(t);
-const ago = (t: number, now: number) => {
-  const m = Math.round((now - t) / 60_000);
-  return m < 1 ? "just now" : m === 1 ? "a minute ago" : m < 60 ? `${m} minutes ago` : `on ${clock(t)}`;
+  new Intl.DateTimeFormat(locale(), { weekday: "short", hour: uiPrefs.clock24 ? "2-digit" : "numeric", minute: "2-digit", hourCycle: uiPrefs.clock24 ? "h23" : "h12" }).format(t);
+const ago = (ms: number, now: number) => {
+  const m = Math.round((now - ms) / 60_000);
+  return m < 1 ? t("alerts.justNow") : m < 60 ? t("alerts.minutesAgo", { count: m }) : t("alerts.onDay", { time: clock(ms) });
 };
 
 export function AlertSettings() {
@@ -156,10 +157,10 @@ export function AlertSettings() {
     return m;
   });
 
-  const host = () => session()?.hostname ?? "the server";
+  const host = () => session()?.hostname ?? t("alerts.theServer");
 
   return (
-    <div class="settings-scroll al-page" aria-label="Alerts">
+    <div class="settings-scroll al-page" aria-label={t("alerts.title")}>
       <Summary state={state()} error={loadError()} now={now()} host={host()} />
 
       <For each={SECTIONS}>
@@ -175,19 +176,19 @@ export function AlertSettings() {
         )}
       </For>
       <p class={["pref-note al-note", { err: !!rulesError() }]}>
-        {rulesError() || `Checked every 2 minutes on ${host()}, even when no one is signed in. These settings apply to everyone and need administrative access to change.`}
+        {rulesError() || t("alerts.checkedNote", { host: host() })}
       </p>
 
       <section class="pref-group">
-        <h3 class="pref-title">Send alerts to</h3>
+        <h3 class="pref-title">{t("alerts.sendTo")}</h3>
         <div class="pref-box">
           <div class="al-rule">
             <Tile glyph={G.menubar} />
             <div class="al-rule-text">
-              <strong>Menu bar</strong>
-              <small>A warning sign next to the clock, for everyone signed in.</small>
+              <strong>{t("alerts.menuBar")}</strong>
+              <small>{t("alerts.menuBarHint")}</small>
             </div>
-            <span class="al-always">Always</span>
+            <span class="al-always">{t("server.always")}</span>
           </div>
           <BrowserRow />
           <WebhookRow state={state()} now={now()} reload={load} />
@@ -201,16 +202,16 @@ function Summary(props: { state: AlertsState | null; error: string; now: number;
   const list = () => props.state?.alerts ?? [];
   const title = () => {
     const n = list().length;
-    if (!props.state) return props.error ? "Alerts can't be read" : "Checking…";
-    if (!props.state.checked) return "Checking…";
-    return n === 0 ? "Everything looks fine" : n === 1 ? "1 thing needs attention" : `${n} things need attention`;
+    if (!props.state) return props.error ? t("alerts.cantRead") : t("admin.checking");
+    if (!props.state.checked) return t("admin.checking");
+    return n === 0 ? t("alerts.allFine") : t("alerts.needAttention", { count: n });
   };
   return (
     <Hero
       glyph={list().length ? G.warn : G.ok}
       tone={list().length ? "err" : props.state?.checked ? "ok" : "off"}
       title={title()}
-      subtitle={props.error || (props.state?.checkedAt ? `${props.host} was checked ${ago(props.state.checkedAt, props.now)}.` : `Looking at ${props.host}.`)}
+      subtitle={props.error || (props.state?.checkedAt ? t("alerts.wasChecked", { host: props.host, ago: ago(props.state.checkedAt, props.now) }) : t("alerts.lookingAt", { host: props.host }))}
     >
       <Show when={list().length}>
         <ul class="al-firing">
@@ -218,9 +219,9 @@ function Summary(props: { state: AlertsState | null; error: string; now: number;
             {(a) => (
               <li>
                 <span class={["dot", a.critical ? "err" : "warn"]} />
-                <span class="al-firing-text">{a.text}</span>
+                <span class="al-firing-text">{alertText(a)}</span>
                 <button class="btn btn-small" onClick={() => openAlert({ ...a, app: a.app as AppId })}>
-                  Open
+                  {t("common.open")}
                 </button>
               </li>
             )}
@@ -240,17 +241,17 @@ function RuleRow(props: { info: RuleInfo; rule: AlertRule | undefined; firing: n
         <strong>
           {props.info.title}
           <Show when={props.firing && on()}>
-            <span class="al-now">{props.firing > 1 ? `${props.firing} now` : "Now"}</span>
+            <span class="al-now">{props.firing > 1 ? t("alerts.nNow", { n: props.firing }) : t("alerts.now")}</span>
           </Show>
         </strong>
         <small>{props.info.hint}</small>
         <Show when={on() && props.info.thresholds}>
           <div class="al-params">
-            <span>{props.info.key === "disk" ? "When more than" : "Above"}</span>
+            <span>{props.info.key === "disk" ? t("alerts.whenMore") : t("alerts.above")}</span>
             <Pick value={props.rule?.threshold ?? 90} options={props.info.thresholds!} label={(v) => `${v}%`} onChange={(v) => props.onChange({ threshold: v })} />
-            <Show when={props.info.minutes} fallback={<span>full</span>}>
-              <span>for</span>
-              <Pick value={props.rule?.minutes ?? 10} options={props.info.minutes!} label={(v) => (v === 60 ? "1 hour" : `${v} minutes`)} onChange={(v) => props.onChange({ minutes: v })} />
+            <Show when={props.info.minutes} fallback={<span>{t("alerts.full")}</span>}>
+              <span>{t("alerts.for")}</span>
+              <Pick value={props.rule?.minutes ?? 10} options={props.info.minutes!} label={(v) => (v === 60 ? t("server.hours", { count: 1 }) : t("server.minutes", { count: v }))} onChange={(v) => props.onChange({ minutes: v })} />
             </Show>
           </div>
         </Show>
@@ -274,20 +275,20 @@ function BrowserRow() {
   const [perm, setPerm] = createSignal("Notification" in window ? Notification.permission : "unsupported");
   const hint = () =>
     perm() === "granted"
-      ? "When this tab is in the background, alerts also show as notifications."
+      ? t("alerts.bgOn")
       : perm() === "denied"
-        ? "Blocked: allow notifications for this site in the browser's settings."
+        ? t("alerts.blocked")
         : perm() === "unsupported"
-          ? "This browser has no notifications."
-          : "Get a notification when this tab is in the background.";
+          ? t("alerts.noNotif")
+          : t("alerts.bgHint");
   return (
     <div class="al-rule">
       <Tile glyph={G.bell} tone={perm() === "granted" ? undefined : "off"} />
       <div class="al-rule-text">
-        <strong>This browser</strong>
+        <strong>{t("alerts.thisBrowser")}</strong>
         <small>{hint()}</small>
       </div>
-      <Show when={perm() === "default"} fallback={<span class="al-always">{perm() === "granted" ? "On" : "Off"}</span>}>
+      <Show when={perm() === "default"} fallback={<span class="al-always">{perm() === "granted" ? t("alerts.on") : t("alerts.off")}</span>}>
         <button
           class="btn btn-small"
           onClick={async () => {
@@ -295,7 +296,7 @@ function BrowserRow() {
             setPerm(Notification.permission);
           }}
         >
-          Allow…
+          {t("alerts.allow")}
         </button>
       </Show>
     </div>
@@ -328,9 +329,9 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
 
   const pill = (): { tone: "ok" | "err" | ""; text: string } => {
     const h = hook();
-    if (!h?.set) return { tone: "", text: "Not set up" };
-    if (h.lastError) return { tone: "err", text: "Failing" };
-    return { tone: "ok", text: h.lastSent ? `Sent ${ago(h.lastSent, props.now)}` : "Ready" };
+    if (!h?.set) return { tone: "", text: t("alerts.notSetUp") };
+    if (h.lastError) return { tone: "err", text: t("alerts.failing") };
+    return { tone: "ok", text: h.lastSent ? t("alerts.sentAgo", { ago: ago(h.lastSent, props.now) }) : t("alerts.ready") };
   };
 
   function typeUrl(v: string) {
@@ -398,18 +399,18 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
     run("save", async () => {
       await api.setAlertWebhook({ url: url().trim(), format: fmt(), resolved: res(), template: sentTemplate(), headers: sentHeaders() });
       close();
-      toast("Alerts will be sent to the webhook");
+      toast(t("alerts.saved"));
       await props.reload();
     });
 
   const test = () =>
     run("test", async () => {
       await api.testAlertWebhook({ url: url().trim(), format: fmt(), template: sentTemplate(), headers: sentHeaders() });
-      toast("Test sent: check that it arrived");
+      toast(t("alerts.testSent"));
     });
 
   async function remove() {
-    if (!(await confirmAction("Stop sending alerts to the webhook?", "Its address, message and headers are forgotten. Alerts still show in the menu bar.", "Remove", true))) return;
+    if (!(await confirmAction(t("alerts.removeTitle"), t("alerts.removeText"), t("common.remove"), true))) return;
     run("remove", async () => {
       await api.setAlertWebhook({ url: "", format: fmt(), resolved: false, clear: true });
       close();
@@ -427,11 +428,11 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
       <div class="al-rule">
         <Tile glyph={G.link} tone={hook()?.set ? undefined : "off"} />
         <div class="al-rule-text">
-          <strong>Webhook</strong>
+          <strong>{t("alerts.webhook")}</strong>
           <small>
-            <Show when={hook()?.set} fallback="A chat channel, your phone or any service, sent by the server itself.">
+            <Show when={hook()?.set} fallback={t("alerts.webhookHint")}>
               {FORMATS.find((f) => f.id === hook()?.format)?.label}
-              {hook()?.custom ? " (custom message)" : ""} · <span class="al-mono">{hook()?.host}</span>
+              {hook()?.custom ? " " + t("alerts.customMsg") : ""} · <span class="al-mono">{hook()?.host}</span>
             </Show>
           </small>
         </div>
@@ -441,7 +442,7 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
         </span>
         <Show when={!open()}>
           <button class="btn btn-small" onClick={edit}>
-            {hook()?.set ? "Edit…" : "Set Up…"}
+            {hook()?.set ? t("users.edit") : t("alerts.setUp")}
           </button>
         </Show>
       </div>
@@ -464,26 +465,26 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
             onInput={typeUrl}
             mono
             autofocus
-            placeholder={hook()?.set ? "Paste a new address to replace the saved one" : fmt() === "ntfy" ? "https://ntfy.sh/…" : "https://…"}
+            placeholder={hook()?.set ? t("alerts.replacePh") : fmt() === "ntfy" ? "https://ntfy.sh/…" : "https://…"}
           />
-          <small class="al-hint">{FORMAT_HINT[fmt()]} The address is a secret: once saved it is never shown again.</small>
+          <small class="al-hint">{FORMAT_HINT[fmt()]} {t("alerts.secretNote")}</small>
 
           <Show when={fmt() === "json"}>
             <div class="al-field">
               <div class="al-field-head">
-                <span>Message</span>
+                <span>{t("alerts.message")}</span>
                 <div class="segmented segmented-text">
                   <button class={{ on: !custom() }} onClick={() => setCustom(false)}>
-                    Standard
+                    {t("alerts.standard")}
                   </button>
                   <button class={{ on: custom() }} onClick={() => setCustom(true)}>
-                    Custom
+                    {t("alerts.custom")}
                   </button>
                 </div>
               </div>
               <Show
                 when={custom()}
-                fallback={<small class="al-hint">Fields: host, title, text, critical, resolved, alerts, url and time. Choose Custom for a service that expects its own.</small>}
+                fallback={<small class="al-hint">{t("alerts.fieldsHint")}</small>}
               >
                 <textarea
                   ref={area}
@@ -492,12 +493,12 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
                   spellcheck={false}
                   value={template()}
                   onInput={(e) => setTemplate(e.currentTarget.value)}
-                  aria-label="Message"
+                  aria-label={t("alerts.message")}
                 />
-                <div class="al-chips" aria-label="Placeholders">
+                <div class="al-chips" aria-label={t("alerts.placeholders")}>
                   <For each={PLACEHOLDERS}>
                     {(p) => (
-                      <button class="al-chip" title={`${p.hint}${p.text ? " (text, between quotes)" : " (a JSON value)"}`} onClick={() => insert(p.name, p.text)}>
+                      <button class="al-chip" title={`${t(`alerts.ph.${p.name}`)} ${p.text ? t("alerts.phText") : t("alerts.phJson")}`} onClick={() => insert(p.name, p.text)}>
                         {`{{${p.name}}}`}
                       </button>
                     )}
@@ -507,7 +508,7 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
                   {(pv) => (
                     <Show when={"body" in pv()} fallback={<p class="al-webhook-err">{(pv() as { error: string }).error}</p>}>
                       <div class="al-preview">
-                        <span>Preview, for a container that stopped</span>
+                        <span>{t("alerts.previewTitle")}</span>
                         <pre>{(pv() as { body: string }).body}</pre>
                       </div>
                     </Show>
@@ -520,7 +521,7 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
           <Show when={fmt() === "json" || fmt() === "ntfy"}>
             <div class="al-field">
               <div class="al-field-head">
-                <span>Extra headers</span>
+                <span>{t("alerts.headers")}</span>
               </div>
               <textarea
                 class="input mono al-code"
@@ -529,15 +530,15 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
                 placeholder="Authorization: Bearer …"
                 value={headers()}
                 onInput={(e) => setHeaders(e.currentTarget.value)}
-                aria-label="Extra headers"
+                aria-label={t("alerts.headers")}
               />
-              <small class="al-hint">One per line, as Name: value. For a token the service asks for.</small>
+              <small class="al-hint">{t("alerts.headersHint")}</small>
             </div>
           </Show>
 
           <label class="al-check">
-            <Switch on={res()} onChange={setResolved} label="Also tell when a problem is resolved" />
-            <span>Also tell when a problem is resolved</span>
+            <Switch on={res()} onChange={setResolved} label={t("alerts.resolved")} />
+            <span>{t("alerts.resolved")}</span>
           </label>
           <Show when={error()}>
             <p class="al-webhook-err">{error()}</p>
@@ -545,7 +546,7 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
           <div class="al-actions">
             <Show when={hook()?.set}>
               <button class="btn btn-small" disabled={!!busy()} onClick={remove}>
-                Remove…
+                {t("alerts.removeEllipsis")}
               </button>
             </Show>
             <span class="toolbar-spacer" />
@@ -553,10 +554,10 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
               Cancel
             </button>
             <button class="btn btn-small" disabled={!!busy() || invalid() || (!url().trim() && !hook()?.set)} onClick={test}>
-              {busy() === "test" ? "Sending…" : "Send Test"}
+              {busy() === "test" ? t("alerts.sending") : t("alerts.sendTest")}
             </button>
             <button class="btn btn-small btn-primary" disabled={!!busy() || invalid() || !changed()} onClick={save}>
-              {busy() === "save" ? "Saving…" : "Save"}
+              {busy() === "save" ? t("editor.saving") : t("common.save")}
             </button>
           </div>
         </div>

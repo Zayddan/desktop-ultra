@@ -4,6 +4,7 @@
 // out of the Dock goes "poof".
 import { createSignal, Show } from "solid-js";
 import { findApp, inDock, keepInDock, setDock, dockKeys } from "../applist";
+import { t } from "../i18n";
 
 export type DragSource = "dock" | "apps" | "desktop";
 
@@ -181,7 +182,7 @@ export function AppDragGhost() {
           <div class={["app-ghost", d().phase, { removing: d().removing }]} style={style()}>
             {app()?.icon(100, "app-ghost-svg")}
             <Show when={d().removing && d().phase === "drag"}>
-              <span class="app-ghost-tip">Remove</span>
+              <span class="app-ghost-tip">{t("common.remove")}</span>
             </Show>
           </div>
         );

@@ -6,7 +6,8 @@ import { api, isImage } from "../api";
 import { resetDock } from "../applist";
 import { upload } from "../fileops";
 import { ColorPicker } from "../ui/colorpicker";
-import { ACCENTS, accentHex, accentName, homeDir, regionWeekStart, setTheme, setUiPref, setWallpaper, uiPrefs, type Theme, type WeekStart } from "../state";
+import { ACCENTS, accentHex, accentName, homeDir, regionWeekStart, setLanguage, setTheme, setUiPref, setWallpaper, uiPrefs, type Theme, type WeekStart } from "../state";
+import { LOCALES, locale, resolveLocale, t, type LanguagePref } from "../i18n";
 import { customId, isCustomWallpaper, wallpaperClass, wallpaperDir, wallpaperName, wallpaperStyle, WALLPAPERS } from "../shell/wallpapers";
 import { Group, Hero, Row, Switch } from "../ui/form";
 import { G } from "../ui/glyphs";
@@ -21,15 +22,16 @@ import { launch } from "./registry";
 import { pickFile } from "../ui/filepicker";
 import { editMenu, useMenus } from "../wm/menus";
 
-type Pane = "appearance" | "wallpaper" | "dock" | "clock" | "alerts" | "server";
+type Pane = "appearance" | "wallpaper" | "dock" | "language" | "clock" | "alerts" | "server";
 
 const PANES: { id: Pane; label: string; color: string; glyph: string }[] = [
-  { id: "appearance", label: "Appearance", color: "var(--accent)", glyph: "M12 3a9 9 0 1 0 0 18V3z" },
-  { id: "wallpaper", label: "Wallpaper", color: "#14a8a0", glyph: "M4 17l5-6 4 4 3-3 4 5zM8.5 8.5a1.5 1.5 0 1 0 .1 0" },
-  { id: "dock", label: "Dock", color: "#0a84ff", glyph: "M3 16h18v4H3zM6 12h3v3H6zM10.5 12h3v3h-3zM15 12h3v3h-3z" },
-  { id: "clock", label: "Date & Time", color: "#f57c00", glyph: "M12 4a8 8 0 1 0 .1 0M12 8v4l3 2" },
-  { id: "alerts", label: "Alerts", color: "#e5484d", glyph: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" },
-  { id: "server", label: "Server", color: "#7a7d85", glyph: "M4 5h16v6H4zM4 13h16v6H4zM7 8h.1M7 16h.1" },
+  { id: "appearance", label: t("settings.panes.appearance"), color: "var(--accent)", glyph: "M12 3a9 9 0 1 0 0 18V3z" },
+  { id: "wallpaper", label: t("settings.panes.wallpaper"), color: "#14a8a0", glyph: "M4 17l5-6 4 4 3-3 4 5zM8.5 8.5a1.5 1.5 0 1 0 .1 0" },
+  { id: "dock", label: t("settings.panes.dock"), color: "#0a84ff", glyph: "M3 16h18v4H3zM6 12h3v3H6zM10.5 12h3v3h-3zM15 12h3v3h-3z" },
+  { id: "language", label: t("settings.panes.language"), color: "#3a7bd5", glyph: "M12 3a9 9 0 1 0 .01 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" },
+  { id: "clock", label: t("settings.panes.clock"), color: "#f57c00", glyph: "M12 4a8 8 0 1 0 .1 0M12 8v4l3 2" },
+  { id: "alerts", label: t("settings.panes.alerts"), color: "#e5484d", glyph: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" },
+  { id: "server", label: t("settings.panes.server"), color: "#7a7d85", glyph: "M4 5h16v6H4zM4 13h16v6H4zM7 8h.1M7 16h.1" },
 ];
 
 export default function SettingsApp(props: { win: WinState }) {
@@ -44,7 +46,7 @@ export default function SettingsApp(props: { win: WinState }) {
 
   useMenus(() => props.win, () => [
     editMenu(),
-    { label: "View", items: () => PANES.map((p) => ({ label: p.label, checked: pane() === p.id, action: () => setPane(p.id) })) },
+    { label: t("menus.view"), items: () => PANES.map((p) => ({ label: p.label, checked: pane() === p.id, action: () => setPane(p.id) })) },
   ]);
 
   return (
@@ -78,6 +80,9 @@ export default function SettingsApp(props: { win: WinState }) {
         <Show when={pane() === "dock"}>
           <DockPane />
         </Show>
+        <Show when={pane() === "language"}>
+          <LanguagePane />
+        </Show>
         <Show when={pane() === "clock"}>
           <ClockPane />
         </Show>
@@ -104,14 +109,18 @@ function PaneScroll(props: { title: string; children: JSX.Element }) {
 function AppearancePane() {
   const [picking, setPicking] = createSignal(false);
   const themes: { id: Theme; label: string; icon: () => JSX.Element }[] = [
-    { id: "light", label: "Light", icon: () => <IconSun size={16} /> },
-    { id: "dark", label: "Dark", icon: () => <IconMoon size={16} /> },
-    { id: "auto", label: "Automatic", icon: () => <IconAuto size={16} /> },
+    { id: "light", label: t("settings.appearance.light"), icon: () => <IconSun size={16} /> },
+    { id: "dark", label: t("settings.appearance.dark"), icon: () => <IconMoon size={16} /> },
+    { id: "auto", label: t("settings.appearance.auto"), icon: () => <IconAuto size={16} /> },
   ];
   return (
-    <PaneScroll title="Appearance">
-      <Hero glyph={G.palette} title="Appearance" subtitle={`${uiPrefs.theme === "auto" ? "Automatic" : uiPrefs.theme === "dark" ? "Dark" : "Light"} theme · ${accentName()} accent. Saved with your account, so every device looks the same.`} />
-      <Group title="Theme" note="Automatic follows your device's light or dark setting.">
+    <PaneScroll title={t("settings.panes.appearance")}>
+      <Hero
+        glyph={G.palette}
+        title={t("settings.panes.appearance")}
+        subtitle={t("settings.appearance.hero", { theme: themes.find((x) => x.id === uiPrefs.theme)!.label, accent: accentName() })}
+      />
+      <Group title={t("settings.appearance.theme")} note={t("settings.appearance.themeNote")}>
         <div class="theme-cards">
           <For each={themes} keyed={(t) => t.id}>
             {(t) => (
@@ -130,7 +139,7 @@ function AppearancePane() {
           </For>
         </div>
       </Group>
-      <Group title="Accent color" note="Buttons, selections and highlights.">
+      <Group title={t("settings.appearance.accent")} note={t("settings.appearance.accentNote")}>
         <div class="accent-row">
           <For each={Object.entries(ACCENTS)} keyed={([k]) => k}>
             {(a) => (
@@ -147,8 +156,8 @@ function AppearancePane() {
             <button
               class={["accent-swatch", "accent-custom", { on: !ACCENTS[uiPrefs.accent] }]}
               style={ACCENTS[uiPrefs.accent] ? undefined : { background: accentHex() }}
-              title="Custom Color…"
-              aria-label="Custom Color"
+              title={t("settings.appearance.customColor") + "…"}
+              aria-label={t("settings.appearance.customColor")}
               aria-expanded={picking() ? "true" : "false"}
               data-color-picker-toggle
               onClick={() => setPicking((v) => !v)}
@@ -202,11 +211,11 @@ function WallpaperPane() {
   }
 
   async function choosePicture() {
-    const p = await pickFile({ title: "Choose a Picture", confirm: "Use as Wallpaper", accept: isImage });
+    const p = await pickFile({ title: t("settings.wallpaper.choose"), confirm: t("settings.wallpaper.use"), accept: isImage });
     if (!p) return;
     try {
       const st = await api.stat(p);
-      if (st.dir || !isImage(st)) return toast("That's not an image file.");
+      if (st.dir || !isImage(st)) return toast(t("settings.wallpaper.notImage"));
       addPicture(st.path);
     } catch (e) {
       toastError(e);
@@ -223,7 +232,7 @@ function WallpaperPane() {
   }
 
   return (
-    <PaneScroll title="Wallpaper">
+    <PaneScroll title={t("settings.panes.wallpaper")}>
       <Hero
         media={
           <span class={["wp-current-preview", wallpaperClass(uiPrefs.wallpaper)]}>
@@ -231,18 +240,18 @@ function WallpaperPane() {
           </span>
         }
         title={wallpaperName(uiPrefs.wallpaper)}
-        subtitle={isCustomWallpaper(uiPrefs.wallpaper) ? "A picture of your own." : "Built-in wallpapers change with light and dark appearance."}
+        subtitle={isCustomWallpaper(uiPrefs.wallpaper) ? t("settings.wallpaper.own") : t("settings.wallpaper.builtIn")}
       >
         <div class="wp-actions">
           <button class="btn btn-small btn-primary" disabled={busy()} onClick={uploadPicture}>
-            {busy() ? "Uploading…" : "Add Picture…"}
+            {busy() ? t("settings.wallpaper.uploading") : t("settings.wallpaper.add")}
           </button>
           <button class="btn btn-small" onClick={choosePicture}>
-            Choose a Picture on This Server…
+            {t("settings.wallpaper.onServer")}
           </button>
         </div>
       </Hero>
-      <Group title="Wallpapers" note={<>Uploaded pictures are kept in ~/.local/share/desktop-ultra/wallpapers. You can also right-click an image in Files and choose “Set as Wallpaper”.</>}>
+      <Group title={t("settings.wallpaper.all")} note={t("settings.wallpaper.note", { dir: "~/.local/share/desktop-ultra/wallpapers" })}>
       <div class="wp-grid">
         <For each={all()}>
           {(id) => (
@@ -252,7 +261,7 @@ function WallpaperPane() {
               </button>
               <span class="wp-tile-name">{wallpaperName(id)}</span>
               <Show when={isCustomWallpaper(id)}>
-                <button class="wp-remove" title="Remove from wallpapers" aria-label="Remove" onClick={() => removePicture(id)}>
+                <button class="wp-remove" title={t("settings.wallpaper.remove")} aria-label={t("common.remove")} onClick={() => removePicture(id)}>
                   ×
                 </button>
               </Show>
@@ -267,29 +276,29 @@ function WallpaperPane() {
 
 function DockPane() {
   return (
-    <PaneScroll title="Dock">
-      <Hero glyph={G.dock} title="Dock" subtitle="Your apps along the bottom of the screen. Changes apply at once, on every device you sign in from." />
-      <Group title="Look">
-        <Row label="Size" icon={G.dock}>
+    <PaneScroll title={t("settings.panes.dock")}>
+      <Hero glyph={G.dock} title={t("settings.panes.dock")} subtitle={t("settings.dock.hero")} />
+      <Group title={t("settings.dock.look")}>
+        <Row label={t("settings.dock.size")} icon={G.dock}>
           <div class="slider-row">
-            <span class="muted">Small</span>
+            <span class="muted">{t("settings.dock.small")}</span>
             <input type="range" min="36" max="72" step="2" value={uiPrefs.dockSize} onInput={(e) => setUiPref("dockSize", +e.currentTarget.value)} />
-            <span class="muted">Large</span>
+            <span class="muted">{t("settings.dock.large")}</span>
           </div>
         </Row>
-        <Row label="Magnification" hint="Icons grow under the pointer." icon={G.zoom} tone={uiPrefs.dockMagnify ? undefined : "off"}>
-          <Switch on={uiPrefs.dockMagnify} onChange={(v) => setUiPref("dockMagnify", v)} label="Magnification" />
+        <Row label={t("settings.dock.magnify")} hint={t("settings.dock.magnifyHint")} icon={G.zoom} tone={uiPrefs.dockMagnify ? undefined : "off"}>
+          <Switch on={uiPrefs.dockMagnify} onChange={(v) => setUiPref("dockMagnify", v)} label={t("settings.dock.magnify")} />
         </Row>
       </Group>
-      <Group title="Apps in the Dock" note="Drag an icon to move it, drag it out of the Dock to remove it, or drag an app from the Apps window into the Dock.">
-        <Row label="Choose apps" hint="Every app installed, to add to the Dock." icon={G.grid}>
+      <Group title={t("settings.dock.apps")} note={t("settings.dock.appsNote")}>
+        <Row label={t("settings.dock.choose")} hint={t("settings.dock.chooseHint")} icon={G.grid}>
           <button class="btn btn-small" onClick={() => launch("apps")}>
-            Open Apps
+            {t("settings.dock.openApps")}
           </button>
         </Row>
-        <Row label="Default apps and order" hint="Put back the apps the Dock started with." icon={G.reset}>
+        <Row label={t("settings.dock.defaults")} hint={t("settings.dock.defaultsHint")} icon={G.reset}>
           <button class="btn btn-small" onClick={resetDock}>
-            Restore Default Dock
+            {t("settings.dock.restore")}
           </button>
         </Row>
       </Group>
@@ -297,7 +306,35 @@ function DockPane() {
   );
 }
 
-const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** 0 Sunday … 6 Saturday, in the interface's language (7 January 2024 was a Sunday) */
+const dayName = (d: number) => new Intl.DateTimeFormat(locale(), { weekday: "long" }).format(new Date(2024, 0, 7 + d));
+
+function LanguagePane() {
+  const auto = LOCALES.find((l) => l.id === resolveLocale("auto"))!.name;
+  return (
+    <PaneScroll title={t("settings.panes.language")}>
+      <Hero glyph={G.globe} title={t("settings.panes.language")} subtitle={t("settings.language.hero")} />
+      <Group title={t("settings.language.language")} note={t("settings.language.note")}>
+        <Row label={t("settings.language.interface")} icon={G.globe}>
+          <select class="select" value={uiPrefs.language} onChange={(e) => setLanguage(e.currentTarget.value as LanguagePref)}>
+            <option value="auto">{t("settings.language.auto", { language: auto })}</option>
+            <For each={LOCALES}>{(l) => <option value={l.id}>{l.name}</option>}</For>
+          </select>
+        </Row>
+      </Group>
+      <Group title={t("settings.language.calendar")}>
+        <Row label={t("settings.language.weekStart")} hint={t("settings.language.weekStartHint")} icon={G.calendar}>
+          <select class="select" value={uiPrefs.weekStart} onChange={(e) => setUiPref("weekStart", e.currentTarget.value as WeekStart)}>
+            <option value="auto">{t("settings.language.weekAuto", { day: dayName(regionWeekStart()) })}</option>
+            <option value="monday">{dayName(1)}</option>
+            <option value="sunday">{dayName(0)}</option>
+            <option value="saturday">{dayName(6)}</option>
+          </select>
+        </Row>
+      </Group>
+    </PaneScroll>
+  );
+}
 
 function ClockPane() {
   const [now, setNow] = createSignal(new Date());
@@ -306,8 +343,8 @@ function ClockPane() {
     return () => clearInterval(t);
   });
   const preview = () => {
-    const date = uiPrefs.clockDate ? new Intl.DateTimeFormat("en", { weekday: "short", month: "short", day: "numeric" }).format(now()) + "  " : "";
-    const time = new Intl.DateTimeFormat("en", {
+    const date = uiPrefs.clockDate ? new Intl.DateTimeFormat(locale(), { weekday: "short", month: "short", day: "numeric" }).format(now()) + "  " : "";
+    const time = new Intl.DateTimeFormat(locale(), {
       hour: uiPrefs.clock24 ? "2-digit" : "numeric",
       minute: "2-digit",
       second: uiPrefs.clockSeconds ? "2-digit" : undefined,
@@ -316,27 +353,17 @@ function ClockPane() {
     return date + time;
   };
   return (
-    <PaneScroll title="Date & Time">
-      <Hero glyph={G.clock} title={<span class="clock-hero">{preview()}</span>} subtitle="The menu bar clock, in this device's time." />
-      <Group title="Menu bar clock">
-        <Row label="24-hour time" icon={G.clock} tone={uiPrefs.clock24 ? undefined : "off"}>
-          <Switch on={uiPrefs.clock24} onChange={(v) => setUiPref("clock24", v)} label="24-hour time" />
+    <PaneScroll title={t("settings.panes.clock")}>
+      <Hero glyph={G.clock} title={<span class="clock-hero">{preview()}</span>} subtitle={t("settings.clock.hero")} />
+      <Group title={t("settings.clock.menuBar")}>
+        <Row label={t("settings.clock.h24")} icon={G.clock} tone={uiPrefs.clock24 ? undefined : "off"}>
+          <Switch on={uiPrefs.clock24} onChange={(v) => setUiPref("clock24", v)} label={t("settings.clock.h24")} />
         </Row>
-        <Row label="Show seconds" icon={G.timer} tone={uiPrefs.clockSeconds ? undefined : "off"}>
-          <Switch on={uiPrefs.clockSeconds} onChange={(v) => setUiPref("clockSeconds", v)} label="Show seconds" />
+        <Row label={t("settings.clock.seconds")} icon={G.timer} tone={uiPrefs.clockSeconds ? undefined : "off"}>
+          <Switch on={uiPrefs.clockSeconds} onChange={(v) => setUiPref("clockSeconds", v)} label={t("settings.clock.seconds")} />
         </Row>
-        <Row label="Show the date" icon={G.calendar} tone={uiPrefs.clockDate ? undefined : "off"}>
-          <Switch on={uiPrefs.clockDate} onChange={(v) => setUiPref("clockDate", v)} label="Show the date" />
-        </Row>
-      </Group>
-      <Group title="Calendar">
-        <Row label="First day of the week" hint="In calendars and date pickers." icon={G.calendar}>
-          <select class="select" value={uiPrefs.weekStart} onChange={(e) => setUiPref("weekStart", e.currentTarget.value as WeekStart)}>
-            <option value="auto">Automatic ({DAY_NAMES[regionWeekStart()]})</option>
-            <option value="monday">Monday</option>
-            <option value="sunday">Sunday</option>
-            <option value="saturday">Saturday</option>
-          </select>
+        <Row label={t("settings.clock.date")} icon={G.calendar} tone={uiPrefs.clockDate ? undefined : "off"}>
+          <Switch on={uiPrefs.clockDate} onChange={(v) => setUiPref("clockDate", v)} label={t("settings.clock.date")} />
         </Row>
       </Group>
       <ServerTime />

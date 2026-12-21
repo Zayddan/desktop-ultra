@@ -8,12 +8,13 @@ import { Toolbar } from "../ui/frame";
 import { useMenus } from "../wm/menus";
 import type { WinState } from "../wm/store";
 import { DiskUsage } from "./DiskUsage";
+import { t } from "../i18n";
 
 const pct = (f: Filesystem) => (f.size ? Math.round(((f.size - f.avail) / f.size) * 100) : 0);
 const level = (p: number) => (p >= 90 ? "crit" : p >= 75 ? "warn" : "");
 
-const TYPE: Record<string, string> = { disk: "Disk", part: "Partition", lvm: "LVM volume", crypt: "Encrypted", rom: "Optical", raid1: "RAID 1", raid0: "RAID 0", raid5: "RAID 5", raid6: "RAID 6", raid10: "RAID 10", loop: "Loop", md: "RAID" };
-const TRAN: Record<string, string> = { nvme: "NVMe", sata: "SATA", usb: "USB", sas: "SAS", ata: "ATA", virtio: "Virtual" };
+const TYPE: Record<string, string> = { disk: t("about.disk"), part: t("disks.partition"), lvm: t("disks.lvm"), crypt: t("disks.encrypted"), rom: t("disks.optical"), raid1: "RAID 1", raid0: "RAID 0", raid5: "RAID 5", raid6: "RAID 6", raid10: "RAID 10", loop: t("disks.loop"), md: "RAID" };
+const TRAN: Record<string, string> = { nvme: "NVMe", sata: "SATA", usb: "USB", sas: "SAS", ata: "ATA", virtio: t("disks.virtual") };
 
 function describe(d: BlockDev) {
   const bits = [TYPE[d.type] ?? d.type];
@@ -62,19 +63,19 @@ export default function Disks(props: { win: WinState }) {
   });
 
   useMenus(() => props.win, () => [
-    { label: "View", items: () => [{ label: "Refresh", action: load }] },
+    { label: t("menus.view"), items: () => [{ label: t("files.refresh"), action: load }] },
     {
-      label: "Go",
+      label: t("menus.go"),
       items: () =>
         fs().length
           ? fs().map((f) => ({ label: f.mount, hint: f.type, action: () => launch("files", { path: f.mount }) }))
-          : [{ label: "No file system", disabled: true, action: () => {} }],
+          : [{ label: t("disks.noFs"), disabled: true, action: () => {} }],
     },
   ]);
 
   return (
     <div class="disks-app">
-    <Toolbar app="disks" subtitle={loaded() ? `${fs().length} file system${fs().length === 1 ? "" : "s"} · ${devs().length} device${devs().length === 1 ? "" : "s"}` : "Loading…"} />
+    <Toolbar app="disks" subtitle={loaded() ? `${t("disks.fsCount", { count: fs().length })} · ${t("disks.devCount", { count: devs().length })}` : t("common.loading")} />
     <Show when={usageOf()} keyed>
       {(m) => <DiskUsage mount={m} onClose={() => setUsageOf(null)} />}
     </Show>
@@ -86,50 +87,50 @@ export default function Disks(props: { win: WinState }) {
       </Show>
 
       <section class="disk-section">
-        <h3 class="pref-title">Storage</h3>
+        <h3 class="pref-title">{t("widgets.storage")}</h3>
         <div class="disk-fs">
           <For each={fs()} keyed={(f) => f.mount}>
             {(f) => (
               <article class="disk-card">
                 <header>
-                  <button class="disk-mount" title="Open in Files" onClick={() => launch("files", { path: f().mount })}>
+                  <button class="disk-mount" title={t("disks.openInFiles")} onClick={() => launch("files", { path: f().mount })}>
                     {f().mount}
                   </button>
                   <Show when={f().readOnly}>
-                    <span class="badge">read-only</span>
+                    <span class="badge">{t("disks.readOnly")}</span>
                   </Show>
                   <span class="toolbar-spacer" />
                   <span class="disk-pct">{pct(f())}%</span>
                 </header>
-                <div class="meter" role="meter" aria-valuenow={pct(f())} aria-valuemin={0} aria-valuemax={100} aria-label={`${f().mount} used`}>
+                <div class="meter" role="meter" aria-valuenow={pct(f())} aria-valuemin={0} aria-valuemax={100} aria-label={t("disks.usedLabel", { mount: f().mount })}>
                   <div class={["meter-fill", level(pct(f()))]} style={{ width: `${pct(f())}%` }} />
                 </div>
                 <footer>
                   <span>
-                    {formatSize(f().size - f().avail)} used of {formatSize(f().size)}
+                    {t("about.usedOf", { used: formatSize(f().size - f().avail), total: formatSize(f().size) })}
                   </span>
                   <span class="toolbar-spacer" />
-                  <span class="muted">{formatSize(f().avail)} free</span>
+                  <span class="muted">{t("disks.free", { size: formatSize(f().avail) })}</span>
                 </footer>
                 <button class="link-btn disk-usage-link" onClick={() => setUsageOf(f().mount)}>
-                  What's Using Space
+                  {t("disks.whatUses")}
                 </button>
                 <div class="net-meta muted">
                   {f().device} · {f().type}
-                  {f().inodes ? ` · ${Math.round(((f().inodes - f().inodesFree) / f().inodes) * 100)}% of inodes` : ""}
+                  {f().inodes ? " · " + t("disks.inodes", { pct: Math.round(((f().inodes - f().inodesFree) / f().inodes) * 100) }) : ""}
                 </div>
               </article>
             )}
           </For>
           <Show when={loaded() && !fs().length && !error()}>
-            <div class="placeholder">No filesystem found.</div>
+            <div class="placeholder">{t("disks.noneFound")}</div>
           </Show>
         </div>
       </section>
 
       <section class="disk-section">
-        <h3 class="pref-title">Devices</h3>
-        <Show when={devs().length} fallback={<p class="muted disk-none">{loaded() ? "No block device listed (lsblk is missing or this is a container)." : "Loading…"}</p>}>
+        <h3 class="pref-title">{t("disks.devices")}</h3>
+        <Show when={devs().length} fallback={<p class="muted disk-none">{loaded() ? t("disks.noDevices") : t("common.loading")}</p>}>
           <div class="disk-tree">
             <For each={devs()} keyed={(d) => d.path || d.name}>
               {(d) => <DevRow dev={d()} depth={0} />}

@@ -2,6 +2,7 @@ import { createSignal, onSettled, Show } from "solid-js";
 import type { AppItem } from "../applist";
 import { apps } from "../apps/registry";
 import { session } from "../state";
+import { t } from "../i18n";
 
 const [shown, setShown] = createSignal<AppItem | null>(null);
 
@@ -16,12 +17,12 @@ function AboutPanel(props: { app: AppItem }) {
   onSettled(() => ok?.focus());
   return (
     <div class="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="modal about-app" role="dialog" aria-label={`About ${props.app.name}`} onKeyDown={(e) => (e.key === "Escape" || e.key === "Enter") && close()}>
+      <div class="modal about-app" role="dialog" aria-label={t("menubar.aboutApp", { name: props.app.name })} onKeyDown={(e) => (e.key === "Escape" || e.key === "Enter") && close()}>
         <span class="about-app-icon">{props.app.icon(72)}</span>
         <h3>{props.app.name}</h3>
         <p class="about-app-version">
-          <Show when={info()} fallback={<>Version {session()?.version ?? ""} · built into Desktop Ultra</>}>
-            {(p) => <>Version {p().version}</>}
+          <Show when={info()} fallback={<>{t("about.builtIn", { version: session()?.version ?? "" })}</>}>
+            {(p) => <>{t("about.version", { version: p().version })}</>}
           </Show>
         </p>
         <Show when={info()?.description ?? (props.app.app ? apps[props.app.app].description : "")}>
@@ -31,15 +32,15 @@ function AboutPanel(props: { app: AppItem }) {
           {(p) => (
             <dl class="about-app-facts">
               <Show when={p().author}>
-                <dt>Author</dt>
+                <dt>{t("about.author")}</dt>
                 <dd>{p().author}</dd>
               </Show>
               <Show when={p().license}>
-                <dt>License</dt>
+                <dt>{t("about.license")}</dt>
                 <dd>{p().license}</dd>
               </Show>
               <Show when={homepage()}>
-                <dt>Website</dt>
+                <dt>{t("about.website")}</dt>
                 <dd>
                   <a href={homepage()} target="_blank" rel="noopener noreferrer">
                     {homepage().replace(/^https:\/\//, "")}
@@ -53,7 +54,7 @@ function AboutPanel(props: { app: AppItem }) {
         </Show>
         <div class="modal-actions">
           <button ref={ok} class="btn btn-primary" onClick={close}>
-            OK
+            {t("common.ok")}
           </button>
         </div>
       </div>
