@@ -124,6 +124,7 @@ precedence. Any app can be hidden from the Apps app.
 | `permissions` | | See below. |
 | `widgets` | | Widgets for the desktop, up to 8. See [Widgets](#widgets). |
 | `opens` | | Adds **Open With** entries: `extensions` (without the dot; empty means any file), or `folders: true`. `label` replaces the default "Open With <name>" in menus that show it in full. |
+| `translations` | | Your name, description and widget texts in other languages. See [Translating your app](#translating-your-app). Since Desktop Ultra 0.5.0. |
 
 Unknown fields are rejected, so typos don't go unnoticed.
 
@@ -164,7 +165,7 @@ to add to `manifest.json`.
 ### App
 
 ```js
-await du.app.info();     // { id, name, version, user, home, dark }
+await du.app.info();     // { id, name, version, user, home, dark, locale }
 await du.app.args();     // { file?: "/home/ada/todo.txt" }: set when opened with "Open With"
 du.app.setTitle("todo.txt");
 du.app.close();
@@ -305,6 +306,59 @@ const r = await du.backend.fetch("export.csv", { method: "GET" });              
 `backend.json` rejects if the status is 400 or higher, using the `error` field
 of a JSON body as the message when there is one. `backend.fetch` returns text
 bodies only.
+
+## Translating your app
+
+Since Desktop Ultra 0.5.0. Translating is up to you: an app without
+translations is shown as it is, in every language.
+
+**Its name in the Dock, Discover and menus** goes in `manifest.json`, by
+language code. Missing texts fall back to the ones at the top of the manifest:
+
+```json
+{
+  "name": "Notes",
+  "description": "Quick notes, saved in your home folder.",
+  "widgets": [{ "id": "recent", "name": "Recent Notes", "entry": "widget.html" }],
+  "translations": {
+    "fr": {
+      "name": "Notes",
+      "description": "Des notes rapides, enregistrées dans votre dossier personnel.",
+      "widgets": { "recent": { "name": "Notes récentes" } }
+    }
+  }
+}
+```
+
+**Its own texts** go in a `locales` folder at the top of your app, one JSON file
+per language: `locales/en.json` (used when a text is missing), `locales/fr.json`,
+and so on. Texts can be grouped; a text that depends on a number has a form
+per plural category:
+
+```json
+{
+  "title": "My Notes",
+  "empty": "No notes yet. Make one with {shortcut}.",
+  "count": { "one": "{count} note", "other": "{count} notes" }
+}
+```
+
+Then load them before you draw anything:
+
+```js
+await du.i18n.load();                    // the desktop's language: "en", "fr"…
+du.t("title");                           // "My Notes"
+du.t("empty", { shortcut: "Ctrl+N" });   // {names} are filled in
+du.t("count", { count: 3 });             // "3 notes"
+du.locale;                               // "fr", for Intl.DateTimeFormat and the like
+```
+
+`du.i18n.load()` also fills in elements of your page marked with
+`data-i18n="key"` (their text), `data-i18n-title`, `data-i18n-placeholder` and
+`data-i18n-aria-label`. Call `du.i18n.apply(element)` after adding such elements.
+
+`<html lang>` is set to the language. When the user changes it, the whole
+desktop reloads, your app included: there is nothing to listen to.
 
 ## Widgets
 
@@ -486,3 +540,4 @@ kept, so this still holds when the catalog can't be reached.
 - [ ] Menus with your app's main actions (`du.menus.set`), if it has more than one or two.
 - [ ] The backend writes only to `DU_APP_DATA`, or to files the user chose.
 - [ ] A README that says what the app does and what it needs on the server.
+- [ ] If you translate it: `locales/en.json` has every text, and `translations` in the manifest.

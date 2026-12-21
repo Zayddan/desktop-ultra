@@ -79,7 +79,23 @@ type Manifest struct {
 	Permissions []string `json:"permissions,omitempty"`
 	Opens       []Opener `json:"opens,omitempty"`
 	Widgets     []Widget `json:"widgets,omitempty"`
+	// Translations: the texts above in other languages, by language code
+	// ("fr", "pt-BR"). The app's own texts are in its locales/ folder.
+	Translations map[string]Translation `json:"translations,omitempty"`
 }
+
+type Translation struct {
+	Name        string                `json:"name,omitempty"`
+	Description string                `json:"description,omitempty"`
+	Widgets     map[string]WidgetText `json:"widgets,omitempty"` // by widget id
+}
+
+type WidgetText struct {
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+var langRE = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
 
 // Widget is a small live view the user can put on the desktop. It runs in
 // its own sandboxed frame, with the app's permissions.
@@ -227,6 +243,25 @@ func (m *Manifest) Validate(dir string) error {
 		for _, sz := range w.Sizes {
 			if !slices.Contains(WidgetSizes, sz) {
 				return fmt.Errorf("widgets.%s: unknown size %q (small, medium or large)", w.ID, sz)
+			}
+		}
+	}
+	if len(m.Translations) > 50 {
+		return errors.New("translations: at most 50 languages")
+	}
+	for lang, tr := range m.Translations {
+		if !langRE.MatchString(lang) {
+			return fmt.Errorf("translations: %q is not a language code (like fr or pt-BR)", lang)
+		}
+		if len(strings.TrimSpace(tr.Name)) > 60 || len(tr.Description) > 300 {
+			return fmt.Errorf("translations.%s: name up to 60 characters, description up to 300", lang)
+		}
+		for id, w := range tr.Widgets {
+			if !ids[id] {
+				return fmt.Errorf("translations.%s.widgets: no widget %q", lang, id)
+			}
+			if len(strings.TrimSpace(w.Name)) > 40 || len(w.Description) > 200 {
+				return fmt.Errorf("translations.%s.widgets.%s: name up to 40 characters, description up to 200", lang, id)
 			}
 		}
 	}

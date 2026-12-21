@@ -121,6 +121,13 @@ type CatalogEntry struct {
 	Maintainers []string `json:"maintainers,omitempty"`
 	Download    string   `json:"download"`
 	SHA256      string   `json:"sha256"`
+	// Translations: name and description in other languages, for Discover
+	Translations map[string]CatalogText `json:"translations,omitempty"`
+}
+
+type CatalogText struct {
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 // Source is where the catalog's CI finds the code the archive was packed
@@ -235,6 +242,15 @@ func Pack(dir, out string) (string, string, CatalogEntry, error) {
 		Maintainers: []string{owner},
 		Download:    "https://github.com/" + owner + "/" + repo + "/releases/download/" + tag + "/" + filepath.Base(name),
 		SHA256:      sum,
+	}
+	for lang, tr := range m.Translations {
+		if tr.Name == "" && tr.Description == "" {
+			continue
+		}
+		if e.Translations == nil {
+			e.Translations = map[string]CatalogText{}
+		}
+		e.Translations[lang] = CatalogText{Name: tr.Name, Description: tr.Description}
 	}
 	return name, sum, e, nil
 }
@@ -481,7 +497,11 @@ const requiresSince = "0.3.0"
 
 var sdkSince = []struct{ call, version string }{
 	{"menus.set", "0.2.0"},
+	{"du.i18n", "0.5.0"},
+	{"du.t(", "0.5.0"},
 }
+
+const translationsSince = "0.5.0"
 
 func RequiresWarnings(dir, requires string) []string {
 	found := map[string]bool{}
@@ -506,6 +526,10 @@ func RequiresWarnings(dir, requires string) []string {
 	var out []string
 	if requires != "" && selfupdate.Newer(requiresSince, requires) {
 		out = append(out, fmt.Sprintf("servers older than %s don't know \"requires\" and refuse the app: set %s or later", requiresSince, requiresSince))
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "manifest.json")); err == nil && strings.Contains(string(b), `"translations"`) &&
+		(requires == "" || selfupdate.Newer(translationsSince, requires)) {
+		out = append(out, fmt.Sprintf("servers older than %s don't know \"translations\" and refuse the app: set \"requires\": \"%s\" or later", translationsSince, translationsSince))
 	}
 	for _, f := range sdkSince {
 		if found[f.call] && (requires == "" || selfupdate.Newer(f.version, requires)) {

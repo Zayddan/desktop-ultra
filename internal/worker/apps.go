@@ -199,7 +199,7 @@ func (h *handler) appUI(w http.ResponseWriter, r *http.Request) {
 func (h *handler) appCatalog(w http.ResponseWriter, r *http.Request) {
 	url := os.Getenv("DU_APP_CATALOG")
 	if url == "" {
-		writeErr(w, badRequest("no app catalog is configured (Settings › Server)"))
+		writeErr(w, badCode("no_catalog", "no app catalog is configured (Settings › Server)"))
 		return
 	}
 	body, err := h.fetchCatalog(r.Context(), url, r.URL.Query().Get("refresh") == "1")
@@ -475,7 +475,7 @@ func (h *handler) appInstall(w http.ResponseWriter, r *http.Request) {
 	st, ok := ps.stages[a.Stage]
 	ps.mu.Unlock()
 	if !ok {
-		writeErr(w, badRequest("this download expired: start again"))
+		writeErr(w, badCode("download_expired", "this download expired: start again"))
 		return
 	}
 	id := st.manifest.ID
@@ -627,12 +627,12 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 func (h *handler) appBackendProxy(w http.ResponseWriter, r *http.Request) {
 	p, ok := apps.Find(h.env.Home, r.PathValue("id"))
 	if !ok || p.Backend == nil {
-		writeErr(w, httpError{http.StatusNotFound, "this app has no backend"})
+		writeErr(w, httpError{status: http.StatusNotFound, msg: "this app has no backend", code: "app_no_backend"})
 		return
 	}
 	if rv := h.apps.revocation(p.Manifest); rv != nil {
 		h.apps.stopBackend(p.ID)
-		writeErr(w, httpError{http.StatusForbidden, revokedText(p.Manifest, rv)})
+		writeErr(w, httpError{status: http.StatusForbidden, msg: revokedText(p.Manifest, rv)})
 		return
 	}
 	b, err := h.backendFor(r.Context(), p)
@@ -714,6 +714,50 @@ const appSDK = `// Desktop Ultra app SDK: talks to the desktop through postMessa
   };
   // theme: <html data-theme="dark|light">, kept in sync with the desktop
   du.on("theme", (t) => document.documentElement.setAttribute("data-theme", t.dark ? "dark" : "light"));
+
+  // Translations: the app's texts in locales/<language>.json, English in
+  // locales/en.json. du.t("key", { name }) gives a text; elements with
+  // data-i18n="key" (data-i18n-title, -placeholder, -aria-label) are filled in.
+  let texts = {};
+  let english = {};
+  let localeReady;
+  const localeKnown = new Promise((r) => (localeReady = r));
+  du.locale = "en";
+  du.on("locale", (l) => {
+    du.locale = l.locale;
+    document.documentElement.lang = l.locale;
+    localeReady();
+  });
+  const getText = (dict, key) => key.split(".").reduce((o, k) => (o && typeof o === "object" ? o[k] : undefined), dict);
+  // the app's folder is served at /a/<token>/, whichever page this is
+  const appRoot = location.pathname.split("/").slice(0, 3).join("/") + "/";
+  const fetchTexts = (lang) =>
+    fetch(appRoot + "locales/" + lang + ".json").then((r) => (r.ok ? r.json() : {}), () => ({}));
+  du.t = (key, vars) => {
+    let v = getText(texts, key);
+    if (v === undefined) v = getText(english, key);
+    if (v && typeof v === "object") v = v[new Intl.PluralRules(du.locale).select(Number(vars && vars.count) || 0)] ?? v.other;
+    if (typeof v !== "string") return key;
+    return vars ? v.replace(/\{(\w+)\}/g, (m, n) => (vars[n] === undefined ? m : String(vars[n]))) : v;
+  };
+  du.i18n = {
+    // loads the texts for the desktop's language (once it is known), then
+    // fills in data-i18n elements; resolves to the language
+    async load() {
+      await Promise.race([localeKnown, new Promise((r) => setTimeout(r, 1000))]);
+      const base = du.locale.split("-")[0];
+      english = await fetchTexts("en");
+      texts = du.locale === "en" ? english : await fetchTexts(du.locale).then((t) => (Object.keys(t).length || base === du.locale ? t : fetchTexts(base)));
+      du.i18n.apply();
+      return du.locale;
+    },
+    apply(root = document) {
+      for (const el of root.querySelectorAll("[data-i18n]")) el.textContent = du.t(el.dataset.i18n);
+      for (const attr of ["title", "placeholder", "aria-label"]) {
+        for (const el of root.querySelectorAll("[data-i18n-" + attr + "]")) el.setAttribute(attr, du.t(el.getAttribute("data-i18n-" + attr)));
+      }
+    },
+  };
   window.DesktopUltra = du;
   parent.postMessage({ du: 1, ready: true }, "*");
 })();
