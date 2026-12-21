@@ -18,15 +18,51 @@ export function Group(props: { title?: string; note?: JSX.Element; children: JSX
   );
 }
 
-/** label (and hint) on the left, control on the right */
-export function Row(props: { label: JSX.Element; hint?: JSX.Element; children?: JSX.Element; stack?: boolean }) {
+export type Tone = "ok" | "err" | "off";
+
+/** a rounded square with a line glyph (see ui/glyphs.ts) */
+export function Tile(props: { glyph: string; tone?: Tone; big?: boolean }) {
   return (
-    <div class={["pref-row", { stack: props.stack }]}>
-      <div class="pref-label">
-        <span>{props.label}</span>
-        <Show when={props.hint}>
-          <small>{props.hint}</small>
+    <span class={["pref-tile", props.tone, { big: props.big }]}>
+      <svg viewBox="0 0 24 24" width={props.big ? 19 : 16} height={props.big ? 19 : 16} fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d={props.glyph} />
+      </svg>
+    </span>
+  );
+}
+
+/** the card on top of a pane: where things stand, in a line or two */
+export function Hero(props: { glyph?: string; tone?: Tone; media?: JSX.Element; title: JSX.Element; subtitle?: JSX.Element; children?: JSX.Element }) {
+  return (
+    <section class={["pref-hero", props.tone]}>
+      <div class="pref-hero-head">
+        {props.media ?? (props.glyph ? <Tile glyph={props.glyph} tone={props.tone} big /> : null)}
+        <div class="pref-label">
+          <strong>{props.title}</strong>
+          <Show when={props.subtitle}>
+            <small>{props.subtitle}</small>
+          </Show>
+        </div>
+      </div>
+      {props.children}
+    </section>
+  );
+}
+
+/** icon, label (and hint) on the left, control on the right */
+export function Row(props: { label: JSX.Element; hint?: JSX.Element; children?: JSX.Element; stack?: boolean; icon?: string; tone?: Tone }) {
+  return (
+    <div class={["pref-row", { stack: props.stack, "has-icon": !!props.icon }]}>
+      <div class="pref-row-head">
+        <Show when={props.icon}>
+          <Tile glyph={props.icon!} tone={props.tone} />
         </Show>
+        <div class="pref-label">
+          <span>{props.label}</span>
+          <Show when={props.hint}>
+            <small>{props.hint}</small>
+          </Show>
+        </div>
       </div>
       <div class="pref-control">{props.children}</div>
     </div>

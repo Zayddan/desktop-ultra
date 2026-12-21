@@ -7,7 +7,8 @@ import { resetDock } from "../applist";
 import { upload } from "../fileops";
 import { ACCENTS, homeDir, regionWeekStart, setTheme, setUiPref, setWallpaper, uiPrefs, type Theme, type WeekStart } from "../state";
 import { customId, isCustomWallpaper, wallpaperClass, wallpaperDir, wallpaperName, wallpaperStyle, WALLPAPERS } from "../shell/wallpapers";
-import { Group, Row, Switch } from "../ui/form";
+import { Group, Hero, Row, Switch } from "../ui/form";
+import { G } from "../ui/glyphs";
 import { IconAuto, IconMoon, IconSun } from "../ui/icons";
 import { toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
@@ -107,6 +108,7 @@ function AppearancePane() {
   ];
   return (
     <PaneScroll title="Appearance">
+      <Hero glyph={G.palette} title="Appearance" subtitle={`${uiPrefs.theme === "auto" ? "Automatic" : uiPrefs.theme === "dark" ? "Dark" : "Light"} theme · ${ACCENTS[uiPrefs.accent]?.name ?? ""} accent. Saved with your account, so every device looks the same.`} />
       <Group title="Theme" note="Automatic follows your device's light or dark setting.">
         <div class="theme-cards">
           <For each={themes} keyed={(t) => t.id}>
@@ -200,15 +202,25 @@ function WallpaperPane() {
 
   return (
     <PaneScroll title="Wallpaper">
-      <div class="wp-current">
-        <span class={["wp-current-preview", wallpaperClass(uiPrefs.wallpaper)]}>
-          <span class="wallpaper" style={wallpaperStyle(uiPrefs.wallpaper)} />
-        </span>
-        <div>
-          <strong>{wallpaperName(uiPrefs.wallpaper)}</strong>
-          <p class="muted">Built-in wallpapers change with light and dark appearance.</p>
+      <Hero
+        media={
+          <span class={["wp-current-preview", wallpaperClass(uiPrefs.wallpaper)]}>
+            <span class="wallpaper" style={wallpaperStyle(uiPrefs.wallpaper)} />
+          </span>
+        }
+        title={wallpaperName(uiPrefs.wallpaper)}
+        subtitle={isCustomWallpaper(uiPrefs.wallpaper) ? "A picture of your own." : "Built-in wallpapers change with light and dark appearance."}
+      >
+        <div class="wp-actions">
+          <button class="btn btn-small btn-primary" disabled={busy()} onClick={uploadPicture}>
+            {busy() ? "Uploading…" : "Add Picture…"}
+          </button>
+          <button class="btn btn-small" onClick={choosePicture}>
+            Choose a Picture on This Server…
+          </button>
         </div>
-      </div>
+      </Hero>
+      <Group title="Wallpapers" note={<>Uploaded pictures are kept in ~/.local/share/desktop-ultra/wallpapers. You can also right-click an image in Files and choose “Set as Wallpaper”.</>}>
       <div class="wp-grid">
         <For each={all()}>
           {(id) => (
@@ -226,15 +238,7 @@ function WallpaperPane() {
           )}
         </For>
       </div>
-      <div class="wp-actions">
-        <button class="btn btn-small btn-primary" disabled={busy()} onClick={uploadPicture}>
-          {busy() ? "Uploading…" : "Add Picture…"}
-        </button>
-        <button class="btn btn-small" onClick={choosePicture}>
-          Choose a Picture on This Server…
-        </button>
-      </div>
-      <p class="muted wp-hint">Uploaded pictures are kept in ~/.local/share/desktop-ultra/wallpapers. You can also right-click an image in Files and choose “Set as Wallpaper”.</p>
+      </Group>
     </PaneScroll>
   );
 }
@@ -242,25 +246,26 @@ function WallpaperPane() {
 function DockPane() {
   return (
     <PaneScroll title="Dock">
-      <Group>
-        <Row label="Size">
+      <Hero glyph={G.dock} title="Dock" subtitle="Your apps along the bottom of the screen. Changes apply at once, on every device you sign in from." />
+      <Group title="Look">
+        <Row label="Size" icon={G.dock}>
           <div class="slider-row">
             <span class="muted">Small</span>
             <input type="range" min="36" max="72" step="2" value={uiPrefs.dockSize} onInput={(e) => setUiPref("dockSize", +e.currentTarget.value)} />
             <span class="muted">Large</span>
           </div>
         </Row>
-        <Row label="Magnification" hint="Icons grow under the pointer.">
+        <Row label="Magnification" hint="Icons grow under the pointer." icon={G.zoom} tone={uiPrefs.dockMagnify ? undefined : "off"}>
           <Switch on={uiPrefs.dockMagnify} onChange={(v) => setUiPref("dockMagnify", v)} label="Magnification" />
         </Row>
       </Group>
       <Group title="Apps in the Dock" note="Drag an icon to move it, drag it out of the Dock to remove it, or drag an app from the Apps window into the Dock.">
-        <Row label="Choose apps">
+        <Row label="Choose apps" hint="Every app installed, to add to the Dock." icon={G.grid}>
           <button class="btn btn-small" onClick={() => launch("apps")}>
             Open Apps
           </button>
         </Row>
-        <Row label="Default apps and order">
+        <Row label="Default apps and order" hint="Put back the apps the Dock started with." icon={G.reset}>
           <button class="btn btn-small" onClick={resetDock}>
             Restore Default Dock
           </button>
@@ -290,21 +295,20 @@ function ClockPane() {
   };
   return (
     <PaneScroll title="Date & Time">
-      <div class="clock-preview">{preview()}</div>
+      <Hero glyph={G.clock} title={<span class="clock-hero">{preview()}</span>} subtitle="The menu bar clock, in this device's time." />
       <Group title="Menu bar clock">
-        <Row label="24-hour time">
+        <Row label="24-hour time" icon={G.clock} tone={uiPrefs.clock24 ? undefined : "off"}>
           <Switch on={uiPrefs.clock24} onChange={(v) => setUiPref("clock24", v)} label="24-hour time" />
         </Row>
-        <Row label="Show seconds">
+        <Row label="Show seconds" icon={G.timer} tone={uiPrefs.clockSeconds ? undefined : "off"}>
           <Switch on={uiPrefs.clockSeconds} onChange={(v) => setUiPref("clockSeconds", v)} label="Show seconds" />
         </Row>
-        <Row label="Show the date">
+        <Row label="Show the date" icon={G.calendar} tone={uiPrefs.clockDate ? undefined : "off"}>
           <Switch on={uiPrefs.clockDate} onChange={(v) => setUiPref("clockDate", v)} label="Show the date" />
         </Row>
       </Group>
-      <p class="muted wp-hint">The menu bar clock shows your device's time.</p>
       <Group title="Calendar">
-        <Row label="First day of the week">
+        <Row label="First day of the week" hint="In calendars and date pickers." icon={G.calendar}>
           <select class="select" value={uiPrefs.weekStart} onChange={(e) => setUiPref("weekStart", e.currentTarget.value as WeekStart)}>
             <option value="auto">Automatic ({DAY_NAMES[regionWeekStart()]})</option>
             <option value="monday">Monday</option>

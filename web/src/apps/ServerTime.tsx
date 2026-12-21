@@ -3,6 +3,7 @@ import { api, type ServerClock } from "../api";
 import { withAdmin } from "../admin";
 import { session, uiPrefs } from "../state";
 import { Group, Row, Sheet, TextInput } from "../ui/form";
+import { G } from "../ui/glyphs";
 import { toast } from "../ui/overlays";
 
 const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -77,16 +78,16 @@ export function ServerTime() {
   return (
     <>
       <Group title={`Server time${session()?.hostname ? ` on ${session()!.hostname}` : ""}`} note={error() || undefined}>
-        <Row label="Date and time" hint="Scheduled jobs, logs and programs on the server use this time.">
+        <Row label="Date and time" hint="Scheduled jobs, logs and programs on the server use this time." icon={G.server}>
           <span class="server-clock">{serverNow()}</span>
         </Row>
-        <Row label="Time zone" hint={clock() ? `${zoneLabel(clock()!.zone)} · ${clock()!.abbr} (${offsetText(clock()!.offset)})` : undefined}>
+        <Row label="Time zone" icon={G.globe} hint={clock() ? `${zoneLabel(clock()!.zone)} · ${clock()!.abbr} (${offsetText(clock()!.offset)})` : undefined}>
           <button class="btn btn-small" disabled={!clock()} onClick={() => setPicking(true)}>
             Change…
           </button>
         </Row>
         <Show when={sync()}>
-          <Row label="Set time automatically" hint={sync()!} />
+          <Row label="Set time automatically" hint={sync()!} icon={G.sync} tone={!clock()?.ntp ? "off" : clock()?.synced ? "ok" : undefined} />
         </Show>
       </Group>
       <Show when={picking() && clock()}>

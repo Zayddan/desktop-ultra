@@ -5,7 +5,8 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { api, type DuSettings, type DuSettingsState } from "../api";
 import { withAdmin } from "../admin";
-import { Group, Row, Switch, TextInput, errText } from "../ui/form";
+import { Group, Hero, Row, Switch, TextInput, errText } from "../ui/form";
+import { G } from "../ui/glyphs";
 import { IconCopy, IconWarning } from "../ui/icons";
 import { confirmAction, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
@@ -345,6 +346,12 @@ map $http_upgrade $connection_upgrade {
         {(st) => (
           <>
             <div class="settings-scroll">
+              <Hero
+                glyph={G.server}
+                tone={st().pendingSeconds ? undefined : "ok"}
+                title={`Desktop Ultra ${st().version}`}
+                subtitle={`Reached at ${location.origin}${st().unit ? ` · runs as ${st().unit}` : ""}. Applying a change restarts it and signs everyone out.`}
+              />
               <Show when={!canApply()}>
                 <div class="banner">
                   <IconWarning size={15} />
@@ -364,7 +371,7 @@ map $http_upgrade $connection_upgrade {
               </Show>
 
               <Group title="Access">
-                <Row label="How users reach this desktop">
+                <Row label="How users reach this desktop" icon={G.globe}>
                   <div class="segmented segmented-text">
                     <button class={{ on: mode() === "direct" }} disabled={locked("behindProxy")} onClick={() => setMode("direct")}>
                       Directly
@@ -376,10 +383,10 @@ map $http_upgrade $connection_upgrade {
                 </Row>
 
                 <Show when={mode() === "proxy"}>
-                  <Row label="Public address" hint="What users type in the browser. The proxy serves it with a certificate.">
+                  <Row label="Public address" hint="What users type in the browser. The proxy serves it with a certificate." icon={G.link}>
                     <TextInput value={publicUrl()} placeholder="https://desktop.example.com" disabled={locked("publicUrl")} onInput={setPublicUrl} />
                   </Row>
-                  <Row label="The proxy runs">
+                  <Row label="The proxy runs" icon={G.layers}>
                     <select class="select" value={where()} disabled={locked("trustedProxies") || locked("listen")} onChange={(e) => setWhere(e.currentTarget.value as Where)}>
                       <option value="host">On this server (nginx, Caddy…)</option>
                       <option value="docker">In Docker on this server (Nginx Proxy Manager, Traefik…)</option>
@@ -387,37 +394,37 @@ map $http_upgrade $connection_upgrade {
                     </select>
                   </Row>
                   <Show when={where() === "remote"}>
-                    <Row label="Proxy address" hint="IP or range (CIDR); others are refused.">
+                    <Row label="Proxy address" hint="IP or range (CIDR); others are refused." icon={G.shield}>
                       <TextInput value={proxyIp()} mono placeholder="192.168.1.10" disabled={locked("trustedProxies")} onInput={setProxyIp} />
                     </Row>
                   </Show>
                 </Show>
 
-                <Row label="Port" hint={mode() === "proxy" ? `Desktop Ultra listens on ${upstream()} (plain HTTP, proxy only).` : "Users open https://this-server:port."}>
+                <Row label="Port" icon={G.plug} hint={mode() === "proxy" ? `Desktop Ultra listens on ${upstream()} (plain HTTP, proxy only).` : "Users open https://this-server:port."}>
                   <TextInput value={port()} mono disabled={locked("listen")} onInput={(v) => setPort(v.replace(/\D/g, ""))} />
                 </Row>
 
                 <Show when={mode() === "direct"}>
-                  <Row label="Certificate">
+                  <Row label="Certificate" icon={G.lock}>
                     <select class="select" value={customCert() ? "custom" : "self"} disabled={locked("tls")} onChange={(e) => setCustomCert(e.currentTarget.value === "custom")}>
                       <option value="self">Self-signed (made automatically)</option>
                       <option value="custom">My own certificate</option>
                     </select>
                   </Row>
                   <Show when={customCert()}>
-                    <Row label="Certificate file" hint="Full chain, PEM.">
+                    <Row label="Certificate file" hint="Full chain, PEM." icon={G.file}>
                       <TextInput value={cert()} mono placeholder="/etc/letsencrypt/live/example.com/fullchain.pem" disabled={locked("tls")} onInput={setCert} />
                     </Row>
-                    <Row label="Key file">
+                    <Row label="Key file" icon={G.key}>
                       <TextInput value={key()} mono placeholder="/etc/letsencrypt/live/example.com/privkey.pem" disabled={locked("tls")} onInput={setKey} />
                     </Row>
-                    <Row label="Public address" hint="Optional: the name the certificate is for. Used in sign-in links.">
+                    <Row label="Public address" hint="Optional: the name the certificate is for. Used in sign-in links." icon={G.link}>
                       <TextInput value={publicUrl()} placeholder="https://desktop.example.com:8443" disabled={locked("publicUrl")} onInput={setPublicUrl} />
                     </Row>
                   </Show>
                 </Show>
                 <Show when={mode() === "direct" || where() === "remote"}>
-                  <Row label="Listen on" hint="Empty: every network interface.">
+                  <Row label="Listen on" hint="Empty: every network interface." icon={G.antenna}>
                     <TextInput value={listenHost()} mono placeholder="all interfaces" disabled={locked("listen")} onInput={setListenHost} />
                   </Row>
                 </Show>
@@ -447,30 +454,30 @@ map $http_upgrade $connection_upgrade {
               </Show>
 
               <Group title="Sessions">
-                <Row label="Sign out after inactivity">
+                <Row label="Sign out after inactivity" icon={G.timer}>
                   <select class="select" value={String(idle())} disabled={locked("idleTimeoutMinutes")} onChange={(e) => setIdle(+e.currentTarget.value)}>
                     <For each={TIMEOUTS.includes(idle()) ? TIMEOUTS : [...TIMEOUTS, idle()].sort((a, b) => a - b)} keyed={(m) => m}>
                       {(m) => <option value={String(m())}>{timeoutLabel(m())}</option>}
                     </For>
                   </select>
                 </Row>
-                <Row label="Password sign-in" hint={passwordHint()}>
+                <Row label="Password sign-in" hint={passwordHint()} icon={G.key}>
                   <select class="select" value={passwords()} disabled={locked("passwordSignIn")} onChange={(e) => setPasswords(e.currentTarget.value as "" | "always" | "never")}>
                     <option value="">Like SSH</option>
                     <option value="always">Always</option>
                     <option value="never">Never</option>
                   </select>
                 </Row>
-                <Row label="Sign-in links" hint="desktop-ultra login over SSH, for accounts that don't sign in with a password.">
+                <Row label="Sign-in links" hint="desktop-ultra login over SSH, for accounts that don't sign in with a password." icon={G.terminal} tone={links() ? undefined : "off"}>
                   <Switch on={links()} onChange={setLinks} disabled={locked("noSignInLinks")} label="Sign-in links" />
                 </Row>
-                <Row label="Allow root to sign in">
+                <Row label="Allow root to sign in" hint="Off is safer: sign in as yourself and unlock administrative access." icon={G.user} tone={allowRoot() ? undefined : "off"}>
                   <Switch on={allowRoot()} onChange={setAllowRoot} disabled={locked("allowRoot")} label="Allow root" />
                 </Row>
               </Group>
 
               <Group title="Apps" note="The catalog lists community apps in Apps › Discover. Leave empty for none; apps can still be installed from an address or a folder.">
-                <Row label="App catalog" hint="Address of an index.json (see docs/apps.md).">
+                <Row label="App catalog" hint="Address of an index.json (see docs/apps.md)." icon={G.grid}>
                   <TextInput value={catalogUrl()} mono placeholder="https://…/index.json" disabled={locked("appCatalog")} onInput={setCatalogUrl} />
                 </Row>
               </Group>
@@ -485,8 +492,7 @@ map $http_upgrade $connection_upgrade {
               </For>
 
               <p class="settings-foot muted">
-                Desktop Ultra {st().version} · {st().configPath}
-                {st().unit ? ` · ${st().unit}` : ""}
+                Settings file: {st().configPath}
               </p>
             </div>
 
