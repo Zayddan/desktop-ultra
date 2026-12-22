@@ -222,7 +222,21 @@ export interface LogLine {
   t: number;
   err?: boolean;
   text: string;
+  /** in a project's logs */
+  service?: string;
 }
+
+export interface ImageUpdates {
+  /** Unix ms, 0 when never */
+  checked: number;
+  running: boolean;
+  /** container id -> "update" or "current"; those it couldn't tell are left out */
+  containers: Record<string, "update" | "current">;
+  /** image -> why it couldn't be checked */
+  errors?: Record<string, string>;
+}
+
+export type ComposeAction = "up" | "update" | "redeploy" | "down" | "pull" | "restart" | "stop";
 
 export interface DockerImage {
   id: string;
@@ -901,6 +915,10 @@ export const api = {
     json<void>("POST", `/api/docker/containers/${q(id)}/${action}`, {}),
   removeContainer: (id: string, volumes = false) => json<void>("DELETE", `/api/docker/containers/${q(id)}${volumes ? "?volumes=1" : ""}`),
   projectAction: (name: string, action: "start" | "stop" | "restart" | "remove") => json<void>("POST", `/api/docker/projects/${q(name)}/${action}`, {}),
+  projectLogs: (name: string, after?: string) =>
+    json<{ lines: LogLine[]; cursor: string }>("GET", `/api/docker/projects/${q(name)}/logs${after ? `?after=${q(after)}` : "?tail=500"}`),
+  imageUpdates: () => json<ImageUpdates>("GET", "/api/docker/updates"),
+  checkImageUpdates: () => json<ImageUpdates>("POST", "/api/docker/updates", {}),
   containerStats: () => json<{ stats: Record<string, ContainerStats> }>("GET", "/api/docker/stats"),
   images: () => json<{ images: DockerImage[] }>("GET", "/api/docker/images"),
   removeImage: (id: string, force = false) => json<void>("DELETE", `/api/docker/images/${q(id)}${force ? "?force=1" : ""}`),
@@ -910,10 +928,11 @@ export const api = {
   removeVolume: (name: string) => json<void>("DELETE", `/api/docker/volumes/${q(name)}`),
   dockerPrune: (kind: "containers" | "images" | "volumes", all = false) =>
     json<{ removed: number; space: number }>("POST", `/api/docker/prune/${kind}${all ? "?all=1" : ""}`, {}),
+  updateContainer: (id: string) => json<{ id: string; warning?: string }>("POST", `/api/docker/containers/${q(id)}/update`, {}),
   runContainer: (spec: RunSpec) => json<{ id: string; warning?: string }>("POST", "/api/docker/run", spec),
   composeValidate: (project: ComposeProject, content?: string) =>
     json<{ ok: boolean; error?: string; warnings?: string }>("POST", "/api/docker/compose/validate", { project, content }),
-  composeAction: (project: ComposeProject, action: "up" | "down" | "pull" | "restart" | "stop") =>
+  composeAction: (project: ComposeProject, action: ComposeAction) =>
     json<ComposeJob>("POST", `/api/docker/compose/${action}`, { project }),
   composeJob: (project: string, since: number) => json<{ job: ComposeJob | null }>("GET", `/api/docker/compose/job?project=${q(project)}&since=${since}`),
   duSettings: () => json<DuSettingsState>("GET", "/api/du/settings"),

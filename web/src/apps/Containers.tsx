@@ -20,6 +20,8 @@ import {
   type DockerInfo,
   type DockerVolume,
   type ImagePull,
+  type ImageUpdates,
+  type ComposeAction,
   type LogLine,
   type RunSpec,
 } from "../api";
@@ -32,7 +34,7 @@ import { pickFile, pickFolder } from "../ui/filepicker";
 import { Sidebar, SideItem, SideTitle, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
 import { CodeArea } from "../ui/codearea";
-import { cleanError, errorLine, highlightYaml } from "../ui/yaml";
+import { cleanError, errorLine, highlightEnv, highlightYaml } from "../ui/yaml";
 import { launch } from "./registry";
 import { confirmOverwrite } from "../fileops";
 import type { WinState } from "../wm/store";
@@ -84,6 +86,10 @@ interface Ctx {
   remove: (c: Container) => void;
   shell: (c: Container) => void;
   openProject: (name: string) => void;
+  /** a newer image is in the registry, or pulled and not running yet */
+  hasUpdate: (id: string) => boolean;
+  /** a container outside Compose: pull its image and make it again */
+  update: (c: Container) => void;
 }
 
 export default function Containers(props: { win: WinState }) {
@@ -96,6 +102,10 @@ export default function Containers(props: { win: WinState }) {
   const [saved, setSaved] = createSignal<ComposeProject[]>([]);
   const [busy, setBusy] = createSignal<Set<string>>(new Set());
   const [sheet, setSheet] = createSignal<null | "run" | "new">(null);
+  const [updates, setUpdates] = createSignal<ImageUpdates | null>(null);
+  /** the open project's actions, for the menu bar */
+  const [projectMenu, setProjectMenu] = createSignal<(() => MenuItem[]) | null>(null);
+  const [updatingAll, setUpdatingAll] = createSignal<{ done: number; total: number; current: string } | null>(null);
 
   const ready = () => gate() === "ok";
   /** what the window shows: the app, or one screen saying why not */
@@ -138,7 +148,10 @@ export default function Containers(props: { win: WinState }) {
       setInfo(i);
       setLocked(!!i.locked);
       setError("");
-      if (i.installed && i.running !== false && !i.locked && !i.error) loadList();
+      if (i.installed && i.running !== false && !i.locked && !i.error) {
+        loadList();
+        if (!updates()) loadUpdates();
+      }
     } catch (e) {
       setError(errText(e));
     }
@@ -185,6 +198,105 @@ export default function Containers(props: { win: WinState }) {
   function saveProjects(next: ComposeProject[]) {
     setSaved(next);
     api.putPref("containers", { projects: next }).catch(toastError);
+  }
+
+  async function loadUpdates() {
+    try {
+      const u = await api.imageUpdates();
+      setUpdates(u);
+      if (Date.now() - u.checked > 6 * 3600_000) checkUpdates(true);
+    } catch {
+      /* the list says what's wrong */
+    }
+  }
+  let checking = false;
+  /** asks the registries; quiet: no toast (on opening, after a job) */
+  async function checkUpdates(quiet: boolean) {
+    if (checking) return;
+    checking = true;
+    try {
+      const u = await api.checkImageUpdates();
+      setUpdates(u);
+      if (quiet) return;
+      const n = Object.values(u.containers).filter((s) => s === "update").length;
+      const errs = Object.entries(u.errors ?? {});
+      if (n) toast(t("ctr.updatesFound", { count: n }));
+      else if (errs.length) toast(t("ctr.updatesUnknown", { image: errs[0][0], error: errs[0][1] }), "error");
+      else toast(t("ctr.upToDate"));
+    } catch (e) {
+      if (!quiet) toastError(e);
+    } finally {
+      checking = false;
+    }
+  }
+  const hasUpdate = (id: string) => updates()?.containers[id] === "update";
+
+  /** the images an update left behind: untagged and used by nothing */
+  const cleanOldImages = () => api.dockerPrune("images").catch(() => undefined);
+
+  async function update(c: Container) {
+    mark(c.id, true);
+    try {
+      const r = await withAdmin(() => api.updateContainer(c.id));
+      if (!r) return;
+      if (r.warning) toast(t("ctr.updatedWarning", { name: c.name, warning: r.warning }), "error");
+      else toast(t("ctr.containerUpdated", { name: c.name }));
+      await cleanOldImages();
+      await loadList();
+      checkUpdates(true);
+    } catch (e) {
+      toastError(e);
+    } finally {
+      mark(c.id, false);
+    }
+  }
+
+  /** every project, then every other container, one after the other */
+  async function updateAll() {
+    const ups = (list() ?? []).filter((c) => hasUpdate(c.id));
+    const names = [...new Set(ups.flatMap((c) => (c.project ? [c.project] : [])))];
+    const singles = ups.filter((c) => !c.project);
+    const total = names.length + singles.length;
+    const failed: string[] = [];
+    let done = 0;
+    try {
+      for (const name of names) {
+        setUpdatingAll({ done, total, current: name });
+        const p = projects().find((x) => x.name === name);
+        try {
+          if (!p?.dir) throw new Error();
+          const j = await withAdmin(() => api.composeAction({ name, dir: p.dir!, file: p.file }, "update"));
+          if (!j) return;
+          for (;;) {
+            await new Promise((r) => setTimeout(r, 2000));
+            const s = (await api.composeJob(name, 1e9)).job;
+            if (!s?.running) {
+              if (s && !s.success) failed.push(name);
+              break;
+            }
+          }
+        } catch {
+          failed.push(name);
+        }
+        done++;
+      }
+      for (const c of singles) {
+        setUpdatingAll({ done, total, current: c.name });
+        try {
+          if (!(await withAdmin(() => api.updateContainer(c.id)))) return;
+        } catch {
+          failed.push(c.name);
+        }
+        done++;
+      }
+      if (failed.length) toast(t("ctr.updateAllFailed", { names: failed.join(", ") }), "error");
+      else toast(t("ctr.updateAllDone", { count: total }));
+    } finally {
+      setUpdatingAll(null);
+      await cleanOldImages();
+      await loadList();
+      checkUpdates(true);
+    }
   }
 
   async function unlock() {
@@ -277,6 +389,8 @@ export default function Containers(props: { win: WinState }) {
     remove,
     shell,
     openProject: (name) => setView({ kind: "project", name }),
+    hasUpdate,
+    update,
   };
 
   async function openExisting() {
@@ -301,6 +415,7 @@ export default function Containers(props: { win: WinState }) {
   }
 
   const running = () => (list() ?? []).filter(isUp).length;
+  const projectUpdates = (name: string) => (list() ?? []).filter((c) => c.project === name && hasUpdate(c.id)).length;
 
   useMenus(() => props.win, () => [
     {
@@ -324,9 +439,11 @@ export default function Containers(props: { win: WinState }) {
           submenu: projects().map((p) => ({ label: p.name, checked: projectName() === p.name, action: () => setView({ kind: "project", name: p.name }) })),
         },
         "separator",
+        { label: t("updates.check"), disabled: !ready(), action: () => checkUpdates(false) },
         { label: t("files.refresh"), action: () => (loadInfo(), loadList(), loadSaved()) },
       ],
     },
+    ...(projectMenu() ? [{ label: t("ctr.project"), items: () => projectMenu()?.() ?? [] }] : []),
   ]);
   const projectName = () => {
     const v = view();
@@ -365,9 +482,20 @@ export default function Containers(props: { win: WinState }) {
               <SideItem
                 icon={<IconStack size={16} />}
                 label={p().name}
-                count={p().total ? `${p().up}/${p().total}` : ""}
+                count={
+                  p().total ? (
+                    <>
+                      <Show when={projectUpdates(p().name)}>
+                        <span class="ctr-upd-dot" />
+                      </Show>
+                      {`${p().up}/${p().total}`}
+                    </>
+                  ) : (
+                    ""
+                  )
+                }
                 current={projectName() === p().name}
-                title={p().dir}
+                title={projectUpdates(p().name) ? `${p().dir ?? ""}\n${t("ctr.updatesFound", { count: projectUpdates(p().name) })}` : p().dir}
                 onClick={() => setView({ kind: "project", name: p().name })}
               />
             )}
@@ -392,7 +520,15 @@ export default function Containers(props: { win: WinState }) {
                     </div>
                   </Show>
                   <Show when={view().kind === "containers"}>
-                    <ContainersView ctx={ctx} list={list()} version={i().version} onRun={() => setSheet("run")} onChanged={loadList} />
+                    <ContainersView
+                      ctx={ctx}
+                      list={list()}
+                      version={i().version}
+                      updatingAll={updatingAll()}
+                      onUpdateAll={updateAll}
+                      onRun={() => setSheet("run")}
+                      onChanged={loadList}
+                    />
                   </Show>
                   <Show when={view().kind === "images"}>
                     <ImagesView onError={failed} onRun={() => setSheet("run")} />
@@ -408,6 +544,10 @@ export default function Containers(props: { win: WinState }) {
                         project={projects().find((p) => p.name === name)}
                         containers={(list() ?? []).filter((c) => c.project === name)}
                         onChanged={loadList}
+                        updates={projectUpdates(name)}
+                        onCheckUpdates={() => checkUpdates(false)}
+                        onJobDone={() => checkUpdates(true)}
+                        onMenu={(m) => setProjectMenu(() => m)}
                         onForget={() => {
                           saveProjects(saved().filter((s) => s.name !== name));
                           setView({ kind: "containers" });
@@ -505,7 +645,16 @@ function Gate(props: { state: string; info: DockerInfo | null; error: string; st
   );
 }
 
-function ContainersView(props: { ctx: Ctx; list: Container[] | null; version?: string; onRun: () => void; onChanged: () => void }) {
+function ContainersView(props: {
+  ctx: Ctx;
+  list: Container[] | null;
+  version?: string;
+  updatingAll: { done: number; total: number; current: string } | null;
+  onUpdateAll: () => void;
+  onRun: () => void;
+  onChanged: () => void;
+}) {
+  const toUpdate = () => (props.list ?? []).filter((c) => props.ctx.hasUpdate(c.id)).length;
   const [filter, setFilter] = createSignal<"running" | "all">("all");
   const [query, setQuery] = createSignal("");
 
@@ -554,6 +703,24 @@ function ContainersView(props: { ctx: Ctx; list: Container[] | null; version?: s
         </button>
         <SearchField value={query()} onInput={setQuery} placeholder={t("ctr.search")} />
       </Toolbar>
+      <Show when={props.updatingAll || toUpdate()}>
+        <div class="banner ctr-banner ctr-upd-banner">
+          <Show when={props.updatingAll} fallback={<span>{t("ctr.updatesFound", { count: toUpdate() })}</span>}>
+            {(u) => (
+              <>
+                <span class="ctr-spinner small" />
+                <span>{t("ctr.updatingAll", { name: u().current, n: u().done + 1, total: u().total })}</span>
+              </>
+            )}
+          </Show>
+          <span class="toolbar-spacer" />
+          <Show when={!props.updatingAll}>
+            <button class="btn btn-small" onClick={props.onUpdateAll}>
+              {t("ctr.updateAll")}
+            </button>
+          </Show>
+        </div>
+      </Show>
       <ContainerList
         ctx={props.ctx}
         containers={shown()}
@@ -609,6 +776,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
           { label: t("ctr.forceStop"), action: () => props.ctx.act(c, "kill") },
         ] as MenuItem[])
       : ([{ label: t("services.start"), action: () => props.ctx.act(c, "start") }] as MenuItem[])),
+    ...(props.ctx.hasUpdate(c.id) && !c.project ? ([{ label: t("updates.update"), action: () => props.ctx.update(c) }] as MenuItem[]) : []),
     "separator",
     { label: t("ctr.showLogs"), action: () => setSelected(c.id) },
     { label: t("ctr.openShell"), disabled: c.state !== "running", action: () => props.ctx.shell(c) },
@@ -671,7 +839,14 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                             >
                               <span class={["ctr-dot", dot(c())]} title={c().state} />
                               <span class="ctr-name">
-                                <strong>{c().service ?? c().name}</strong>
+                                <strong>
+                                  {c().service ?? c().name}
+                                  <Show when={props.ctx.hasUpdate(c().id)}>
+                                    <span class="chip ctr-upd" title={t("ctr.updateHint")}>
+                                      {t("ctr.updateChip")}
+                                    </span>
+                                  </Show>
+                                </strong>
                                 <span class="muted ctr-image">{c().image}</span>
                               </span>
                               <span class="ctr-ports">
@@ -993,14 +1168,30 @@ function DetailsView(props: { id: string }) {
 const JOB_TITLES: Record<string, [string, string, string]> = {
   // running, done, failed
   up: [t("ctr.deploying"), t("ctr.deployed"), t("ctr.deployFailed")],
+  update: [t("ctr.updating"), t("ctr.updated"), t("ctr.updateFailed")],
+  redeploy: [t("ctr.redeploying"), t("ctr.redeployed"), t("ctr.redeployFailed")],
   down: [t("ctr.downing"), t("ctr.downed"), t("ctr.downFailed")],
   pull: [t("ctr.pullingImages"), t("ctr.imagesPulled"), t("ctr.pullImagesFailed")],
   restart: [t("ctr.restarting"), t("ctr.restarted"), t("ctr.restartFailed")],
   stop: [t("ctr.stopping"), t("ctr.stopped"), t("ctr.stopFailed")],
 };
 
-function ProjectView(props: { ctx: Ctx; name: string; project?: Project; containers: Container[]; onChanged: () => void; onForget: () => void }) {
-  const [tab, setTab] = createSignal<"containers" | "file">("containers");
+function ProjectView(props: {
+  ctx: Ctx;
+  name: string;
+  project?: Project;
+  containers: Container[];
+  /** containers with a newer image */
+  updates: number;
+  onChanged: () => void;
+  onCheckUpdates: () => void;
+  /** a job that may change the images finished */
+  onJobDone: () => void;
+  /** gives the project's actions to the menu bar (null when it closes) */
+  onMenu: (items: (() => MenuItem[]) | null) => void;
+  onForget: () => void;
+}) {
+  const [tab, setTab] = createSignal<"services" | "logs" | "file" | "env">("services");
   const [job, setJob] = createSignal<ComposeJob | null>(null);
   const [jobLines, setJobLines] = createSignal<string[]>([]);
   const [showOutput, setShowOutput] = createSignal(false);
@@ -1048,8 +1239,11 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
     } else if (wasRunning) {
       wasRunning = false;
       const titles = JOB_TITLES[j.action] ?? ["", t("ctr.done"), t("ctr.failed")];
-      if (j.success) toast(`${props.name}: ${titles[1]}.`);
-      else {
+      if (j.success) {
+        toast(`${props.name}: ${titles[1]}.`);
+        if (j.action === "update") api.dockerPrune("images").catch(() => undefined);
+        if (["up", "update", "redeploy", "pull"].includes(j.action)) props.onJobDone();
+      } else {
         toast(`${props.name}: ${titles[2]}.`, "error");
         setShowOutput(true);
       }
@@ -1059,13 +1253,15 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
 
   onSettled(() => {
     poll();
+    props.onMenu(menu);
     return () => {
       alive = false;
       clearTimeout(timer);
+      props.onMenu(null);
     };
   });
 
-  async function run(action: "up" | "down" | "pull" | "restart" | "stop") {
+  async function run(action: ComposeAction) {
     const p = spec();
     if (!p) return;
     if (action === "down") {
@@ -1114,7 +1310,10 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
   const more = (): MenuItem[] => [
     ...(spec()
       ? ([
+          { label: t("ctr.redeploy"), disabled: running(), action: () => run("redeploy") },
           { label: t("updates.restart"), disabled: running() || !up(), action: () => run("restart") },
+          "separator",
+          { label: t("updates.check"), action: props.onCheckUpdates },
           { label: t("ctr.pullImages"), disabled: running(), action: () => run("pull") },
           "separator",
           { label: t("code.openFolderTitle"), action: () => launch("files", { path: props.project!.dir }) },
@@ -1123,11 +1322,30 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
         ] as MenuItem[])
       : ([
           { label: t("updates.restart"), disabled: !up(), action: () => apiAction("restart") },
+          { label: t("updates.check"), action: props.onCheckUpdates },
           "separator",
           { label: t("ctr.removeContainers"), disabled: !props.containers.length, action: () => apiAction("remove") },
         ] as MenuItem[])),
     ...(props.project?.saved && !props.containers.length ? (["separator", { label: t("ctr.forget"), action: props.onForget }] as MenuItem[]) : []),
   ];
+
+  /** the menu bar's Project menu: the toolbar's actions, then the others */
+  const menu = (): MenuItem[] =>
+    spec()
+      ? [
+          { label: t("ctr.deploy"), disabled: running(), action: () => run("up") },
+          { label: t("updates.update"), disabled: running() || !props.updates, action: () => run("update") },
+          { label: t("services.stop"), disabled: running() || !up(), action: () => run("stop") },
+          "separator",
+          ...more(),
+        ]
+      : [
+          up()
+            ? { label: t("services.stop"), action: () => apiAction("stop") }
+            : { label: t("services.start"), disabled: !props.containers.length, action: () => apiAction("start") },
+          "separator",
+          ...more(),
+        ];
 
   return (
     <>
@@ -1142,11 +1360,17 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
         }
       >
         <div class="segmented segmented-text">
-          <button class={{ on: tab() === "containers" }} onClick={() => setTab("containers")}>
-            {t("apps.containers.name")}
+          <button class={{ on: tab() === "services" }} onClick={() => setTab("services")}>
+            {t("ctr.services")}
+          </button>
+          <button class={{ on: tab() === "logs" }} onClick={() => setTab("logs")}>
+            {t("apps.logs.name")}
           </button>
           <button class={{ on: tab() === "file" }} disabled={!spec()} onClick={() => setTab("file")}>
             {fileName()}
+          </button>
+          <button class={{ on: tab() === "env" }} disabled={!spec()} onClick={() => setTab("env")}>
+            .env
           </button>
         </div>
         <Show
@@ -1169,6 +1393,11 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
           <Show when={up()}>
             <button class="btn btn-small" disabled={running()} onClick={() => run("stop")}>
               <IconStop size={10} /> {t("services.stop")}
+            </button>
+          </Show>
+          <Show when={props.updates}>
+            <button class="btn btn-small" disabled={running()} onClick={() => run("update")} title={t("ctr.updateTitle")}>
+              {t("updates.update")}
             </button>
           </Show>
           <button class="btn btn-small btn-primary" disabled={running()} onClick={() => run("up")} title={t("ctr.deployTitle")}>
@@ -1211,12 +1440,14 @@ function ProjectView(props: { ctx: Ctx; name: string; project?: Project; contain
         </div>
       </Show>
 
-      <Show
-        when={tab() === "file" ? spec() : null}
-        fallback={<ContainerList ctx={props.ctx} containers={props.containers} empty={spec() ? t("ctr.notDeployedYet") : t("ctr.noContainer")} />}
-      >
-        {(p) => <ComposeEditor project={p()} onDeploy={() => run("up")} deploying={running()} />}
+      <Show when={tab() === "services"}>
+        <ContainerList ctx={props.ctx} containers={props.containers} empty={spec() ? t("ctr.notDeployedYet") : t("ctr.noContainer")} />
       </Show>
+      <Show when={tab() === "logs"}>
+        <StackLogs name={props.name} services={[...new Set(props.containers.map((c) => c.service ?? c.name))].sort()} />
+      </Show>
+      <Show when={tab() === "file" ? spec() : null}>{(p) => <ComposeEditor project={p()} onDeploy={() => run("up")} deploying={running()} />}</Show>
+      <Show when={tab() === "env" ? spec() : null}>{(p) => <EnvEditor project={p()} onDeploy={() => run("up")} deploying={running()} />}</Show>
     </>
   );
 }
@@ -1403,6 +1634,224 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
           </Show>
           <span class="toolbar-spacer" />
           <span class="muted">{t("ctr.yamlSpaces")}</span>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+/** every container of a project, in one stream, each line with its service */
+function StackLogs(props: { name: string; services: string[] }) {
+  const [lines, setLines] = createSignal<LogLine[]>([]);
+  const [error, setError] = createSignal("");
+  const [loaded, setLoaded] = createSignal(false);
+  const [only, setOnly] = createSignal("");
+  let cursor = "";
+  let el: HTMLDivElement | undefined;
+  let stick = true;
+  let busy = false;
+
+  async function poll() {
+    if (busy) return;
+    busy = true;
+    try {
+      const r = await api.projectLogs(props.name, cursor || undefined);
+      if (r.lines.length) {
+        setLines((l) => [...l, ...r.lines].slice(-Math.max(3000, 600 * props.services.length)));
+        if (stick) requestAnimationFrame(() => el && (el.scrollTop = el.scrollHeight));
+      }
+      cursor = r.cursor || cursor;
+      setError("");
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      busy = false;
+      setLoaded(true);
+    }
+  }
+
+  onSettled(() => {
+    poll();
+    const t = setInterval(poll, 2000);
+    return () => clearInterval(t);
+  });
+
+  const services = () => props.services;
+  const hue = (s: string) => {
+    let h = 0;
+    for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 360;
+    return h;
+  };
+  const shown = () => (only() ? lines().filter((l) => l.service === only()) : lines());
+
+  return (
+    <div class="ctr-stack-logs">
+      <Show when={services().length > 1}>
+        <div class="ctr-stack-filter">
+          <Show
+            when={services().length <= 3}
+            fallback={
+              <select class="select select-small" value={only()} onChange={(e) => setOnly(e.currentTarget.value)}>
+                <option value="">{t("services.all")}</option>
+                <For each={services()}>{(s) => <option value={s}>{s}</option>}</For>
+              </select>
+            }
+          >
+            <div class="segmented segmented-text">
+              <button class={{ on: !only() }} onClick={() => setOnly("")}>
+                {t("services.all")}
+              </button>
+              <For each={services()}>
+                {(s) => (
+                  <button class={{ on: only() === s }} onClick={() => setOnly(s)}>
+                    {s}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
+        </div>
+      </Show>
+      <div
+        class="ctr-logs"
+        ref={el}
+        onScroll={(e) => {
+          const t = e.currentTarget;
+          stick = t.scrollTop + t.clientHeight >= t.scrollHeight - 12;
+        }}
+      >
+        <Show when={error()}>
+          <p class="ctr-logs-err">{error()}</p>
+        </Show>
+        <Show when={loaded() && !lines().length && !error()}>
+          <p class="muted ctr-logs-empty">{t("ctr.noOutput")}</p>
+        </Show>
+        <For each={shown()}>
+          {(l) => (
+            <div class={["ctr-log", { err: l.err }]}>
+              <span class="ctr-log-t">{timeFmt.format(l.t)}</span>
+              <Show when={!only()}>
+                <span class="ctr-log-svc" style={{ color: `hsl(${hue(l.service ?? "")} 65% 62%)` }}>
+                  {l.service}
+                </span>
+              </Show>
+              <span class="ctr-log-text">{l.text}</span>
+            </div>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+}
+
+/** the project's .env: the variables its compose file reads */
+function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeploy: () => void }) {
+  const file = () => `${props.project.dir}/.env`;
+  const [text, setText] = createSignal("");
+  const [savedText, setSavedText] = createSignal("");
+  const [loaded, setLoaded] = createSignal(false);
+  const [missing, setMissing] = createSignal(false);
+  const [error, setError] = createSignal("");
+  const [problem, setProblem] = createSignal("");
+  const [busy, setBusy] = createSignal(false);
+  let version = "";
+
+  onSettled(() => {
+    api.readVersion(file()).then(
+      ({ text: t, version: v }) => {
+        version = v;
+        setText(t);
+        setSavedText(t);
+        setLoaded(true);
+      },
+      (e) => {
+        if (e instanceof ApiError && e.status === 404) {
+          setMissing(true);
+          setLoaded(true);
+        } else setError(t("ctr.openFailed", { file: file(), error: errText(e) }));
+      },
+    );
+  });
+
+  const dirty = () => text() !== savedText();
+
+  async function save(deploy: boolean) {
+    const content = text();
+    setBusy(true);
+    setProblem("");
+    try {
+      if (dirty()) {
+        let expect: string | undefined = version || undefined;
+        for (;;) {
+          try {
+            version = (await api.writeVersion(file(), content, expect)).version;
+            break;
+          } catch (e) {
+            if (!(e instanceof ApiError && e.status === 412)) throw e;
+            if (!(await confirmOverwrite(file(), e.code))) return;
+            expect = undefined;
+          }
+        }
+        setSavedText(content);
+        setMissing(false);
+        toast(t("ctr.saved", { name: ".env" }));
+      }
+      // what the compose file makes of the variables now
+      const v = await api.composeValidate(props.project);
+      if (!v.ok) {
+        setProblem(cleanError(v.error || t("ctr.rejected")));
+        return;
+      }
+      if (deploy) props.onDeploy();
+    } catch (e) {
+      setProblem(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div class="ctr-editor">
+      <Show when={error()}>
+        <div class="placeholder">{error()}</div>
+      </Show>
+      <Show when={loaded()}>
+        <div class="ctr-editor-bar">
+          <code class="muted">{file()}</code>
+          <span class="toolbar-spacer" />
+          <Show when={dirty()}>
+            <span class="muted ctr-editor-state">{t("editor.edited")}</span>
+            <button class="btn btn-small" disabled={busy()} onClick={() => setText(savedText())}>
+              {t("server.revert")}
+            </button>
+          </Show>
+          <button class="btn btn-small" disabled={busy() || !dirty()} onClick={() => save(false)}>
+            {t("common.save")}
+          </button>
+          <button class="btn btn-small btn-primary" disabled={busy() || props.deploying} onClick={() => save(true)}>
+            {dirty() ? t("ctr.saveDeploy") : t("ctr.deploy")}
+          </button>
+        </div>
+        <Show when={problem()}>
+          <pre class="ctr-editor-problem">{problem()}</pre>
+        </Show>
+        <CodeArea
+          value={text()}
+          label=".env"
+          highlight={highlightEnv}
+          onInput={(v) => {
+            setText(v);
+            setProblem("");
+          }}
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+              e.preventDefault();
+              if (dirty() && !busy()) save(false);
+            }
+          }}
+        />
+        <div class="ctr-editor-status">
+          <span class="muted">{missing() ? t("ctr.envMissing") : t("ctr.envFileHint")}</span>
         </div>
       </Show>
     </div>

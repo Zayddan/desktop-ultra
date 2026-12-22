@@ -159,6 +159,7 @@ var (
 		{"GET", regexp.MustCompile(`^/(_ping|version|info|containers/json|images/json|volumes|system/df)$`)},
 		{"GET", regexp.MustCompile(`^/containers/` + idPart + `/(json|stats|logs)$`)},
 		{"GET", regexp.MustCompile(`^/images/` + imagePart + `/json$`)},
+		{"GET", regexp.MustCompile(`^/distribution/` + imagePart + `/json$`)},
 		{"POST", regexp.MustCompile(`^/containers/` + idPart + `/(start|stop|restart|kill|pause|unpause)$`)},
 		{"DELETE", regexp.MustCompile(`^/containers/` + idPart + `$`)},
 		{"POST", regexp.MustCompile(`^/images/create$`)},

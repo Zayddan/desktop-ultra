@@ -229,6 +229,14 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		did(ctx, "container_run", A{"image": spec.Image}, "Started a container from %s", spec.Image)
 		return docker.RunChecked(ctx, spec)
+	case "docker-update":
+		var a struct{ ID string }
+		if err := json.Unmarshal(args, &a); err != nil || !docker.ValidContainerName(a.ID) {
+			return nil, errors.New("bad arguments")
+		}
+		name := containerName(ctx, a.ID)
+		did(ctx, "container_update", A{"name": name}, "Updated container %s", name)
+		return docker.Update(ctx, a.ID)
 	case "compose-job":
 		var a struct {
 			Project docker.ComposeProject

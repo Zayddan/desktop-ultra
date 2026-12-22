@@ -1343,6 +1343,8 @@
     },
     "container_run": "Started a container from {image}",
     "compose_up": "Deployed Compose project {project}",
+    "compose_update": "Updated Compose project {project}",
+    "compose_redeploy": "Redeployed Compose project {project}",
     "compose_down": "Removed the containers of Compose project {project}",
     "compose_pull": "Pulled the images of Compose project {project}",
     "compose_restart": "Restarted Compose project {project}",
@@ -1402,6 +1404,7 @@
     "container_start": "Started container {name}",
     "container_stop": "Stopped container {name}",
     "container_restart": "Restarted container {name}",
+    "container_update": "Updated container {name}",
     "container_kill": "Force stopped container {name}",
     "container_pause": "Paused container {name}",
     "container_unpause": "Resumed container {name}",
@@ -1971,7 +1974,36 @@
       "other": "{count} volumes"
     },
     "anonymous": "Anonymous {id}",
-    "details": "Details"
+    "details": "Details",
+    "services": "Services",
+    "updatesFound": {
+      "one": "{count} container can be updated.",
+      "other": "{count} containers can be updated."
+    },
+    "updatesUnknown": "Couldn't check {image}: {error}",
+    "upToDate": "All images are up to date.",
+    "updateChip": "Update",
+    "updateHint": "A newer image is available",
+    "updateTitle": "Pull the newer images and recreate the containers that use them",
+    "updating": "Updating",
+    "updated": "Updated",
+    "updateFailed": "Update failed",
+    "redeploy": "Redeploy",
+    "redeploying": "Redeploying",
+    "redeployed": "Redeployed",
+    "redeployFailed": "Redeploy failed",
+    "envMissing": "No .env file yet: saving creates it.",
+    "envFileHint": "One variable per line: NAME=value. The compose file reads them as ${NAME}.",
+    "updateAll": "Update All",
+    "updatingAll": "Updating {name} ({n} of {total})…",
+    "updateAllDone": {
+      "one": "Updated {count} container or project.",
+      "other": "Updated {count} containers and projects."
+    },
+    "updateAllFailed": "Couldn't update {names}.",
+    "containerUpdated": "{name} updated.",
+    "updatedWarning": "{name} updated: {warning}",
+    "project": "Project"
   },
   "alertText": {
     "service_failed": "Service “{name}” failed",
