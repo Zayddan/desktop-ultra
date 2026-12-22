@@ -730,7 +730,7 @@ export interface StagedApp {
   manifest: AppManifest;
   sha256: string;
   permissionText: Record<string, string>;
-  installed?: { version: string; scope: string };
+  installed?: { version: string; scope: string; permissions?: string[] };
   /** what this server can hold the app's program to */
   sandbox?: { files: boolean; connect: boolean };
 }

@@ -457,7 +457,7 @@ func (h *handler) appStage(w http.ResponseWriter, r *http.Request) {
 	ps.mu.Unlock()
 	out := map[string]any{"stage": sid, "manifest": m, "sha256": sum, "permissionText": describeApp(apps.Installed{Manifest: m}).PermissionText, "sandbox": sandbox.Check()}
 	if cur, ok := apps.Find(h.env.Home, m.ID); ok {
-		out["installed"] = map[string]string{"version": cur.Version, "scope": cur.Scope}
+		out["installed"] = map[string]any{"version": cur.Version, "scope": cur.Scope, "permissions": cur.Permissions}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

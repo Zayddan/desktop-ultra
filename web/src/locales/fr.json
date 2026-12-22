@@ -1214,6 +1214,7 @@
     "backendNote": "Son programme ({cmd}) tourne avec vos droits sur ce serveur : ne l'installez que si vous faites confiance à son auteur.",
     "backendSandboxed": "Son programme ({cmd}) n'accède qu'à ses propres données : ni à vos fichiers, ni au réseau, ni à vos autres programmes.",
     "backendUnisolated": "Son programme ({cmd}) tourne avec vos droits : ce serveur ne peut pas le limiter à ses propres données (il faut Linux 5.13 ou plus récent). Ne l'installez que si vous faites confiance à son auteur.",
+    "newPerm": "Nouveau",
     "uninstalled": "{name} désinstallée",
     "installed": "{name} installée",
     "installedTab": "Installées",

@@ -618,6 +618,9 @@ function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (
             {(p) => (
               <li class={{ warn: risky(p()) }}>
                 {permText(p(), props.staged.permissionText[p()])}
+                <Show when={props.staged.installed && !(props.staged.installed.permissions ?? []).includes(p())}>
+                  <span class="chip apps-perm-new">{t("appsapp.newPerm")}</span>
+                </Show>
               </li>
             )}
           </For>

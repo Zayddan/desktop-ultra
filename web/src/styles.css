@@ -1380,6 +1380,7 @@ body.dragging iframe { pointer-events: none; }
 .apps-review-head p { margin: 2px 0 0; font-size: 12px; }
 .apps-perm-list { margin: 2px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
 .apps-perm-list li.warn { color: var(--st-warn); font-weight: 500; }
+.apps-perm-list .apps-perm-new { height: 18px; margin-left: 6px; padding: 0 7px; font-size: 10.5px; font-weight: 600; color: var(--text); background: var(--accent-soft); vertical-align: 1px; }
 .field-hint.mono, .field-hint code { font-family: var(--mono); font-size: 10.5px; word-break: break-all; }
 
 /* ---------- Apps ---------- */
