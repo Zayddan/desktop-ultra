@@ -13,7 +13,7 @@ import { Group, Hero, Row, Switch } from "../ui/form";
 import { G } from "../ui/glyphs";
 import { IconAuto, IconMoon, IconSun } from "../ui/icons";
 import { toast, toastError } from "../ui/overlays";
-import type { WinState } from "../wm/store";
+import { provideState, type WinState } from "../wm/store";
 import ServerSettings from "./Settings";
 import { ServerTime } from "./ServerTime";
 import { AlertSettings } from "./AlertSettings";
@@ -36,6 +36,11 @@ const PANES: { id: Pane; label: string; color: string; glyph: string }[] = [
 
 export default function SettingsApp(props: { win: WinState }) {
   const [pane, setPane] = createSignal<Pane>(untrack(() => (props.win.props.pane as Pane) ?? "appearance"));
+
+  createEffect(
+    () => props.win.id,
+    (id) => provideState(id, () => ({ pane: pane() }))
+  );
   // reopened on another pane (e.g. "Wallpaper Settings…")
   createEffect(
     () => props.win.props.pane as Pane | undefined,
@@ -288,6 +293,11 @@ function DockPane() {
         </Row>
         <Row label={t("settings.dock.magnify")} hint={t("settings.dock.magnifyHint")} icon={G.zoom} tone={uiPrefs.dockMagnify ? undefined : "off"}>
           <Switch on={uiPrefs.dockMagnify} onChange={(v) => setUiPref("dockMagnify", v)} label={t("settings.dock.magnify")} />
+        </Row>
+      </Group>
+      <Group title={t("settings.dock.windows")}>
+        <Row label={t("settings.dock.reopen")} hint={t("settings.dock.reopenHint")} icon={G.layers} tone={uiPrefs.restoreWindows ? undefined : "off"}>
+          <Switch on={uiPrefs.restoreWindows} onChange={(v) => setUiPref("restoreWindows", v)} label={t("settings.dock.reopen")} />
         </Row>
       </Group>
       <Group title={t("settings.dock.apps")} note={t("settings.dock.appsNote")}>

@@ -15,7 +15,7 @@ import { IconBox, IconCheck, IconCompass, IconGrid, IconPlus, IconRefresh, IconS
 import { InstalledAppIcon } from "../ui/appicon";
 import { confirmAction, openMenu, toast, toastError, type MenuItem } from "../ui/overlays";
 import { pickFile } from "../ui/filepicker";
-import { closeWindow, MENUBAR_H, type WinState } from "../wm/store";
+import { closeWindow, MENUBAR_H, provideState, type WinState } from "../wm/store";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
 import { hasText, t, tAround } from "../i18n";
@@ -25,6 +25,11 @@ const tabOf = (t: unknown): Tab => (t === "installed" || t === "builtin" ? t : "
 
 export default function AppsApp(props: { win: WinState }) {
   const [tab, setTab] = createSignal<Tab>(untrack(() => tabOf(props.win.props.tab)));
+
+  createEffect(
+    () => props.win.id,
+    (id) => provideState(id, () => ({ tab: tab() }))
+  );
   const [broken, setBroken] = createSignal<{ folder: string; scope: string; error: string }[]>([]);
   const [hasCatalog, setHasCatalog] = createSignal(false);
   const [catalog, setCatalog] = createSignal<CatalogEntry[] | null>(null);
@@ -33,6 +38,7 @@ export default function AppsApp(props: { win: WinState }) {
   const [busy, setBusy] = createSignal<string | null>(null);
   const [sheet, setSheet] = createSignal<null | "from">(null);
   const [review, setReview] = createSignal<StagedApp | null>(null);
+  const [logOf, setLogOf] = createSignal<AppInfo | null>(null);
   const [dirs, setDirs] = createSignal({ system: "", user: "" });
 
   async function reload() {
@@ -257,7 +263,7 @@ export default function AppsApp(props: { win: WinState }) {
                           </span>
                         </p>
                       </Show>
-                      <Perms list={p().permissions} text={p().permissionText} />
+                      <Perms list={p().permissions} text={p().permissionText} full={p().fullAccount} />
                       <p class="apps-meta muted">
                         {p().id}
                         {p().author ? ` · ${p().author}` : ""}
@@ -266,7 +272,7 @@ export default function AppsApp(props: { win: WinState }) {
                           <span>
                             {" · "}
                             <a href={p().homepage} target="_blank" rel="noopener noreferrer">
-                              Website
+                              {t("about.website")}
                             </a>
                           </span>
                         </Show>
@@ -276,7 +282,12 @@ export default function AppsApp(props: { win: WinState }) {
                       <Show when={!p().revoked}>
                         <Switch on={isAppEnabled(p().id)} label={t("appsapp.shown")} onChange={(on) => setAppEnabled(p().id, on)} />
                         <button class="btn btn-small" disabled={!isAppEnabled(p().id)} onClick={() => launchApp(p())}>
-                          Open
+                          {t("common.open")}
+                        </button>
+                      </Show>
+                      <Show when={p().backend}>
+                        <button class="btn btn-small" onClick={() => setLogOf(p())}>
+                          {t("appsapp.log")}
                         </button>
                       </Show>
                       <button class="btn btn-small" disabled={busy() === p().id} onClick={() => remove(p())}>
@@ -313,7 +324,7 @@ export default function AppsApp(props: { win: WinState }) {
             }
           >
             <div class="apps-cat-bar">
-              <span class="muted">{t("appsapp.notReviewed")}</span>
+              <span class="muted">{t("appsapp.catalogNote")}</span>
               <button class="btn btn-small" onClick={() => loadCatalog(true)}>
                 <IconRefresh size={13} /> {t("files.refresh")}
               </button>
@@ -336,7 +347,7 @@ export default function AppsApp(props: { win: WinState }) {
                           <span class="muted">{c().version}</span>
                         </div>
                         <p class="muted">{c().description || c().id}</p>
-                        <Perms list={c().permissions} />
+                        <Perms list={c().permissions} full={writtenBeforeSandbox(c())} />
                         <p class="apps-meta muted">
                           {c().id}
                           {c().author ? ` · ${c().author}` : ""}
@@ -344,7 +355,7 @@ export default function AppsApp(props: { win: WinState }) {
                             <span>
                               {" · "}
                               <a href={`${c().source!.repo}/tree/${c().source!.tag}${c().source!.path ? "/" + c().source!.path : ""}`} target="_blank" rel="noopener noreferrer">
-                                Source
+                                {t("appsapp.source")}
                               </a>
                             </span>
                           </Show>
@@ -352,7 +363,7 @@ export default function AppsApp(props: { win: WinState }) {
                             <span>
                               {" · "}
                               <a href={c().homepage} target="_blank" rel="noopener noreferrer">
-                                Website
+                                {t("about.website")}
                               </a>
                             </span>
                           </Show>
@@ -395,6 +406,7 @@ export default function AppsApp(props: { win: WinState }) {
       <Show when={sheet() === "from"}>
         <FromSheet busy={!!busy()} onCancel={() => setSheet(null)} onStage={(src) => stage(src, "from")} />
       </Show>
+      <Show when={logOf()}>{(p) => <LogSheet app={p()} onClose={() => setLogOf(null)} />}</Show>
       <Show when={review()}>
         {(r) => (
           <ReviewSheet
@@ -481,14 +493,25 @@ function BuiltinList(props: { match: (a: AppItem) => boolean }) {
 }
 
 const permText = (p: string, server?: string) => (hasText(`perms.${p}`) ? t(`perms.${p}`) : (server ?? p));
+/** with the whole account, "backend" (kept to its own data) would say the opposite */
+const shownPerms = (list?: string[], full?: boolean) => {
+  if (!full && !list?.includes("account")) return list ?? [];
+  const l = (list ?? []).filter((p) => p !== "backend");
+  return l.includes("account") ? l : [...l, "account"];
+};
+/** Desktop Ultra runs the program of an app written for an older version with the user's rights */
+const writtenBeforeSandbox = (c: CatalogEntry) => {
+  return !!c.permissions?.includes("backend") && (!c.requires || tooOld("0.6.0", c.requires));
+};
+const risky = (p: string) => p === "account" || p === "backend" || p === "fs.write" || p === "network";
 
-function Perms(props: { list?: string[]; text?: Record<string, string> }) {
+function Perms(props: { list?: string[]; text?: Record<string, string>; full?: boolean }) {
   return (
     <div class="apps-perms">
       <Show when={props.list?.length} fallback={<span class="chip">{t("appsapp.noPerms")}</span>}>
-        <For each={props.list ?? []} keyed={(p) => p}>
+        <For each={shownPerms(props.list, props.full)} keyed={(p) => p}>
           {(p) => (
-            <span class={["chip", { warn: p() === "backend" || p() === "fs.write" || p() === "network" }]} title={permText(p(), props.text?.[p()])}>
+            <span class={["chip", { warn: risky(p()) }]} title={permText(p(), props.text?.[p()])}>
               {permText(p(), props.text?.[p()])}
             </span>
           )}
@@ -560,8 +583,57 @@ function FromSheet(props: { busy: boolean; onCancel: () => void; onStage: (src: 
   );
 }
 
+function LogSheet(props: { app: AppInfo; onClose: () => void }) {
+  const [log, setLog] = createSignal<{ running: boolean; log: string } | null>(null);
+  const [err, setErr] = createSignal("");
+  async function load() {
+    setErr("");
+    try {
+      setLog(await api.appLog(props.app.id));
+    } catch (e) {
+      setErr(errText(e));
+    }
+  }
+  onSettled(() => {
+    load();
+  });
+  return (
+    <Sheet
+      title={t("appsapp.logTitle", { name: props.app.name })}
+      confirm={t("files.refresh")}
+      cancel={t("common.close")}
+      error={err()}
+      wide
+      onCancel={props.onClose}
+      onSubmit={load}
+    >
+      <Show when={log()}>
+        {(l) => (
+          <>
+            <p class="muted">{l().running ? t("appsapp.logRunning") : t("appsapp.logStopped")}</p>
+            <Show when={l().log}>
+              <pre class="unit-file apps-log">{l().log}</pre>
+            </Show>
+          </>
+        )}
+      </Show>
+    </Sheet>
+  );
+}
+
+const had = (i: { permissions?: string[]; fullAccount?: boolean }, p: string) =>
+  (i.permissions ?? []).includes(p) || (p === "account" && !!i.fullAccount);
+
 function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (p: AppInfo) => void }) {
   const m = () => props.staged.manifest;
+  const backendNote = () =>
+    props.staged.fullAccount
+      ? "appsapp.backendNote"
+      : props.staged.sandbox?.files === false
+        ? "appsapp.backendUnisolated"
+        : m().permissions?.includes("network")
+          ? "appsapp.backendNetwork"
+          : "appsapp.backendSandboxed";
   const [busy, setBusy] = createSignal(false);
   const [err, setErr] = createSignal("");
   async function install() {
@@ -609,8 +681,15 @@ function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (
         <span class="field-label">{t("appsapp.ableTo")}</span>
         <ul class="apps-perm-list">
           <li>{t("appsapp.ownWindow")}</li>
-          <For each={m().permissions ?? []} keyed={(p) => p}>
-            {(p) => <li class={{ warn: p() === "backend" || p() === "fs.write" || p() === "network" }}>{permText(p(), props.staged.permissionText[p()])}</li>}
+          <For each={shownPerms(m().permissions, props.staged.fullAccount)} keyed={(p) => p}>
+            {(p) => (
+              <li class={{ warn: risky(p()) }}>
+                {permText(p(), props.staged.permissionText[p()])}
+                <Show when={props.staged.installed && !had(props.staged.installed, p())}>
+                  <span class="chip apps-perm-new">{t("appsapp.newPerm")}</span>
+                </Show>
+              </li>
+            )}
           </For>
           <Show when={m().opens?.length}>
             <li>{t("appsapp.opensFiles", { name: m().name })}</li>
@@ -618,9 +697,9 @@ function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (
         </ul>
         <Show when={m().backend}>
           <small class="field-hint">
-            {tAround("appsapp.backendNote", "cmd")[0]}
+            {tAround(backendNote(), "cmd")[0]}
             <code>{m().backend!.command.join(" ")}</code>
-            {tAround("appsapp.backendNote", "cmd")[1]}
+            {tAround(backendNote(), "cmd")[1]}
           </small>
         </Show>
       </div>

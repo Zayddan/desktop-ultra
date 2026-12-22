@@ -110,9 +110,17 @@ func TestLocalHostOnly(t *testing.T) {
 }
 
 type fakeWorker struct {
-	http.Handler
 	done    chan struct{}
 	stopped bool
+	shells  int
+}
+
+func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/internal/park" {
+		writeJSON(w, map[string]int{"shells": f.shells})
+		return
+	}
+	<-r.Context().Done()
 }
 
 func (f *fakeWorker) Done() <-chan struct{} { return f.done }
@@ -145,6 +153,60 @@ func TestSessionsRecheck(t *testing.T) {
 	s.sweep(now.Add(maxAge + time.Minute))
 	if !bob.stopped {
 		t.Fatal("a session older than maxAge is still open")
+	}
+}
+
+func TestExpiredSessionKeepsTerminals(t *testing.T) {
+	s := &sessions{byID: map[string]*session{}, idle: time.Hour}
+	alice := &sysuser.Info{Name: "alice", UID: "1000", Groups: []string{"1000", "27"}}
+	w := &fakeWorker{done: make(chan struct{}), shells: 1}
+	sess := s.add(alice, w)
+	open := make(chan struct{})
+	go func() {
+		sess.serve(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/term", nil))
+		close(open)
+	}()
+
+	now := time.Now()
+	s.sweep(now.Add(maxAge + time.Minute))
+	if s.get(sess.id) != nil {
+		t.Fatal("the sign-in is still valid")
+	}
+	select {
+	case <-open:
+	case <-time.After(3 * time.Second):
+		t.Fatal("a connection of the expired sign-in is still open")
+	}
+	if w.stopped {
+		t.Fatal("its terminals were killed")
+	}
+
+	if s.takeParked(&sysuser.Info{Name: "bob", UID: "1001", Groups: alice.Groups}) != nil {
+		t.Fatal("given to another account")
+	}
+	if s.takeParked(&sysuser.Info{Name: "alice", UID: "1000", Groups: []string{"1000"}}) != nil {
+		t.Fatal("given back with groups the account no longer has")
+	}
+	if s.takeParked(&sysuser.Info{Name: "alice", UID: "1000", Groups: []string{"27", "1000"}}) != w {
+		t.Fatal("not given back at the next sign-in")
+	}
+	if s.takeParked(alice) != nil {
+		t.Fatal("given twice")
+	}
+
+	s.expire(s.add(alice, w).id)
+	w.shells = 0
+	s.sweep(now)
+	if !w.stopped || len(s.parked) != 0 {
+		t.Fatal("kept without terminals")
+	}
+
+	w2 := &fakeWorker{done: make(chan struct{}), shells: 1}
+	s.expire(s.add(alice, w2).id)
+	s.setCheck(func(*sysuser.Info) error { return errors.New("account disabled") })
+	s.sweep(now.Add(recheck + time.Minute))
+	if !w2.stopped {
+		t.Fatal("a disabled account keeps its terminals")
 	}
 }
 

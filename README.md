@@ -4,44 +4,81 @@
 
 # Desktop Ultra
 
-Desktop Ultra is a desktop in your browser for running a Linux server: files,
-terminal, services, containers and updates, in windows you already know how
-to use. It's a single binary with no database, signs you in with your
-server's own accounts, and uses about 25 MB of memory.
+**Your Linux server, with a real desktop in your browser.**
+
+Open a web page and you get windows, a Dock, your files, a terminal and every
+tool you need to run your server. Click, drag and drop, just like on your own
+computer. No commands to remember.
+
+It is one small program, with no database. You sign in with your server's own
+Linux accounts, and it uses about 25 MB of memory.
 
 <a target="_blank" href="https://github.com/Zayddan/desktop-ultra/releases/latest"><img src="https://img.shields.io/github/v/release/Zayddan/desktop-ultra?label=release" /></a> <a target="_blank" href="https://github.com/Zayddan/desktop-ultra"><img src="https://img.shields.io/github/stars/Zayddan/desktop-ultra?style=flat" /></a> <a target="_blank" href="https://github.com/Zayddan/desktop-ultra/commits/main"><img src="https://img.shields.io/github/last-commit/Zayddan/desktop-ultra" /></a> <a target="_blank" href="LICENSE"><img src="https://img.shields.io/github/license/Zayddan/desktop-ultra" /></a>
 
-<img src="docs/screenshots/desktop.webp" width="800" alt="The Desktop Ultra desktop: Files, Activity and widgets" />
+<img src="docs/screenshots/demo.webp" width="800" alt="Desktop Ultra in use: opening Containers, updating a Compose project in one click, then running a command in the Terminal" />
 
-## Features
+## Why You Will Like It
 
-- Sign in with your **Linux account**: you see exactly what you could see over SSH
-- **Files** with drag and drop, uploads, zip archives and a Trash; your home folder is the desktop
-- **Terminal**, **text editor**, and a full code editor if you want one
-- **Services** and **Logs**: start, stop and follow systemd services and the journal
-- **Containers**: Docker containers, images, volumes and **Compose** projects, with a live-checked editor
-- **Software Update** and **Packages** with apt or dnf, no command to type
-- **Activity**, **Disks**, **Network**, **Users & Groups**, and desktop widgets for them
-- See **what fills a disk**, folder by folder, and open or close ports in the **firewall** (ufw, firewalld)
-- A week of **activity history**, and **alerts** you choose (CPU, disks, services, containers, updates) sent to Slack, Discord, ntfy or any webhook, even when no one is signed in
-- **Administrative access** through `sudo`, only when you unlock it, and a record of **who signed in** (SSH included) and **what was done** with it
-- Sign in with a **passkey**, a one-time link from SSH, or a password where SSH accepts one
-- Community **apps**, each in its own sandbox
-- Light and dark themes, your own accent color and wallpapers
-- In **English** and **French**, alerts included; apps can translate themselves too
+- **It feels like a computer.** Windows, a Dock, a menu bar, drag and drop.
+  You already know how to use it.
+- **It is safe.** You sign in with your Linux account, and you can only do
+  what that account can do. Admin tasks go through `sudo` and ask for your
+  password first.
+- **It is light.** One file under 20 MB, about 25 MB of memory. Nothing else
+  to install.
+- **You don't lose your work.** Reload the page, or come back from another
+  computer: your windows and your unsaved text are still there. A reload even
+  keeps your terminals running.
 
-## How to Install
+## What You Can Do
+
+**Every day**
+
+- **Files**: drag and drop, uploads, zip archives and a Trash. Your home folder is the desktop.
+- **Terminal**, **text editor**, and a full code editor if you want one.
+
+**Run your server**
+
+- **Services** and **Logs**: start and stop systemd services, and watch their logs live.
+- **Software Update** and **Packages**: install updates and software with apt or dnf, no command to type.
+- **Activity**, **Disks**, **Network**, **Users & Groups**, with desktop widgets for them.
+- See **what fills a disk**, folder by folder.
+- Open or close ports in the **firewall** (ufw, firewalld).
+
+**Docker**
+
+- **Containers**, images, volumes and **Compose** projects.
+- Edit `compose.yaml` and `.env`, with mistakes shown as you type.
+- Read the logs of a whole stack, or one service at a time.
+- See when newer images are out, and update one stack, or everything, in one click.
+
+**Stay informed**
+
+- A week of **activity history**.
+- **Alerts** you choose (CPU, disks, services, containers, updates), sent to Slack, Discord, ntfy or any webhook, even when no one is signed in.
+- A record of **who signed in** (SSH too) and **what was done** with admin rights.
+
+**Make it yours**
+
+- Sign in with a **passkey**, a one-time link from SSH, or your password (if SSH accepts passwords).
+- Light and dark themes, your own accent color and wallpapers.
+- In **English** and **French**.
+- Community **apps**, each one in its own sandbox. You can write your own too.
+
+## Try It
+
+Run this on your server:
 
 ```bash
 curl -fsSL https://github.com/Zayddan/desktop-ultra/releases/latest/download/install.sh | sudo sh
 ```
 
-The installer asks how you will reach Desktop Ultra (directly, or through a
-reverse proxy), then prints its address, `https://your-server:8443` by
-default. Open it and sign in with your Linux account. Everything can be
-changed later in the Settings app.
+The installer asks one question: how you will reach Desktop Ultra (directly,
+or through a reverse proxy). Then it prints the address, `https://your-server:8443`
+by default. Open it, sign in with your Linux account, and you're done. You can
+change everything later in the Settings app.
 
-Requirements:
+What you need:
 
 - Platform
   - ✅ Major Linux distros with systemd: Debian 10+, Ubuntu 20.04+, Fedora, RHEL, AlmaLinux, Rocky 8+ etc.
@@ -51,11 +88,11 @@ Requirements:
   - ✅ amd64 (x86_64)
   - ✅ arm64 (aarch64)
 - Resources
-  - About 25 MB of memory and next to no CPU when no one is signed in, plus about 35 MB for each person signed in
-  - A single binary under 20 MB: no database, no runtime to install, and a week of history fits in 400 KB
+  - About 25 MB of memory and almost no CPU when no one is signed in, plus about 35 MB for each person signed in
+  - A single file under 20 MB: no database, nothing else to install, and a week of history fits in 400 KB
 
 > [!TIP]
-> Keep the sign-in page off the open Internet: reach it through a **VPN**
+> Don't put the sign-in page on the open Internet. Reach it through a **VPN**
 > (WireGuard, Tailscale…), or at least a reverse proxy with a real certificate.
 
 ### Advanced Installation
@@ -65,17 +102,21 @@ Reverse proxies, VPN, certificates and every setting:
 
 ## How to Update
 
-When a new version is available, the Software Update app lets you install it
-in one click. You can also update from the command line:
+When a new version is out, the Software Update app installs it in one click.
+You can also update from the command line:
 
 ```bash
 sudo desktop-ultra update
 ```
 
-To uninstall, run `sudo /usr/local/share/desktop-ultra/uninstall.sh` (your
-settings and data are kept; see [docs/install.md](docs/install.md#uninstall)).
+To uninstall, run `sudo /usr/local/share/desktop-ultra/uninstall.sh`. Your
+settings and data are kept (see [docs/install.md](docs/install.md#uninstall)).
 
 ## More Screenshots
+
+The desktop, with Files, Activity and widgets:
+
+<img src="docs/screenshots/desktop.webp" width="512" alt="The Desktop Ultra desktop: Files, Activity and widgets" />
 
 Light mode, with a Compose project:
 
@@ -89,24 +130,24 @@ Sign-in:
 
 <img src="docs/screenshots/login.webp" width="400" alt="The sign-in screen" />
 
-## Motivation
+## Why I Made It
 
-- A server shouldn't need a terminal for everything, nor a control panel that
-  hides what it does.
+- You shouldn't need a terminal for everything on a server, or a control
+  panel that hides what it does.
 - Cockpit and Webmin are great, but they don't feel like a computer.
-- Everything should run as the person signed in, with Linux's own permissions,
-  not as an all-powerful web user.
+- Everything should run as the person signed in, with Linux's own
+  permissions, not as an all-powerful web user.
 
 If you like the project, a star helps a lot.
 
-## Help and Discussion
+## Help and Ideas
 
 Found a bug or have an idea? Open an
 [issue](https://github.com/Zayddan/desktop-ultra/issues).
 
-## Contributions
+## Contributing
 
-- [Contributing guide](CONTRIBUTING.md): development setup, architecture, releases
+- [Contributing guide](CONTRIBUTING.md): how to set up, how it works, how releases are made
 - [Writing an app](docs/apps.md), with
   [example apps](https://github.com/Zayddan/desktop-ultra-examples) to start
   from, and the [community catalog](https://github.com/Zayddan/desktop-ultra-apps)

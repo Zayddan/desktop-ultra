@@ -20,6 +20,22 @@ func TestValidUnit(t *testing.T) {
 	}
 }
 
+func TestOwnJob(t *testing.T) {
+	for unit, want := range map[string]bool{
+		"desktop-ultra-compose-shop.service":     true,
+		"desktop-ultra-packages.service":         true,
+		"desktop-ultra-update.service":           true,
+		"desktop-ultra-apply-1766400000.service": true,
+		"desktop-ultra.service":                  false,
+		"desktop-ultra-dev.service":              false,
+		"nginx.service":                          false,
+	} {
+		if got := ownJob(unit); got != want {
+			t.Errorf("ownJob(%q) = %v", unit, got)
+		}
+	}
+}
+
 func TestValidSince(t *testing.T) {
 	for _, s := range []string{"", "today", "yesterday", "-1h", "-30min", "-2d", "2026-01-02 03:04:05"} {
 		if !validSince(s) {

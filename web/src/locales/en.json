@@ -135,7 +135,7 @@
     "panes": {
       "appearance": "Appearance",
       "wallpaper": "Wallpaper",
-      "dock": "Dock",
+      "dock": "Desktop & Dock",
       "language": "Language & Region",
       "clock": "Date & Time",
       "alerts": "Alerts",
@@ -166,7 +166,7 @@
       "remove": "Remove from wallpapers"
     },
     "dock": {
-      "hero": "Your apps along the bottom of the screen. Changes apply at once, on every device you sign in from.",
+      "hero": "Your windows, and your apps along the bottom of the screen. Changes apply at once, on every device you sign in from.",
       "look": "Look",
       "size": "Size",
       "small": "Small",
@@ -180,7 +180,10 @@
       "openApps": "Open Apps",
       "defaults": "Default apps and order",
       "defaultsHint": "Put back the apps the Dock started with.",
-      "restore": "Restore Default Dock"
+      "restore": "Restore Default Dock",
+      "windows": "Windows",
+      "reopen": "Reopen Windows",
+      "reopenHint": "After a reload or on another computer, find your windows and their unsaved text again."
     },
     "language": {
       "hero": "The language of Desktop Ultra and its apps, and how dates are shown. Saved with your account.",
@@ -851,7 +854,8 @@
       "other": "{count} updates available."
     },
     "upToDate": "Your server is up to date.",
-    "andMore": "{list} and {count} more"
+    "andMore": "{list} and {count} more",
+    "dismiss": "Dismiss"
   },
   "journal": {
     "allLevels": "All levels",
@@ -926,7 +930,8 @@
     "bigger": "Bigger",
     "smaller": "Smaller",
     "actual": "Actual Size",
-    "ended": "Session ended. Press any key to close this window."
+    "ended": "Session ended. Press any key to close this window.",
+    "elsewhere": "This terminal was opened in another window. Press any key to close this one."
   },
   "editor": {
     "unsavedText": "Your changes will be lost if you don't save them.",
@@ -1134,7 +1139,8 @@
       "other": "{count} Updates Available"
     },
     "rebootNote": "Some updates take effect only after the server restarts",
-    "lastChecked": "Last checked: {date}"
+    "lastChecked": "Last checked: {date}",
+    "checkShort": "Check"
   },
   "appsapp": {
     "showApp": "Show App",
@@ -1158,7 +1164,7 @@
     "shown": "Shown",
     "noCatalog": "No app catalog is configured.",
     "noCatalogHint": "Set one in Settings › Server. You can still install apps from an address or a folder.",
-    "notReviewed": "Community apps are not reviewed by the Desktop Ultra project: check what each one is allowed to do.",
+    "catalogNote": "The catalog's maintainers read every app before publishing it. Still, look at what each one is allowed to do.",
     "loadingCatalog": "Loading the catalog…",
     "updateDu": "Update Desktop Ultra…",
     "downloading": "Downloading…",
@@ -1204,10 +1210,19 @@
     "versionInstalled": "Version {version} is installed.",
     "opensFiles": "Open the files it supports, when you choose “Open With {name}”",
     "backendNote": "Its program ({cmd}) runs with your rights on this server: install it only if you trust its author.",
+    "backendSandboxed": "Its program ({cmd}) only reaches its own data: not your files, the network or your other programs.",
+    "backendUnisolated": "Its program ({cmd}) runs with your rights: this server can't keep it to its own data (that needs Linux 5.13 or later). Install it only if you trust its author.",
+    "newPerm": "New",
     "uninstalled": "{name} uninstalled",
     "installed": "{name} installed",
     "installedTab": "Installed",
-    "installedOne": "Installed"
+    "installedOne": "Installed",
+    "source": "Source",
+    "backendNetwork": "Its program ({cmd}) only reaches its own data and the network: not your files or your other programs.",
+    "log": "Log",
+    "logTitle": "{name} Log",
+    "logRunning": "Its program is running.",
+    "logStopped": "Its program isn't running."
   },
   "perms": {
     "fs": {
@@ -1219,7 +1234,8 @@
     "dialog": "Ask you questions in dialogs",
     "clipboard": "Copy text to the clipboard",
     "network": "Connect to sites on the internet",
-    "backend": "Run its own program on this server, as you"
+    "backend": "Run its own program on this server, kept to its own data",
+    "account": "Use your whole account on this server, as you do in a terminal"
   },
   "activity": {
     "live": "Live",
@@ -1331,6 +1347,8 @@
     },
     "container_run": "Started a container from {image}",
     "compose_up": "Deployed Compose project {project}",
+    "compose_update": "Updated Compose project {project}",
+    "compose_redeploy": "Redeployed Compose project {project}",
     "compose_down": "Removed the containers of Compose project {project}",
     "compose_pull": "Pulled the images of Compose project {project}",
     "compose_restart": "Restarted Compose project {project}",
@@ -1390,6 +1408,7 @@
     "container_start": "Started container {name}",
     "container_stop": "Stopped container {name}",
     "container_restart": "Restarted container {name}",
+    "container_update": "Updated container {name}",
     "container_kill": "Force stopped container {name}",
     "container_pause": "Paused container {name}",
     "container_unpause": "Resumed container {name}",
@@ -1828,7 +1847,13 @@
     "downText": "They're stopped and removed (docker compose down). Volumes and images are kept: Deploy creates the containers again.",
     "pullImages": "Pull Images",
     "removeContainers": "Remove Containers…",
-    "forget": "Remove from List",
+    "deleteProject": "Delete Project…",
+    "deleteProjectTitle": "Delete {name}?",
+    "deleteProjectText": "Its containers are stopped and removed.",
+    "deleteVolumes": "Delete its volumes too: their data is lost for good",
+    "trashFolder": "Move its folder to the Trash",
+    "deletingProject": "Deleting…",
+    "projectDeleted": "{name} deleted.",
     "deployTitle": "Create or update the containers from the compose file, and start them (docker compose up)",
     "hideOutput": "Hide Output",
     "showOutput": "Show Output",
@@ -1958,7 +1983,37 @@
       "one": "{count} volume",
       "other": "{count} volumes"
     },
-    "anonymous": "Anonymous {id}"
+    "anonymous": "Anonymous {id}",
+    "details": "Details",
+    "services": "Services",
+    "updatesFound": {
+      "one": "{count} container can be updated.",
+      "other": "{count} containers can be updated."
+    },
+    "updatesUnknown": "Couldn't check {image}: {error}",
+    "upToDate": "All images are up to date.",
+    "updateChip": "Update",
+    "updateHint": "A newer image is available",
+    "updateTitle": "Pull the newer images and recreate the containers that use them",
+    "updating": "Updating",
+    "updated": "Updated",
+    "updateFailed": "Update failed",
+    "redeploy": "Redeploy",
+    "redeploying": "Redeploying",
+    "redeployed": "Redeployed",
+    "redeployFailed": "Redeploy failed",
+    "envMissing": "No .env file yet: saving creates it.",
+    "envFileHint": "One variable per line: NAME=value. The compose file reads them as ${NAME}.",
+    "updateAll": "Update All",
+    "updatingAll": "Updating {name} ({n} of {total})…",
+    "updateAllDone": {
+      "one": "Updated {count} container or project.",
+      "other": "Updated {count} containers and projects."
+    },
+    "updateAllFailed": "Couldn't update {names}.",
+    "containerUpdated": "{name} updated.",
+    "updatedWarning": "{name} updated: {warning}",
+    "project": "Project"
   },
   "alertText": {
     "service_failed": "Service “{name}” failed",

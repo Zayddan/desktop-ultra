@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -91,8 +92,12 @@ server. Guide: docs/apps.md
 			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
+		// the community catalog packs the archive from the tag, so its entry has no download
+		download := entry.Download
+		entry.Download, entry.SHA256 = "", ""
 		b, _ := json.MarshalIndent(entry, "", "  ")
-		fmt.Printf("✓ %s\n  sha256 %s\n\nCatalog entry (check source, icon, maintainers and download: OWNER/REPO come from the manifest's homepage):\n%s\n", file, sum, b)
+		fmt.Printf("✓ %s\n  sha256 %s\n\nCatalog entry, to add as apps/%s.json (check source, icon and maintainers: OWNER/REPO come from the manifest's homepage):\n%s\n", file, sum, entry.ID, b)
+		fmt.Printf("\nTo host the archive yourself, attach it to the release and add:\n  \"download\": %q,\n  \"sha256\": %q\n", download, sum)
 		return 0
 	}
 	return usage()
@@ -119,8 +124,8 @@ type CatalogEntry struct {
 	Permissions []string `json:"permissions,omitempty"`
 	Source      *Source  `json:"source,omitempty"`
 	Maintainers []string `json:"maintainers,omitempty"`
-	Download    string   `json:"download"`
-	SHA256      string   `json:"sha256"`
+	Download    string   `json:"download,omitempty"`
+	SHA256      string   `json:"sha256,omitempty"`
 	// Translations: name and description in other languages, for Discover
 	Translations map[string]CatalogText `json:"translations,omitempty"`
 }
@@ -503,6 +508,10 @@ var sdkSince = []struct{ call, version string }{
 
 const translationsSince = "0.5.0"
 
+// accountSince: from then on, an app's program is kept to its own data
+// unless it asks for "account".
+const accountSince = "0.6.0"
+
 func RequiresWarnings(dir, requires string) []string {
 	found := map[string]bool{}
 	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -530,6 +539,19 @@ func RequiresWarnings(dir, requires string) []string {
 	if b, err := os.ReadFile(filepath.Join(dir, "manifest.json")); err == nil && strings.Contains(string(b), `"translations"`) &&
 		(requires == "" || selfupdate.Newer(translationsSince, requires)) {
 		out = append(out, fmt.Sprintf("servers older than %s don't know \"translations\" and refuse the app: set \"requires\": \"%s\" or later", translationsSince, translationsSince))
+	}
+	var m struct {
+		Permissions []string
+		Backend     json.RawMessage
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "manifest.json")); err == nil {
+		json.Unmarshal(b, &m)
+	}
+	if slices.Contains(m.Permissions, "account") && (requires == "" || selfupdate.Newer(accountSince, requires)) {
+		out = append(out, fmt.Sprintf("servers older than %s don't know the \"account\" permission and refuse the app: set \"requires\": \"%s\" or later", accountSince, accountSince))
+	}
+	if m.Backend != nil && !slices.Contains(m.Permissions, "account") && (requires == "" || selfupdate.Newer(accountSince, requires)) {
+		out = append(out, fmt.Sprintf("with \"requires\" older than %s, the program runs with the user's rights, and users are told so: set \"requires\": \"%s\" to keep it to its own data", accountSince, accountSince))
 	}
 	for _, f := range sdkSince {
 		if found[f.call] && (requires == "" || selfupdate.Newer(f.version, requires)) {

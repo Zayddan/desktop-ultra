@@ -17,11 +17,13 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"desktop-ultra/internal/apps"
+	"desktop-ultra/internal/sandbox"
 )
 
 // Apps, worker side: listing, serving their files to the sandboxed
@@ -63,6 +65,7 @@ func (p *appState) close() {
 	bs := p.backends
 	p.backends = map[string]*appBackend{}
 	dir := p.stageDir
+	p.stageDir = ""
 	p.mu.Unlock()
 	for _, b := range bs {
 		b.stop()
@@ -86,6 +89,7 @@ type appInfo struct {
 	apps.Installed
 	PermissionText map[string]string `json:"permissionText"`
 	Revoked        *apps.Revocation  `json:"revoked,omitempty"`
+	FullAccount    bool              `json:"fullAccount,omitempty"`
 }
 
 func describeApp(p apps.Installed) appInfo {
@@ -93,7 +97,7 @@ func describeApp(p apps.Installed) appInfo {
 	for _, k := range p.Permissions {
 		t[k] = apps.Permissions[k]
 	}
-	return appInfo{Installed: p, PermissionText: t}
+	return appInfo{Installed: p, PermissionText: t, FullAccount: p.Manifest.FullAccount()}
 }
 
 func (h *handler) appList(w http.ResponseWriter, r *http.Request) {
@@ -453,9 +457,9 @@ func (h *handler) appStage(w http.ResponseWriter, r *http.Request) {
 	ps.mu.Lock()
 	ps.stages[sid] = stagedApp{root: root, manifest: m}
 	ps.mu.Unlock()
-	out := map[string]any{"stage": sid, "manifest": m, "sha256": sum, "permissionText": describeApp(apps.Installed{Manifest: m}).PermissionText}
+	out := map[string]any{"stage": sid, "manifest": m, "sha256": sum, "permissionText": describeApp(apps.Installed{Manifest: m}).PermissionText, "sandbox": sandbox.Check(), "fullAccount": m.FullAccount()}
 	if cur, ok := apps.Find(h.env.Home, m.ID); ok {
-		out["installed"] = map[string]string{"version": cur.Version, "scope": cur.Scope}
+		out["installed"] = map[string]any{"version": cur.Version, "scope": cur.Scope, "permissions": cur.Permissions, "fullAccount": cur.FullAccount()}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -570,10 +574,33 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 	if strings.Contains(argv[0], "/") {
 		argv[0] = filepath.Join(p.Dir, filepath.FromSlash(strings.TrimPrefix(argv[0], "./")))
 	}
+	env := append(codeEnv(), "DU_APP_ID="+p.ID, "DU_APP_SOCKET="+sock, "DU_APP_DATA="+data)
+	var files []*os.File
+	if !p.FullAccount() {
+		self, err := os.Executable()
+		if err != nil {
+			os.RemoveAll(dir)
+			return nil, err
+		}
+		spec := sandbox.Spec{ReadOnly: []string{p.Dir}, ReadWrite: []string{data, dir}, Network: slices.Contains(p.Permissions, "network")}
+		if spec.Network {
+			f, err := listenFile(sock)
+			if err != nil {
+				os.RemoveAll(dir)
+				return nil, err
+			}
+			defer f.Close()
+			files = []*os.File{f}
+			env = append(env, "DU_APP_FD=3")
+		}
+		argv = append([]string{self}, spec.Args(argv)...)
+		env = append(env, "HOME="+data, "TMPDIR="+dir)
+	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = p.Dir
-	cmd.Env = append(codeEnv(), "DU_APP_ID="+p.ID, "DU_APP_SOCKET="+sock, "DU_APP_DATA="+data)
-	out := &tailBuffer{}
+	cmd.Env = env
+	cmd.ExtraFiles = files
+	out := &tailBuffer{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = codeSysProcAttr()
 	if err := cmd.Start(); err != nil {
@@ -609,6 +636,7 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 		select {
 		case <-b.done:
 			os.RemoveAll(dir)
+			ps.backends[p.ID] = b // for its log
 			return nil, fmt.Errorf("the app's program stopped: %s", lastLines(out.String(), 5))
 		case <-ctx.Done():
 			b.stop()
@@ -620,6 +648,31 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 			return nil, errors.New("the app's program didn't open its socket ($DU_APP_SOCKET) within 20 seconds")
 		}
 	}
+}
+
+// listenFile opens the program's socket for it: with the network, the
+// sandbox doesn't let it open one.
+func listenFile(path string) (*os.File, error) {
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	l.SetUnlinkOnClose(false)
+	defer l.Close()
+	return l.File()
+}
+
+// appLog: GET /api/apps/{id}/log, what the app's program last wrote.
+func (h *handler) appLog(w http.ResponseWriter, r *http.Request) {
+	ps := h.apps
+	ps.mu.Lock()
+	b := ps.backends[r.PathValue("id")]
+	ps.mu.Unlock()
+	if b == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"running": false, "log": ""})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"running": b.alive(), "log": b.out.String()})
 }
 
 // appBackendProxy: /api/apps/{id}/backend/{path...}, called by the

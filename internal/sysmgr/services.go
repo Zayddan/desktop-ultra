@@ -71,6 +71,13 @@ func firstLine(s string) string {
 	return s
 }
 
+// ownJob: a job Desktop Ultra ran as a transient unit. It stays loaded so the
+// app that started it can show how it ended.
+func ownJob(unit string) bool {
+	return unit == PackageUnit || unit == "desktop-ultra-update.service" ||
+		strings.HasPrefix(unit, "desktop-ultra-compose-") || strings.HasPrefix(unit, "desktop-ultra-apply-")
+}
+
 // ListServices merges loaded units with installed unit files, so disabled
 // services that are not loaded are listed too.
 func ListServices(ctx context.Context) ([]Service, error) {
@@ -121,6 +128,9 @@ func ListServices(ctx context.Context) ([]Service, error) {
 	for _, s := range byName {
 		if s.Load == "not-found" && s.State == "" {
 			continue // referenced but not installed: noise
+		}
+		if ownJob(s.Name) {
+			continue
 		}
 		list = append(list, *s)
 	}

@@ -74,8 +74,9 @@ with **relative** paths (for Vite: `base: "./"`) and point `app.entry` at the
 HTML file.
 
 **The backend** (optional) is a program that Desktop Ultra starts the first time
-your interface calls it. It runs as the signed-in user, with that user's rights,
-and stops when their session ends.
+your interface calls it. It runs as the signed-in user and stops when their
+session ends. From Desktop Ultra 0.6.0 it is kept to its own data (see
+[Backends](#backends)), unless the app asks for `account`.
 
 **Where apps live:** `~/.local/share/desktop-ultra/apps/<id>/`. An app
 placed by an administrator in `/usr/local/share/desktop-ultra/apps/<id>/` is
@@ -141,11 +142,19 @@ Ask for only what you use: users see this list before they install your app.
 | `notify` | show notifications | `notify` |
 | `dialog` | ask questions in the desktop's dialogs | `dialog.prompt`, `dialog.confirm` |
 | `clipboard` | copy text | `clipboard.write` |
-| `network` | `fetch` and WebSockets to `https://` / `wss://` sites, from the interface | standard `fetch` |
-| `backend` | run its own program on the server, as the user | `backend.fetch`, `backend.json` |
+| `network` | `fetch` and WebSockets to `https://` / `wss://` sites, from the interface; with a backend, network connections from its program too (the internet and the local network) | standard `fetch` |
+| `backend` | run its own program on the server, kept to its own data | `backend.fetch`, `backend.json` |
+| `account` | let that program use the user's whole account: their files, the network, other programs, commands like `crontab` | |
 
-`backend` is the big one: your program has the same rights as the user on the
-server. Users are told so, in those words.
+`account` is the big one: your program has the same rights as the user on the
+server, and users are told so, in those words. Ask for it only when the app is
+about the user's account itself (Cron Jobs edits the crontab). It needs
+`"requires": "0.6.0"` or later, and a backend.
+
+An app with a backend whose `requires` is older than 0.6.0 was written before
+the program was kept to its own data: Desktop Ultra still runs it with the
+user's rights, and shows it as using the whole account. Set `"requires":
+"0.6.0"` to have it kept to its own data.
 
 ## The JavaScript API
 
@@ -408,16 +417,70 @@ environment variables:
 | Variable | |
 |---|---|
 | `DU_APP_SOCKET` | The Unix socket to listen on, with HTTP. Create it yourself: the directory is private to the user. |
+| `DU_APP_FD` | With `network`: `3`, the socket already open for you (see below). |
 | `DU_APP_DATA` | A folder for your data: `~/.local/share/desktop-ultra/app-data/<id>/`. It survives updates, and is kept if the user removes the app. |
 | `DU_APP_ID` | Your app id. |
 
 Its working directory is your app's folder, so it can find its own files.
+
+**What it can reach.** Without the `account` permission, the program is locked
+in before it starts, and so is everything it runs:
+
+- it reads and runs the system's programs and libraries (`/usr`, `/etc`…) and
+  your app's folder, and writes only to `DU_APP_DATA` and the socket's
+  folder; `HOME` is `DU_APP_DATA`, `TMPDIR` the socket's folder;
+- it can't connect to anything: no network, no other program's socket
+  (Docker's, the user's session bus). It listens on its own socket, and
+  Desktop Ultra brings it the requests.
+
+**With `network`**, it may connect to the internet and to the local network
+(a NAS, Home Assistant…), but it can't open Unix sockets at all: that is how
+it would reach Docker or the user's session. So Desktop Ultra opens its socket
+for it, as file descriptor 3 (`DU_APP_FD`). Listen on that one instead of
+creating `DU_APP_SOCKET`:
+
+```js
+// Node.js
+server.listen({ fd: Number(process.env.DU_APP_FD) });
+```
+
+```go
+// Go
+l, _ := net.FileListener(os.NewFile(3, "socket"))
+http.Serve(l, mux)
+```
+
+```python
+# Python: socketserver opens a socket of its own, so give it this one
+import os, socket, socketserver
+from http.server import BaseHTTPRequestHandler
+
+class Server(socketserver.ThreadingMixIn, socketserver.BaseServer):
+    def __init__(self, handler):
+        super().__init__("", handler)
+        self.socket = socket.socket(fileno=int(os.environ["DU_APP_FD"]))
+    def fileno(self):
+        return self.socket.fileno()
+    def get_request(self):
+        return self.socket.accept()
+    def shutdown_request(self, request):
+        request.close()
+
+Server(Handler).serve_forever()  # Handler: your BaseHTTPRequestHandler
+```
+
+Install what it needs in your app's folder (`node_modules`, a Python virtual
+environment), not in the user's home. Files are held by Landlock (Linux 5.13
+or later), the rest by seccomp: on an older kernel the user is told, before
+installing, that the program will run with their rights.
+
 Desktop Ultra waits up to 20 seconds for the socket to appear, then forwards each
 `backend.fetch("path")` call as an HTTP request for `/path`. Desktop Ultra
 handles the session and CSRF checks before forwarding: your program only ever
 hears from the app's own interface, for the signed-in user. Write anything
 useful for debugging to stdout or stderr: the last lines are shown to the user
-if the program fails to start.
+if the program fails to start, and **Apps → Installed → Log** shows the rest
+(the last 64 KB, until the user signs out).
 
 The scaffold's `backend.py` uses only Python's standard library. The same in
 Node.js:
@@ -456,25 +519,60 @@ desktop-ultra app pack ./com.example.notes        # -out DIR to choose where
 ```
 
 This validates the app, then writes `com.example.notes-1.0.0.tar.gz`. The same
-files always produce the same archive. It prints the archive's SHA-256 and the
-entry to add to a catalog. Files starting with `#!` are made executable.
+files always produce the same archive. Files starting with `#!` are made
+executable. It also prints the archive's SHA-256 and the app's entry for the
+community catalog.
 
-The printed entry assumes your release tag is `v<version>`. If you tag
-otherwise (a repository holding several apps might use `notes-v1.0.0`),
-change the tag in `source.tag`, `download` and `icon`.
+### In the community catalog
 
-To publish:
+You don't upload anything: you send one small JSON file that says where your
+code is (the repository and the tag). Once it is merged, the catalog packs the
+archive from that tag and Desktop Ultra users find the app in **Discover**.
 
-1. Put your app's source in a public repository (with a `README` and a license).
-2. Create a release (e.g. tag `v1.0.0`) and attach the `.tar.gz` to it.
-3. Users can already install it: **Apps → Install From… → An address**, with
-   the archive's URL and, to be safe, its SHA-256.
-4. To appear in the community catalog, open a pull request adding your entry
-   as its own file, `apps/<id>.json` (see its CONTRIBUTING guide).
+1. Put your app's source in a public GitHub repository, with a `README` and a
+   license, and set `homepage` in the manifest to that repository.
+2. Tag the release (e.g. `v1.0.0`) and push the tag.
+3. Run `desktop-ultra app pack`: copy the entry it prints.
+4. In [desktop-ultra-apps](https://github.com/Zayddan/desktop-ultra-apps), open
+   a pull request that adds it as `apps/<id>.json`.
 
-For an update, bump `version`, pack it again, publish a new release, and update
-`version`, `source.tag`, `download`, `icon` and `sha256` in your catalog entry. Never replace the files
-of a release that is already published: users verify them against the SHA-256.
+For an app whose id is `io.github.example.notes`, `apps/io.github.example.notes.json`:
+
+```json
+{
+  "id": "io.github.example.notes",
+  "name": "Notes",
+  "version": "1.0.0",
+  "requires": "0.3.0",
+  "description": "Quick notes, saved in your home folder.",
+  "author": "Ada Example",
+  "homepage": "https://github.com/example/notes",
+  "license": "MIT",
+  "icon": "https://raw.githubusercontent.com/example/notes/v1.0.0/icon.svg",
+  "permissions": ["fs.read", "fs.write"],
+  "source": { "repo": "https://github.com/example/notes", "tag": "v1.0.0" },
+  "maintainers": ["example"]
+}
+```
+
+`id`, `name`, `version`, `requires` and `permissions` must match your
+manifest. `source.tag` is your tag, `maintainers` your GitHub account. The
+entry assumes the tag is `v<version>`: if you tag otherwise (a repository
+holding several apps might use `notes-v1.0.0`), change it in `source.tag` and
+`icon`. If the app is in a subfolder of the repository, `source` also has a
+`"path"`.
+
+For an update, bump `version` in the manifest, push a new tag, and change
+`version`, `source.tag` and `icon` in the same file. A published version
+never changes: new code needs a new version, and a tag must not move once its
+entry is merged.
+
+### From an address
+
+Users can also install your app without any catalog: attach the `.tar.gz` to a
+release, and give them its URL and SHA-256 for **Apps → Install From… → An
+address**. Never replace the files of a published release: users verify them
+against the SHA-256.
 
 Your app's license is yours to choose, open source or not. An app talks to
 Desktop Ultra only through the JavaScript API and its own backend program: the
@@ -515,8 +613,9 @@ for a company's internal apps.
 ```
 
 `download` must be `https://`, and `sha256` is required: Desktop Ultra refuses an
-archive that doesn't match. The archive's own manifest is what users review
-before installing. `permissions` in the catalog is only for display.
+archive that doesn't match. The community catalog fills both in when it packs
+an app itself. The archive's own manifest is what users review before
+installing. `permissions` in the catalog is only for display.
 
 `source` (the repository, the release tag and, if the app isn't at the top of
 the repository, its `path`) and `maintainers` (GitHub accounts) are for the
@@ -545,6 +644,6 @@ kept, so this still holds when the catalog can't be reached.
 - [ ] Assets are bundled, with relative paths. Nothing is loaded from a CDN.
 - [ ] Handles being opened with a file (`du.app.args()`), if you declare `opens`.
 - [ ] Menus with your app's main actions (`du.menus.set`), if it has more than one or two.
-- [ ] The backend writes only to `DU_APP_DATA`, or to files the user chose.
+- [ ] The backend works kept to its own data, or the app asks for `account` and says why in its README.
 - [ ] A README that says what the app does and what it needs on the server.
 - [ ] If you translate it: `locales/en.json` has every text, and `translations` in the manifest.

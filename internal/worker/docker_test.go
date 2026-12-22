@@ -45,7 +45,7 @@ func TestPullQuery(t *testing.T) {
 		"localhost:5000/app":     {"fromImage": {"localhost:5000/app"}, "tag": {"latest"}},
 		"localhost:5000/app:1.0": {"fromImage": {"localhost:5000/app"}, "tag": {"1.0"}},
 	} {
-		if got := pullQuery(ref); got.Encode() != want.Encode() {
+		if got := docker.PullQuery(ref); got.Encode() != want.Encode() {
 			t.Errorf("%s: %v, want %v", ref, got, want)
 		}
 		if !validImageRef(ref) {

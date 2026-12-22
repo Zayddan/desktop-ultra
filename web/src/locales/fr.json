@@ -135,7 +135,7 @@
     "panes": {
       "appearance": "Apparence",
       "wallpaper": "Fond d'écran",
-      "dock": "Dock",
+      "dock": "Bureau et Dock",
       "language": "Langue et région",
       "clock": "Date et heure",
       "alerts": "Alertes",
@@ -166,7 +166,7 @@
       "remove": "Retirer des fonds d'écran"
     },
     "dock": {
-      "hero": "Vos apps en bas de l'écran. Les changements s'appliquent tout de suite, sur tous les appareils où vous vous connectez.",
+      "hero": "Vos fenêtres, et vos apps en bas de l'écran. Les changements s'appliquent tout de suite, sur tous les appareils où vous vous connectez.",
       "look": "Aspect",
       "size": "Taille",
       "small": "Petite",
@@ -180,7 +180,10 @@
       "openApps": "Ouvrir Apps",
       "defaults": "Apps et ordre par défaut",
       "defaultsHint": "Remettre le Dock tel qu'il était au départ.",
-      "restore": "Rétablir le Dock par défaut"
+      "restore": "Rétablir le Dock par défaut",
+      "windows": "Fenêtres",
+      "reopen": "Rouvrir les fenêtres",
+      "reopenHint": "Après un rechargement ou sur un autre ordinateur, retrouvez vos fenêtres et leur texte non enregistré."
     },
     "language": {
       "hero": "La langue de Desktop Ultra et de ses apps, et l'affichage des dates. Enregistré avec votre compte.",
@@ -854,7 +857,8 @@
     "hideDetails": "Masquer les détails",
     "showDetails": "Afficher les détails",
     "unlockToSee": "Déverrouillez pour les voir",
-    "noOutput": "Aucune sortie pour l'instant."
+    "noOutput": "Aucune sortie pour l'instant.",
+    "dismiss": "Masquer"
   },
   "journal": {
     "allLevels": "Tous les niveaux",
@@ -929,7 +933,8 @@
     "bigger": "Plus grand",
     "smaller": "Plus petit",
     "actual": "Taille réelle",
-    "ended": "Session terminée. Appuyez sur une touche pour fermer cette fenêtre."
+    "ended": "Session terminée. Appuyez sur une touche pour fermer cette fenêtre.",
+    "elsewhere": "Ce terminal a été ouvert dans une autre fenêtre. Appuyez sur une touche pour fermer celle-ci."
   },
   "editor": {
     "unsavedText": "Vos modifications seront perdues si vous ne les enregistrez pas.",
@@ -1140,7 +1145,8 @@
       "other": "{count} mises à jour disponibles"
     },
     "rebootNote": "Certaines mises à jour ne prennent effet qu'après le redémarrage du serveur",
-    "lastChecked": "Dernière vérification : {date}"
+    "lastChecked": "Dernière vérification : {date}",
+    "checkShort": "Vérifier"
   },
   "appsapp": {
     "showApp": "Afficher l'app",
@@ -1164,7 +1170,7 @@
     "shown": "Affichée",
     "noCatalog": "Aucun catalogue d'apps n'est configuré.",
     "noCatalogHint": "Définissez-en un dans Réglages › Serveur. Vous pouvez toujours installer des apps depuis une adresse ou un dossier.",
-    "notReviewed": "Les apps de la communauté ne sont pas vérifiées par le projet Desktop Ultra : regardez bien ce que chacune a le droit de faire.",
+    "catalogNote": "Les mainteneurs du catalogue relisent chaque app avant de la publier. Regardez quand même ce que chacune a le droit de faire.",
     "loadingCatalog": "Chargement du catalogue…",
     "updateDu": "Mettre à jour Desktop Ultra…",
     "downloading": "Téléchargement…",
@@ -1210,10 +1216,19 @@
     "versionInstalled": "La version {version} est installée.",
     "opensFiles": "Ouvrir les fichiers qu'elle prend en charge, quand vous choisissez « Ouvrir avec {name} »",
     "backendNote": "Son programme ({cmd}) tourne avec vos droits sur ce serveur : ne l'installez que si vous faites confiance à son auteur.",
+    "backendSandboxed": "Son programme ({cmd}) n'accède qu'à ses propres données : ni à vos fichiers, ni au réseau, ni à vos autres programmes.",
+    "backendUnisolated": "Son programme ({cmd}) tourne avec vos droits : ce serveur ne peut pas le limiter à ses propres données (il faut Linux 5.13 ou plus récent). Ne l'installez que si vous faites confiance à son auteur.",
+    "newPerm": "Nouveau",
     "uninstalled": "{name} désinstallée",
     "installed": "{name} installée",
     "installedTab": "Installées",
-    "installedOne": "Installée"
+    "installedOne": "Installée",
+    "source": "Code source",
+    "backendNetwork": "Son programme ({cmd}) n'accède qu'à ses propres données et au réseau : ni à vos fichiers, ni à vos autres programmes.",
+    "log": "Journal",
+    "logTitle": "Journal de {name}",
+    "logRunning": "Son programme est en cours d'exécution.",
+    "logStopped": "Son programme n'est pas lancé."
   },
   "perms": {
     "fs": {
@@ -1225,7 +1240,8 @@
     "dialog": "Vous poser des questions dans des boîtes de dialogue",
     "clipboard": "Copier du texte dans le presse-papiers",
     "network": "Se connecter à des sites sur Internet",
-    "backend": "Lancer son propre programme sur ce serveur, en votre nom"
+    "backend": "Lancer son propre programme sur ce serveur, limité à ses propres données",
+    "account": "Utiliser tout votre compte sur ce serveur, comme vous dans un terminal"
   },
   "activity": {
     "live": "En direct",
@@ -1337,6 +1353,8 @@
     },
     "container_run": "A lancé un conteneur depuis {image}",
     "compose_up": "A déployé le projet Compose {project}",
+    "compose_update": "A mis à jour le projet Compose {project}",
+    "compose_redeploy": "A redéployé le projet Compose {project}",
     "compose_down": "A supprimé les conteneurs du projet Compose {project}",
     "compose_pull": "A téléchargé les images du projet Compose {project}",
     "compose_restart": "A redémarré le projet Compose {project}",
@@ -1396,6 +1414,7 @@
     "container_start": "A démarré le conteneur {name}",
     "container_stop": "A arrêté le conteneur {name}",
     "container_restart": "A redémarré le conteneur {name}",
+    "container_update": "A mis à jour le conteneur {name}",
     "container_kill": "A forcé l'arrêt du conteneur {name}",
     "container_pause": "A mis en pause le conteneur {name}",
     "container_unpause": "A relancé le conteneur {name}",
@@ -1908,7 +1927,13 @@
     "downText": "Ils sont arrêtés et supprimés (docker compose down). Les volumes et images sont conservés : Déployer recrée les conteneurs.",
     "pullImages": "Télécharger les images",
     "removeContainers": "Supprimer les conteneurs…",
-    "forget": "Retirer de la liste",
+    "deleteProject": "Supprimer le projet…",
+    "deleteProjectTitle": "Supprimer {name} ?",
+    "deleteProjectText": "Ses conteneurs sont arrêtés et supprimés.",
+    "deleteVolumes": "Supprimer aussi ses volumes : leurs données sont perdues définitivement",
+    "trashFolder": "Mettre son dossier à la corbeille",
+    "deletingProject": "Suppression…",
+    "projectDeleted": "{name} supprimé.",
     "deployTitle": "Créer ou mettre à jour les conteneurs depuis le fichier compose, et les démarrer (docker compose up)",
     "hideOutput": "Masquer la sortie",
     "showOutput": "Afficher la sortie",
@@ -1964,7 +1989,37 @@
     "pruneVolumesText": "Tout volume qu'aucun conteneur n'utilise (en cours ou arrêté) est supprimé définitivement, avec ses données.",
     "searchVolumes": "Chercher des volumes",
     "noVolumeMatch": "Aucun volume ne correspond.",
-    "noVolume": "Aucun volume pour l'instant."
+    "noVolume": "Aucun volume pour l'instant.",
+    "details": "Détails",
+    "services": "Services",
+    "updatesFound": {
+      "one": "{count} conteneur peut être mis à jour.",
+      "other": "{count} conteneurs peuvent être mis à jour."
+    },
+    "updatesUnknown": "Impossible de vérifier {image} : {error}",
+    "upToDate": "Toutes les images sont à jour.",
+    "updateChip": "Mise à jour",
+    "updateHint": "Une image plus récente est disponible",
+    "updateTitle": "Télécharger les images plus récentes et recréer les conteneurs qui les utilisent",
+    "updating": "Mise à jour",
+    "updated": "Mis à jour",
+    "updateFailed": "Échec de la mise à jour",
+    "redeploy": "Redéployer",
+    "redeploying": "Redéploiement",
+    "redeployed": "Redéployé",
+    "redeployFailed": "Échec du redéploiement",
+    "envMissing": "Pas encore de fichier .env : il sera créé à l'enregistrement.",
+    "envFileHint": "Une variable par ligne : NAME=valeur. Le fichier compose les lit avec ${NAME}.",
+    "updateAll": "Tout mettre à jour",
+    "updatingAll": "Mise à jour de {name} ({n} sur {total})…",
+    "updateAllDone": {
+      "one": "{count} conteneur ou projet mis à jour.",
+      "other": "{count} conteneurs et projets mis à jour."
+    },
+    "updateAllFailed": "Impossible de mettre à jour {names}.",
+    "containerUpdated": "{name} mis à jour.",
+    "updatedWarning": "{name} mis à jour : {warning}",
+    "project": "Projet"
   },
   "alertText": {
     "service_failed": "Le service « {name} » a échoué",

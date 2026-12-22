@@ -56,7 +56,7 @@ export default function JobCard() {
             </button>
             <Show when={!j().running}>
               <button class="link-btn upd-dismiss" onClick={dismissJobCard}>
-                Dismiss
+                {t("jobs.dismiss")}
               </button>
             </Show>
           </div>

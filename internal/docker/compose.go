@@ -22,11 +22,13 @@ var projectNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 func ValidProjectName(name string) bool { return projectNameRe.MatchString(name) }
 
 var ComposeActions = map[string][]string{
-	"up":      {"up", "--detach", "--remove-orphans"},
-	"down":    {"down", "--remove-orphans"},
-	"pull":    {"pull"},
-	"restart": {"restart"},
-	"stop":    {"stop"},
+	"up":       {"up", "--detach", "--remove-orphans"},
+	"update":   {"up", "--detach", "--remove-orphans", "--pull", "always"},
+	"redeploy": {"up", "--detach", "--remove-orphans", "--force-recreate"},
+	"down":     {"down", "--remove-orphans"},
+	"pull":     {"pull"},
+	"restart":  {"restart"},
+	"stop":     {"stop"},
 }
 
 // Check cleans the paths and checks the project: an existing folder, a

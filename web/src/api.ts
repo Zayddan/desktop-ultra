@@ -222,7 +222,21 @@ export interface LogLine {
   t: number;
   err?: boolean;
   text: string;
+  /** in a project's logs */
+  service?: string;
 }
+
+export interface ImageUpdates {
+  /** Unix ms, 0 when never */
+  checked: number;
+  running: boolean;
+  /** container id -> "update" or "current"; those it couldn't tell are left out */
+  containers: Record<string, "update" | "current">;
+  /** image -> why it couldn't be checked */
+  errors?: Record<string, string>;
+}
+
+export type ComposeAction = "up" | "update" | "redeploy" | "down" | "pull" | "restart" | "stop";
 
 export interface DockerImage {
   id: string;
@@ -358,6 +372,14 @@ export class ApiError extends Error {
 
 // Required by the daemon on every state-changing request (CSRF guard).
 const CSRF = { "X-Desktop-Ultra": "1" };
+
+/** an editor window's unsaved text */
+export interface Draft {
+  path: string | null;
+  text: string;
+  /** version of the file on disk the text started from */
+  version: string;
+}
 
 let unauthorized: () => void = () => {};
 export function onUnauthorized(cb: () => void) {
@@ -705,6 +727,8 @@ export interface AppInfo extends AppManifest {
   permissionText: Record<string, string>;
   /** withdrawn from the catalog: turned off and can't be opened */
   revoked?: { reason: string };
+  /** its program runs with the user's rights */
+  fullAccount?: boolean;
 }
 
 export interface CatalogEntry {
@@ -730,7 +754,11 @@ export interface StagedApp {
   manifest: AppManifest;
   sha256: string;
   permissionText: Record<string, string>;
-  installed?: { version: string; scope: string };
+  installed?: { version: string; scope: string; permissions?: string[]; fullAccount?: boolean };
+  /** what this server can hold the app's program to */
+  sandbox?: { files: boolean; connect: boolean };
+  /** its program runs with the user's rights: it asks for account, or was written before the sandbox */
+  fullAccount?: boolean;
 }
 
 async function request(method: string, url: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<Response> {
@@ -830,6 +858,12 @@ export const api = {
 
   getPref: <T>(name: string) => json<T>("GET", `/api/prefs/${name}`),
   putPref: (name: string, value: unknown) => json("PUT", `/api/prefs/${name}`, value),
+  /** sent while the page closes */
+  putPrefNow: (name: string, value: unknown) =>
+    fetch(`/api/prefs/${name}`, { method: "PUT", keepalive: true, headers: { ...CSRF, "Content-Type": "application/json" }, body: JSON.stringify(value) }).catch(() => {}),
+  getDraft: (id: string) => json<Draft>("GET", `/api/drafts/${id}`),
+  putDraft: (id: string, d: Draft) => json("PUT", `/api/drafts/${id}`, d),
+  deleteDraft: (id: string) => json("DELETE", `/api/drafts/${id}`),
 
   sysInfo: () => json<SysInfo>("GET", "/api/sys/info"),
 
@@ -895,6 +929,10 @@ export const api = {
     json<void>("POST", `/api/docker/containers/${q(id)}/${action}`, {}),
   removeContainer: (id: string, volumes = false) => json<void>("DELETE", `/api/docker/containers/${q(id)}${volumes ? "?volumes=1" : ""}`),
   projectAction: (name: string, action: "start" | "stop" | "restart" | "remove") => json<void>("POST", `/api/docker/projects/${q(name)}/${action}`, {}),
+  projectLogs: (name: string, after?: string) =>
+    json<{ lines: LogLine[]; cursor: string }>("GET", `/api/docker/projects/${q(name)}/logs${after ? `?after=${q(after)}` : "?tail=500"}`),
+  imageUpdates: () => json<ImageUpdates>("GET", "/api/docker/updates"),
+  checkImageUpdates: () => json<ImageUpdates>("POST", "/api/docker/updates", {}),
   containerStats: () => json<{ stats: Record<string, ContainerStats> }>("GET", "/api/docker/stats"),
   images: () => json<{ images: DockerImage[] }>("GET", "/api/docker/images"),
   removeImage: (id: string, force = false) => json<void>("DELETE", `/api/docker/images/${q(id)}${force ? "?force=1" : ""}`),
@@ -904,10 +942,11 @@ export const api = {
   removeVolume: (name: string) => json<void>("DELETE", `/api/docker/volumes/${q(name)}`),
   dockerPrune: (kind: "containers" | "images" | "volumes", all = false) =>
     json<{ removed: number; space: number }>("POST", `/api/docker/prune/${kind}${all ? "?all=1" : ""}`, {}),
+  updateContainer: (id: string) => json<{ id: string; warning?: string }>("POST", `/api/docker/containers/${q(id)}/update`, {}),
   runContainer: (spec: RunSpec) => json<{ id: string; warning?: string }>("POST", "/api/docker/run", spec),
   composeValidate: (project: ComposeProject, content?: string) =>
     json<{ ok: boolean; error?: string; warnings?: string }>("POST", "/api/docker/compose/validate", { project, content }),
-  composeAction: (project: ComposeProject, action: "up" | "down" | "pull" | "restart" | "stop") =>
+  composeAction: (project: ComposeProject, action: ComposeAction) =>
     json<ComposeJob>("POST", `/api/docker/compose/${action}`, { project }),
   composeJob: (project: string, since: number) => json<{ job: ComposeJob | null }>("GET", `/api/docker/compose/job?project=${q(project)}&since=${since}`),
   duSettings: () => json<DuSettingsState>("GET", "/api/du/settings"),
@@ -929,6 +968,7 @@ export const api = {
   appInstall: async (stage: string, scope: "user" | "system") => localizeApp(await json<AppInfo>("POST", "/api/apps/install", { stage, scope })),
   appRemove: (id: string, scope: string) => json<void>("DELETE", `/api/apps/${q(id)}?scope=${scope}`),
   appFrame: (id: string) => json<{ base: string }>("POST", "/api/du/app-frame", { id }),
+  appLog: (id: string) => json<{ running: boolean; log: string }>("GET", `/api/apps/${q(id)}/log`),
   appIconUrl: (p: { id: string; version: string }) => `/api/apps/${q(p.id)}/icon?v=${q(p.version)}`,
   /** a catalog app's icon, fetched by the server (the page only loads its own images) */
   catalogIconUrl: (c: { id: string; version: string }) => `/api/apps/catalog/icon?id=${q(c.id)}&v=${q(c.version)}`,
@@ -982,10 +1022,11 @@ export const api = {
     });
   },
 
-  terminalUrl(opts: { cols: number; rows: number; cwd?: string }) {
+  terminalUrl(opts: { cols: number; rows: number; cwd?: string; key?: string }) {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const p = new URLSearchParams({ cols: String(opts.cols), rows: String(opts.rows) });
     if (opts.cwd) p.set("cwd", opts.cwd);
+    if (opts.key) p.set("key", opts.key);
     return `${proto}//${location.host}/api/term?${p}`;
   },
 };

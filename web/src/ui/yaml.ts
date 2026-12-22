@@ -141,3 +141,16 @@ export function cleanError(msg: string): string {
     .replace(/^yaml:\s*/i, "")
     .trim();
 }
+
+/** a .env file: KEY=value lines and comments */
+export function highlightEnv(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      if (/^\s*#/.test(line)) return span("com", line);
+      const m = line.match(/^(\s*(?:export\s+)?)([A-Za-z_][A-Za-z0-9_.-]*)(\s*=)(.*)$/);
+      if (!m) return esc(line);
+      return esc(m[1]) + span("key", m[2]) + span("punct", m[3]) + span("str", m[4]);
+    })
+    .join("\n");
+}

@@ -83,7 +83,7 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
       <div class="du-head">
         <button class="btn du-back" onClick={props.onClose} title={t("diskusage.back")}>
           <IconBack size={13} />
-          Disks
+          {t("apps.disks.name")}
         </button>
         <nav class="du-crumbs">
           <For each={crumbs()} keyed={(c) => c.path}>

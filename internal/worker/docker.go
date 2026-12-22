@@ -30,6 +30,7 @@ type dockerState struct {
 	checkedAt time.Time
 	pulls     []*imagePull
 	compose   map[string]*composeJob // the last job of each project
+	updates   imageUpdates
 }
 
 type imagePull struct {
@@ -356,6 +357,30 @@ func (h *handler) containerActionHandler(w http.ResponseWriter, r *http.Request)
 
 // removeContainer: DELETE /api/docker/containers/{id}?volumes=1 (forced: a
 // running container is stopped first)
+// updateContainer: POST /api/docker/containers/{id}/update -> pulls its image
+// and makes it again with the same settings (not for Compose containers).
+func (h *handler) updateContainer(w http.ResponseWriter, r *http.Request) {
+	id, err := containerRef(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	// once started, it goes to the end even if the page goes away
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Minute)
+	defer cancel()
+	var res docker.UpdateResult
+	if h.directDocker(ctx) {
+		res, err = docker.Update(ctx, id)
+	} else {
+		err = h.adminCall(ctx, "docker-update", map[string]string{"id": id}, &res)
+	}
+	if err != nil {
+		dockerErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 func (h *handler) removeContainer(w http.ResponseWriter, r *http.Request) {
 	id, err := containerRef(r)
 	if err != nil {
@@ -518,9 +543,10 @@ type cpuSample struct {
 }
 
 type logLine struct {
-	T    int64  `json:"t"` // Unix ms
-	Err  bool   `json:"err,omitempty"`
-	Text string `json:"text"`
+	T       int64  `json:"t"` // Unix ms
+	Err     bool   `json:"err,omitempty"`
+	Text    string `json:"text"`
+	Service string `json:"service,omitempty"` // in a project's logs
 }
 
 // containerLogs: GET /api/docker/containers/{id}/logs?after=<cursor>&tail=N
@@ -531,21 +557,10 @@ func (h *handler) containerLogs(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"}}
-	after := r.URL.Query().Get("after") // the last line's timestamp, RFC 3339
-	var afterT time.Time
-	if after != "" {
-		if afterT, err = time.Parse(time.RFC3339Nano, after); err != nil {
-			writeErr(w, badRequest("invalid cursor"))
-			return
-		}
-		q.Set("since", strconv.FormatInt(afterT.Unix(), 10)+"."+strconv.Itoa(afterT.Nanosecond()))
-	} else {
-		tail := 500
-		if n, err := strconv.Atoi(r.URL.Query().Get("tail")); err == nil && n > 0 && n <= 5000 {
-			tail = n
-		}
-		q.Set("tail", strconv.Itoa(tail))
+	q, afterT, err := logsQuery(r)
+	if err != nil {
+		writeErr(w, err)
+		return
 	}
 	res, err := h.dockerDo(r.Context(), docker.Request{Method: "GET", Path: "/containers/" + id + "/logs", Query: q})
 	if err != nil {
@@ -554,9 +569,77 @@ func (h *handler) containerLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	lines, cursor := parseLogs(res.Body, afterT)
 	if cursor == "" {
-		cursor = after
+		cursor = r.URL.Query().Get("after")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"lines": lines, "cursor": cursor})
+}
+
+// logsQuery: the Engine's query for ?after=<cursor> (the last line's
+// timestamp, RFC 3339) or ?tail=N.
+func logsQuery(r *http.Request) (url.Values, time.Time, error) {
+	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "timestamps": {"1"}}
+	var afterT time.Time
+	if after := r.URL.Query().Get("after"); after != "" {
+		var err error
+		if afterT, err = time.Parse(time.RFC3339Nano, after); err != nil {
+			return nil, afterT, badRequest("invalid cursor")
+		}
+		q.Set("since", strconv.FormatInt(afterT.Unix(), 10)+"."+strconv.Itoa(afterT.Nanosecond()))
+	} else {
+		q.Set("tail", strconv.Itoa(logsTail(r)))
+	}
+	return q, afterT, nil
+}
+
+func logsTail(r *http.Request) int {
+	if n, err := strconv.Atoi(r.URL.Query().Get("tail")); err == nil && n > 0 && n <= 5000 {
+		return n
+	}
+	return 500
+}
+
+// projectLogs: GET /api/docker/projects/{name}/logs?after=&tail= -> the
+// lines of all its containers, in time order, each with its service. The
+// tail is per container, so a chatty service doesn't push the others out.
+func (h *handler) projectLogs(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !docker.ValidProjectName(name) {
+		writeErr(w, badCode("bad_project_name", "invalid project name"))
+		return
+	}
+	q, afterT, err := logsQuery(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	list, err := h.listContainers(r.Context(), map[string][]string{"label": {"com.docker.compose.project=" + name}})
+	if err != nil {
+		dockerErr(w, err)
+		return
+	}
+	all := []logLine{}
+	cursor := r.URL.Query().Get("after")
+	last := afterT
+	for _, c := range list {
+		res, err := h.dockerDo(r.Context(), docker.Request{Method: "GET", Path: "/containers/" + c.ID + "/logs", Query: q})
+		if err != nil {
+			continue // removed meanwhile
+		}
+		lines, cur := parseLogs(res.Body, afterT)
+		service := c.Service
+		if service == "" {
+			service = c.Name
+		}
+		for i := range lines {
+			lines[i].Service = service
+		}
+		all = append(all, lines...)
+		if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && t.After(last) {
+			last, cursor = t, cur
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].T < all[j].T })
+	writeJSON(w, http.StatusOK, map[string]any{"lines": all, "cursor": cursor})
 }
 
 // parseLogs reads Docker's log stream: frames with an 8-byte header (stream,
@@ -706,19 +789,6 @@ func (h *handler) dockerPrune(w http.ResponseWriter, r *http.Request) {
 
 var validImageRef = docker.ValidImageRef
 
-// pullQuery: the name and the tag apart; "latest" when none is given (with
-// no tag at all, Docker would pull every tag of the repository).
-func pullQuery(ref string) url.Values {
-	if strings.Contains(ref, "@") {
-		return url.Values{"fromImage": {ref}}
-	}
-	name, tag := ref, "latest"
-	if i := strings.LastIndexByte(ref, ':'); i > strings.LastIndexByte(ref, '/') {
-		name, tag = ref[:i], ref[i+1:]
-	}
-	return url.Values{"fromImage": {name}, "tag": {tag}}
-}
-
 // pullImage: POST /api/docker/images/pull {"image": "nginx:alpine"} -> starts
 // pulling; GET /api/docker/pulls says how it goes.
 func (h *handler) pullImage(w http.ResponseWriter, r *http.Request) {
@@ -756,30 +826,18 @@ func (h *handler) pullImage(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
-		res, err := h.dockerDo(ctx, docker.Request{Method: "POST", Path: "/images/create", Query: pullQuery(ref)})
+		res, err := h.dockerDo(ctx, docker.Request{Method: "POST", Path: "/images/create", Query: docker.PullQuery(ref)})
 		msg := ""
 		if err != nil {
 			msg = err.Error()
 		} else {
-			msg = pullError(res.Body)
+			msg = docker.PullError(res.Body)
 		}
 		h.docker.mu.Lock()
 		p.Running, p.Error, p.Finished = false, msg, time.Now().UnixMilli()
 		h.docker.mu.Unlock()
 	}()
 	writeJSON(w, http.StatusAccepted, p)
-}
-
-// pullError: a pull answers 200 then streams its progress; a failure is a
-// {"error": "..."} line in it.
-func pullError(b []byte) string {
-	for _, line := range bytes.Split(b, []byte("\n")) {
-		var m struct{ Error string }
-		if json.Unmarshal(line, &m) == nil && m.Error != "" {
-			return m.Error
-		}
-	}
-	return ""
 }
 
 func (h *handler) pulls(w http.ResponseWriter, r *http.Request) {

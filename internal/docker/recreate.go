@@ -1,0 +1,271 @@
+package docker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"reflect"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// PullQuery: the name and the tag apart; "latest" when none is given (with no
+// tag at all, Docker would pull every tag of the repository).
+func PullQuery(ref string) url.Values {
+	if strings.Contains(ref, "@") {
+		return url.Values{"fromImage": {ref}}
+	}
+	name, tag := ref, "latest"
+	if i := strings.LastIndexByte(ref, ':'); i > strings.LastIndexByte(ref, '/') {
+		name, tag = ref[:i], ref[i+1:]
+	}
+	return url.Values{"fromImage": {name}, "tag": {tag}}
+}
+
+// PullError: a pull answers 200, then streams its progress; a failure is an
+// {"error": "..."} line in it.
+func PullError(b []byte) string {
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		var m struct{ Error string }
+		if json.Unmarshal(line, &m) == nil && m.Error != "" {
+			return m.Error
+		}
+	}
+	return ""
+}
+
+func do(ctx context.Context, method, path string, q url.Values, body any) (*Response, error) {
+	req := Request{Method: method, Path: path, Query: q}
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return nil, err
+		}
+		req.Body = b
+	}
+	res, err := Do(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return res, res.Err()
+}
+
+// UpdateResult: the container made again from the newer image.
+type UpdateResult struct {
+	ID      string `json:"id"`
+	Warning string `json:"warning,omitempty"`
+}
+
+// Update pulls the image of a container that isn't part of a Compose
+// project, then makes it again with the same settings: name, ports, volumes,
+// networks, restart policy. What came from the old image (its environment,
+// command...) is left to the new one. When something fails, the old
+// container is put back.
+func Update(ctx context.Context, id string) (UpdateResult, error) {
+	var old struct {
+		ID     string `json:"Id"`
+		Name   string
+		Image  string // the image's id
+		Config map[string]any
+		State  struct{ Running bool }
+		// raw: given back to Docker as it is
+		HostConfig      json.RawMessage
+		NetworkSettings struct {
+			Networks map[string]map[string]any
+		}
+	}
+	res, err := do(ctx, "GET", "/containers/"+id+"/json", nil, nil)
+	if err != nil {
+		return UpdateResult{}, err
+	}
+	if err := json.Unmarshal(res.Body, &old); err != nil {
+		return UpdateResult{}, err
+	}
+	labels, _ := old.Config["Labels"].(map[string]any)
+	if labels["com.docker.compose.project"] != nil {
+		return UpdateResult{}, errors.New("this container belongs to a Compose project: update the project")
+	}
+	ref, _ := old.Config["Image"].(string)
+	if !ValidImageRef(ref) {
+		return UpdateResult{}, errors.New("this container wasn't made from an image name")
+	}
+	name := strings.TrimPrefix(old.Name, "/")
+
+	if res, err = do(ctx, "POST", "/images/create", PullQuery(ref), nil); err != nil {
+		return UpdateResult{}, err
+	}
+	if msg := PullError(res.Body); msg != "" {
+		return UpdateResult{}, errors.New(msg)
+	}
+
+	var oldImage struct{ Config map[string]any }
+	if res, err := do(ctx, "GET", "/images/"+old.Image+"/json", nil, nil); err == nil {
+		json.Unmarshal(res.Body, &oldImage)
+	}
+	config := ownConfig(old.Config, oldImage.Config, old.ID)
+	config["Image"] = ref
+	var host map[string]any
+	if err := json.Unmarshal(old.HostConfig, &host); err != nil {
+		return UpdateResult{}, err
+	}
+	config["HostConfig"] = host
+	mode, _ := host["NetworkMode"].(string)
+	first, rest := splitNetworks(mode, old.NetworkSettings.Networks, old.ID)
+	if first != nil {
+		config["NetworkingConfig"] = map[string]any{"EndpointsConfig": first}
+	}
+
+	// the old one steps aside: stopped, renamed, kept until the new one runs
+	if old.State.Running {
+		if _, err := do(ctx, "POST", "/containers/"+old.ID+"/stop", nil, nil); err != nil {
+			return UpdateResult{}, err
+		}
+	}
+	aside := name + "-old-" + strconv.FormatInt(time.Now().Unix(), 10)
+	if _, err := do(ctx, "POST", "/containers/"+old.ID+"/rename", url.Values{"name": {aside}}, nil); err != nil {
+		putBack(ctx, old.ID, "", old.State.Running)
+		return UpdateResult{}, err
+	}
+	res, err = do(ctx, "POST", "/containers/create", url.Values{"name": {name}}, config)
+	if err != nil {
+		putBack(ctx, old.ID, name, old.State.Running)
+		return UpdateResult{}, err
+	}
+	var made struct {
+		ID string `json:"Id"`
+	}
+	if err := json.Unmarshal(res.Body, &made); err != nil || made.ID == "" {
+		putBack(ctx, old.ID, name, old.State.Running)
+		return UpdateResult{}, errors.New("Docker didn't create the container")
+	}
+	fail := func(err error) (UpdateResult, error) {
+		do(context.WithoutCancel(ctx), "DELETE", "/containers/"+made.ID, url.Values{"force": {"1"}}, nil)
+		putBack(ctx, old.ID, name, old.State.Running)
+		return UpdateResult{}, err
+	}
+	for net, ep := range rest {
+		if _, err := do(ctx, "POST", "/networks/"+url.PathEscape(net)+"/connect", nil, map[string]any{"Container": made.ID, "EndpointConfig": ep}); err != nil {
+			return fail(fmt.Errorf("network %s: %w", net, err))
+		}
+	}
+	if old.State.Running {
+		if _, err := do(ctx, "POST", "/containers/"+made.ID+"/start", nil, nil); err != nil {
+			return fail(err)
+		}
+	}
+	out := UpdateResult{ID: made.ID}
+	if _, err := do(ctx, "DELETE", "/containers/"+old.ID, url.Values{"force": {"1"}}, nil); err != nil {
+		out.Warning = "the old container " + aside + " is still there: " + err.Error()
+	}
+	// the old image, once it has no name left: Docker refuses while a container uses it
+	var left struct{ RepoTags []string }
+	if res, err := do(ctx, "GET", "/images/"+old.Image+"/json", nil, nil); err == nil && json.Unmarshal(res.Body, &left) == nil && len(left.RepoTags) == 0 {
+		do(ctx, "DELETE", "/images/"+old.Image, nil, nil)
+	}
+	return out, nil
+}
+
+// putBack gives the old container its name and state again.
+func putBack(ctx context.Context, id, name string, running bool) {
+	ctx = context.WithoutCancel(ctx)
+	if name != "" {
+		do(ctx, "POST", "/containers/"+id+"/rename", url.Values{"name": {name}}, nil)
+	}
+	if running {
+		do(ctx, "POST", "/containers/"+id+"/start", nil, nil)
+	}
+}
+
+// ownConfig: the container's settings without what it only got from its
+// image, so the new image's take over.
+func ownConfig(c, image map[string]any, id string) map[string]any {
+	out := map[string]any{}
+	for k, v := range c {
+		out[k] = v
+	}
+	if h, _ := out["Hostname"].(string); h != "" && strings.HasPrefix(id, h) {
+		delete(out, "Hostname") // Docker's default: the container's short id
+	}
+	if image == nil {
+		return out
+	}
+	for _, k := range []string{"Cmd", "Entrypoint", "WorkingDir", "User", "ExposedPorts", "Volumes", "Healthcheck", "StopSignal", "Shell", "OnBuild"} {
+		if v, ok := out[k]; ok && reflect.DeepEqual(v, image[k]) {
+			delete(out, k)
+		}
+	}
+	if env, ok := out["Env"].([]any); ok {
+		from := map[any]bool{}
+		if ie, ok := image["Env"].([]any); ok {
+			for _, e := range ie {
+				from[e] = true
+			}
+		}
+		own := []any{}
+		for _, e := range env {
+			if !from[e] {
+				own = append(own, e)
+			}
+		}
+		out["Env"] = own
+	}
+	if labels, ok := out["Labels"].(map[string]any); ok {
+		il, _ := image["Labels"].(map[string]any)
+		own := map[string]any{}
+		for k, v := range labels {
+			if iv, ok := il[k]; !ok || !reflect.DeepEqual(iv, v) {
+				own[k] = v
+			}
+		}
+		out["Labels"] = own
+	}
+	return out
+}
+
+// splitNetworks: the network to create the container on (older Docker takes
+// only one) and those to connect it to after. The endpoint keeps its fixed
+// address and its aliases, not what Docker gave the old container.
+func splitNetworks(mode string, nets map[string]map[string]any, id string) (map[string]any, map[string]any) {
+	if mode == "host" || mode == "none" || strings.HasPrefix(mode, "container:") || len(nets) == 0 {
+		return nil, nil
+	}
+	clean := func(ep map[string]any) map[string]any {
+		out := map[string]any{}
+		for _, k := range []string{"IPAMConfig", "Links", "DriverOpts"} {
+			if v, ok := ep[k]; ok && v != nil && v != "" {
+				out[k] = v
+			}
+		}
+		if al, ok := ep["Aliases"].([]any); ok {
+			keep := []any{}
+			for _, a := range al {
+				if s, _ := a.(string); s != "" && !strings.HasPrefix(id, s) {
+					keep = append(keep, a)
+				}
+			}
+			if len(keep) > 0 {
+				out["Aliases"] = keep
+			}
+		}
+		return out
+	}
+	firstName := mode
+	if _, ok := nets[firstName]; !ok || mode == "default" {
+		for n := range nets {
+			firstName = n
+			break
+		}
+	}
+	first := map[string]any{firstName: clean(nets[firstName])}
+	rest := map[string]any{}
+	for n, ep := range nets {
+		if n != firstName {
+			rest[n] = clean(ep)
+		}
+	}
+	return first, rest
+}
