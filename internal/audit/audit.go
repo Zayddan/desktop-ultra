@@ -29,6 +29,9 @@ type Entry struct {
 	Kind   string `json:"kind"`
 	User   string `json:"user,omitempty"`
 	Action string `json:"action,omitempty"`
+	// Code and Args say Action again for the interface to put in its own words
+	Code string         `json:"code,omitempty"`
+	Args map[string]any `json:"args,omitempty"`
 	// how someone signed in: password, passkey, sign-in link
 	Method string `json:"method,omitempty"`
 	From   string `json:"from,omitempty"`

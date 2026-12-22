@@ -10,7 +10,7 @@ import type { MenuItem } from "../ui/overlays";
 import { editMenu, useMenus } from "../wm/menus";
 import type { WinState } from "../wm/store";
 import { launch } from "./registry";
-import { locale, t } from "../i18n";
+import { hasText, locale, t } from "../i18n";
 
 type View = "journal" | "signins" | "actions";
 
@@ -51,6 +51,25 @@ const METHODS: Record<string, string> = {
   passkey: t("logs.passkey"),
   "sign-in link": t("logs.signinLink"),
 };
+
+// the server keeps each action in English, with a code and values to say
+// it again here; entries from before 0.5 only have the English
+function actionText(e: AuditEntry): string {
+  if (e.kind === "unlock") return t("logs.unlocked");
+  const a = { ...e.args };
+  let key = "auditAction." + e.code;
+  if (!e.code || !hasText(key)) return e.action ?? "";
+  const list = (v: unknown) => (Array.isArray(v) && v.length ? new Intl.ListFormat(locale()).format(v.map(String)) : t("auditAction.none"));
+  for (const k of ["packages", "members", "groups"]) if (k in a) a[k] = list(a[k]);
+  if (e.code === "user_changed") {
+    const changed = (e.args?.changed as string[] | undefined) ?? [];
+    if (!changed.length) key += "Bare";
+    else a.changes = new Intl.ListFormat(locale()).format(changed.map((c) => t(`auditAction.changed.${c}`, a as Record<string, string | number>)));
+  }
+  if (e.code.startsWith("firewall_") && "from" in a && !a.from) a.from = t("auditAction.anywhere");
+  if (("host" in a && !a.host) || ("name" in a && !a.name && e.code === "signal")) key += "Bare";
+  return t(key, a as Record<string, string | number>);
+}
 
 export default function Logs(props: { win: WinState }) {
   const [view, setView] = createSignal<View>("journal");
@@ -119,7 +138,7 @@ export default function Logs(props: { win: WinState }) {
   const refusedTotal = () => (ssh()?.failed ?? 0) + (audit() ?? []).filter((e) => e.kind === "signin-failed").length;
 
   const actions = createMemo(() =>
-    (audit() ?? []).filter((e) => (e.kind === "action" || e.kind === "unlock") && match(e.user, e.action, e.error))
+    (audit() ?? []).filter((e) => (e.kind === "action" || e.kind === "unlock") && match(e.user, actionText(e), e.error))
   );
   const actionsFailed = createMemo(() => (audit() ?? []).filter((e) => e.kind === "action" && e.error).length);
 
@@ -303,9 +322,9 @@ export default function Logs(props: { win: WinState }) {
                               <span class="sec-time">{timeFmt.format(e.time)}</span>
                               <span class="sec-user">{e.user}</span>
                               <span class="sec-what">
-                                <span>{e.kind === "unlock" ? t("logs.unlocked") : e.action}</span>
+                                <span>{actionText(e)}</span>
                                 <Show when={e.error}>
-                                  <small>Failed: {e.error}</small>
+                                  <small>{t("logs.actionFailed", { error: e.error ?? "" })}</small>
                                 </Show>
                               </span>
                             </div>

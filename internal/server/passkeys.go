@@ -528,7 +528,7 @@ func (s *server) passkeyRegisterFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	log.Printf("passkey %q added for %s (%s)", k.Name, sess.user.Name, k.RPID)
-	s.audit(audit.Entry{Kind: audit.Action, User: sess.user.Name, Action: fmt.Sprintf("Added passkey %q", k.Name), From: s.clientIP(r)})
+	s.audit(audit.Entry{Kind: audit.Action, User: sess.user.Name, Action: fmt.Sprintf("Added passkey %q", k.Name), Code: "passkey_added", Args: map[string]any{"name": k.Name}, From: s.clientIP(r)})
 	writeJSON(w, info(k))
 }
 
@@ -589,7 +589,7 @@ func (s *server) passkeyEdit(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodDelete {
 		log.Printf("passkey %q removed by %s", k.Name, sess.user.Name)
-		s.audit(audit.Entry{Kind: audit.Action, User: sess.user.Name, Action: fmt.Sprintf("Removed passkey %q", k.Name), From: s.clientIP(r)})
+		s.audit(audit.Entry{Kind: audit.Action, User: sess.user.Name, Action: fmt.Sprintf("Removed passkey %q", k.Name), Code: "passkey_removed", Args: map[string]any{"name": k.Name}, From: s.clientIP(r)})
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

@@ -543,6 +543,8 @@ export interface AuditEntry {
   kind: AuditKind;
   user?: string;
   action?: string;
+  code?: string;
+  args?: Record<string, unknown>;
   method?: string;
   from?: string;
   error?: string;
