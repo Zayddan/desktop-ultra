@@ -2092,5 +2092,7 @@ body.widget-dragging iframe { pointer-events: none; }
 .ctr-stack-filter { padding: 10px 16px 0; }
 .ctr-stack-logs .ctr-logs { flex: 1; }
 .ctr-log-svc { flex: none; min-width: 64px; margin-right: 10px; font-weight: 600; }
+.ctr-del-opt { align-items: flex-start; margin-top: 12px; }
+.ctr-del-opt .field-hint { display: block; margin-top: 2px; overflow-wrap: anywhere; }
 .ctr-upd-banner { gap: 10px; }
 .ctr-upd-banner > .ctr-spinner { flex: none; }

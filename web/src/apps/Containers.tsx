@@ -116,6 +116,7 @@ export default function Containers(props: { win: WinState }) {
   const [updates, setUpdates] = createSignal<ImageUpdates | null>(null);
   /** the open project's actions, for the menu bar */
   const [projectMenu, setProjectMenu] = createSignal<(() => MenuItem[]) | null>(null);
+  const [deleting, setDeleting] = createSignal<Project | null>(null);
   const [updatingAll, setUpdatingAll] = createSignal<{ done: number; total: number; current: string } | null>(null);
 
   const ready = () => gate() === "ok";
@@ -508,6 +509,7 @@ export default function Containers(props: { win: WinState }) {
                 current={projectName() === p().name}
                 title={projectUpdates(p().name) ? `${p().dir ?? ""}\n${t("ctr.updatesFound", { count: projectUpdates(p().name) })}` : p().dir}
                 onClick={() => setView({ kind: "project", name: p().name })}
+                onContextMenu={(e) => openMenu(e, [{ label: t("ctr.deleteProject"), danger: true, action: () => setDeleting(p()) }])}
               />
             )}
           </For>
@@ -559,10 +561,7 @@ export default function Containers(props: { win: WinState }) {
                         onCheckUpdates={() => checkUpdates(false)}
                         onJobDone={() => checkUpdates(true)}
                         onMenu={(m) => setProjectMenu(() => m)}
-                        onForget={() => {
-                          saveProjects(saved().filter((s) => s.name !== name));
-                          setView({ kind: "containers" });
-                        }}
+                        onDelete={() => setDeleting(projects().find((p) => p.name === name) ?? null)}
                       />
                     )}
                   </Show>
@@ -582,6 +581,24 @@ export default function Containers(props: { win: WinState }) {
             else toast(t("ctr.started", { name }));
           }}
         />
+      </Show>
+      <Show when={deleting()}>
+        {(p) => (
+          <DeleteProjectSheet
+            project={p()}
+            onCancel={() => {
+              setDeleting(null);
+              loadList();
+            }}
+            onDone={(name) => {
+              setDeleting(null);
+              saveProjects(saved().filter((s) => s.name !== name));
+              if (projectName() === name) setView({ kind: "containers" });
+              loadList();
+              toast(t("ctr.projectDeleted", { name }));
+            }}
+          />
+        )}
       </Show>
       <Show when={sheet() === "new"}>
         <NewProjectSheet
@@ -1221,7 +1238,7 @@ function ProjectView(props: {
   onJobDone: () => void;
   /** gives the project's actions to the menu bar (null when it closes) */
   onMenu: (items: (() => MenuItem[]) | null) => void;
-  onForget: () => void;
+  onDelete: () => void;
 }) {
   const [tab, setTab] = createSignal<"services" | "logs" | "file" | "env">("services");
   const [job, setJob] = createSignal<ComposeJob | null>(null);
@@ -1358,7 +1375,7 @@ function ProjectView(props: {
           "separator",
           { label: t("ctr.removeContainers"), disabled: !props.containers.length, action: () => apiAction("remove") },
         ] as MenuItem[])),
-    ...(props.project?.saved && !props.containers.length ? (["separator", { label: t("ctr.forget"), action: props.onForget }] as MenuItem[]) : []),
+    { label: t("ctr.deleteProject"), danger: true, disabled: running(), action: props.onDelete },
   ];
 
   /** the menu bar's Project menu: the toolbar's actions, then the others */
@@ -1899,6 +1916,98 @@ const NEW_PROJECT = `services:
       - ./site:/usr/share/nginx/html:ro
     restart: unless-stopped
 `;
+
+/** its containers, and if asked its volumes and its folder */
+function DeleteProjectSheet(props: { project: Project; onCancel: () => void; onDone: (name: string) => void }) {
+  // the list behind goes on changing while this works
+  const { name, dir, file, total } = untrack(() => props.project);
+  const [volumes, setVolumes] = createSignal<DockerVolume[]>([]);
+  const [withVolumes, setWithVolumes] = createSignal(false);
+  const [withFolder, setWithFolder] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal("");
+  const folder = dir && dir !== "/" && !`${homeDir()}/`.startsWith(`${dir}/`) ? dir : undefined;
+  let left = total;
+
+  onSettled(() => {
+    api.volumes().then(
+      (r) => setVolumes(r.volumes.filter((v) => v.project === name)),
+      () => undefined
+    );
+  });
+
+  async function down() {
+    if (dir) {
+      try {
+        await api.composeAction({ name, dir, file }, "down");
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 700));
+          const j = (await api.composeJob(name, 0)).job;
+          if (j?.running) continue;
+          if (j && !j.success) throw new Error(j.lines.at(-1) || t("ctr.downFailed"));
+          return;
+        }
+      } catch (e) {
+        // its folder or its file is gone: its containers are enough
+        if (!(e instanceof ApiError && e.status === 400)) throw e;
+      }
+    }
+    await api.projectAction(name, "remove");
+  }
+
+  async function submit() {
+    setBusy(true);
+    setError("");
+    try {
+      const done = await withAdmin(async () => {
+        if (left) await down();
+        left = 0;
+        if (withVolumes()) {
+          for (const v of volumes()) {
+            await api.removeVolume(v.name);
+            setVolumes((l) => l.filter((x) => x.name !== v.name));
+          }
+        }
+        return true;
+      });
+      if (!done) return;
+      if (withFolder() && folder) await api.trash([folder]);
+      props.onDone(name);
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title={t("ctr.deleteProjectTitle", { name })} confirm={busy() ? t("ctr.deletingProject") : t("common.delete")} danger busy={busy()} error={error()} onCancel={props.onCancel} onSubmit={submit}>
+      <p class="muted">{t("ctr.deleteProjectText")}</p>
+      <Show when={volumes().length}>
+        <label class="acct-check ctr-del-opt">
+          <input type="checkbox" checked={withVolumes()} disabled={busy()} onChange={(e) => setWithVolumes(e.currentTarget.checked)} />
+          <span>
+            {t("ctr.deleteVolumes")}
+            <small class="field-hint">
+              {volumes()
+                .map((v) => (v.size >= 0 ? `${v.name} (${formatSize(v.size)})` : v.name))
+                .join(", ")}
+            </small>
+          </span>
+        </label>
+      </Show>
+      <Show when={folder}>
+        <label class="acct-check ctr-del-opt">
+          <input type="checkbox" checked={withFolder()} disabled={busy()} onChange={(e) => setWithFolder(e.currentTarget.checked)} />
+          <span>
+            {t("ctr.trashFolder")}
+            <small class="field-hint">{folder}</small>
+          </span>
+        </label>
+      </Show>
+    </Sheet>
+  );
+}
 
 function NewProjectSheet(props: { taken: (name: string) => boolean; onCancel: () => void; onCreated: (p: ComposeProject) => void }) {
   const [name, setName] = createSignal("");
