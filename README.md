@@ -6,7 +6,8 @@
 
 Desktop Ultra is a desktop in your browser for running a Linux server: files,
 terminal, services, containers and updates, in windows you already know how
-to use.
+to use. It's a single binary with no database, signs you in with your
+server's own accounts, and uses about 25 MB of memory.
 
 <a target="_blank" href="https://github.com/Zayddan/desktop-ultra/releases/latest"><img src="https://img.shields.io/github/v/release/Zayddan/desktop-ultra?label=release" /></a> <a target="_blank" href="https://github.com/Zayddan/desktop-ultra"><img src="https://img.shields.io/github/stars/Zayddan/desktop-ultra?style=flat" /></a> <a target="_blank" href="https://github.com/Zayddan/desktop-ultra/commits/main"><img src="https://img.shields.io/github/last-commit/Zayddan/desktop-ultra" /></a> <a target="_blank" href="LICENSE"><img src="https://img.shields.io/github/license/Zayddan/desktop-ultra" /></a>
 
