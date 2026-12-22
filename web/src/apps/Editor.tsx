@@ -1,14 +1,18 @@
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 import { api, ApiError, baseName, dirName } from "../api";
 import { confirmAction, toast, toastError } from "../ui/overlays";
 import { IconDownload } from "../ui/icons";
-import { provideTitle, requestClose, setCloseGuard, type WinState } from "../wm/store";
+import { onWindowClose, provideState, provideTitle, requestClose, setCloseGuard, setWindowProps, type WinState } from "../wm/store";
+import { newKey } from "../wm/session";
 import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 import { pickFile, pickSavePath } from "../ui/filepicker";
-import { bumpFs } from "../state";
+import { bumpFs, uiPrefs } from "../state";
 import { confirmOverwrite } from "../fileops";
 import { t } from "../i18n";
+
+// the whole text is sent each time: a big file waits longer between sends
+const draftDelay = (size: number) => (size < 100_000 ? 800 : Math.min(10_000, 800 + (size / 1_000_000) * 9_200));
 
 export default function Editor(props: { win: WinState }) {
   const [path, setPath] = createSignal<string | null>(() => props.win.props.path ?? null);
@@ -80,11 +84,49 @@ export default function Editor(props: { win: WinState }) {
     else launch("editor", { path: p });
   }
 
+  // Unsaved text goes to the server as a draft, so a reload or another
+  // computer gets it back. Closing the window drops it.
+  let draftId = untrack(() => props.win.props.draft as string | undefined);
+  let draftChecked = !draftId;
+  let draftKept = false;
+  if (!draftId) {
+    const id = newKey();
+    draftId = id;
+    onSettled(() => setWindowProps(props.win.id, { draft: id }));
+  }
+
+  async function open(p: string | undefined) {
+    if (p) await load(p);
+    else setState("ready");
+    if (draftChecked) return;
+    draftChecked = true;
+    const d = await api.getDraft(draftId!).catch(() => null);
+    if (!d || d.path !== (p ?? null) || state() !== "ready") return;
+    draftKept = true;
+    setText(d.text);
+    // saving checks the file didn't change since the draft began
+    if (p) version = d.version;
+  }
+
   createEffect(
     () => props.win.props.path as string | undefined,
-    (p) => {
-      if (p) load(p);
-      else setState("ready");
+    (p) => void open(p)
+  );
+
+  createEffect(
+    () => (state() === "ready" && draftChecked ? { text: text(), dirty: dirty() && uiPrefs.restoreWindows, path: path() } : null),
+    (cur) => {
+      if (!cur) return;
+      const timer = setTimeout(() => {
+        if (cur.dirty) {
+          draftKept = true;
+          api.putDraft(draftId!, { path: cur.path, text: cur.text, version }).catch(() => {});
+        } else if (draftKept) {
+          draftKept = false;
+          api.deleteDraft(draftId!).catch(() => {});
+        }
+      }, draftDelay(cur.text.length));
+      return () => clearTimeout(timer);
     }
   );
 
@@ -93,6 +135,10 @@ export default function Editor(props: { win: WinState }) {
     () => props.win.id,
     (id) => {
       const dropTitle = provideTitle(id, () => `${path() ? baseName(path()!) : t("editor.untitled")}${dirty() ? " — Edited" : ""}`);
+      const dropState = provideState(id, () => ({ path: path() ?? undefined }));
+      const dropClose = onWindowClose(id, () => {
+        if (draftKept) api.deleteDraft(draftId!).catch(() => {});
+      });
       setCloseGuard(id, () =>
         dirty()
           ? confirmAction(
@@ -105,6 +151,8 @@ export default function Editor(props: { win: WinState }) {
       );
       return () => {
         dropTitle();
+        dropState();
+        dropClose();
         setCloseGuard(id, null);
       };
     }

@@ -93,11 +93,24 @@ function focusTopmost(exclude: number) {
 /** Close with the closing animation. */
 export function closeWindow(id: number) {
   closeGuards.delete(id);
+  closeHooks.get(id)?.();
+  closeHooks.delete(id);
   update(id, (d) => {
     d.anim = "closing";
   });
   if (activeId() === id) focusTopmost(id);
   setTimeout(() => setWindows((ws) => ws.filter((w) => w.id !== id)), 140);
+}
+
+// Closing a window, not signing out or reloading: the app lets go of what it
+// kept for later (the terminal's shell, the editor's draft).
+const closeHooks = new Map<number, () => void>();
+
+export function onWindowClose(id: number, fn: () => void) {
+  closeHooks.set(id, fn);
+  return () => {
+    if (closeHooks.get(id) === fn) closeHooks.delete(id);
+  };
 }
 
 // Apps (e.g. the editor) can veto closing, to protect unsaved work.

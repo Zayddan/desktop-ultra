@@ -373,6 +373,14 @@ export class ApiError extends Error {
 // Required by the daemon on every state-changing request (CSRF guard).
 const CSRF = { "X-Desktop-Ultra": "1" };
 
+/** an editor window's unsaved text */
+export interface Draft {
+  path: string | null;
+  text: string;
+  /** version of the file on disk the text started from */
+  version: string;
+}
+
 let unauthorized: () => void = () => {};
 export function onUnauthorized(cb: () => void) {
   unauthorized = cb;
@@ -852,7 +860,9 @@ export const api = {
   putPref: (name: string, value: unknown) => json("PUT", `/api/prefs/${name}`, value),  /** sent while the page closes */
   putPrefNow: (name: string, value: unknown) =>
     fetch(`/api/prefs/${name}`, { method: "PUT", keepalive: true, headers: { ...CSRF, "Content-Type": "application/json" }, body: JSON.stringify(value) }).catch(() => {}),
-
+  getDraft: (id: string) => json<Draft>("GET", `/api/drafts/${id}`),
+  putDraft: (id: string, d: Draft) => json("PUT", `/api/drafts/${id}`, d),
+  deleteDraft: (id: string) => json("DELETE", `/api/drafts/${id}`),
 
   sysInfo: () => json<SysInfo>("GET", "/api/sys/info"),
 
