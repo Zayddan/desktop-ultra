@@ -530,6 +530,11 @@ func (s *server) securityHeaders(h http.Handler) http.Handler {
 		if r.URL.Path == "/code" || strings.HasPrefix(r.URL.Path, "/code/") {
 			// code-server (Code app): framed by the desktop, sets its own CSP
 			hd.Set("X-Frame-Options", "SAMEORIGIN")
+			if isCodeResource(r.URL.Path) {
+				// any file the account can read, served with its own type: an
+				// HTML file there must not run on the desktop's origin
+				hd.Set("Content-Security-Policy", "sandbox")
+			}
 			h.ServeHTTP(w, r)
 			return
 		}
@@ -555,6 +560,11 @@ func isPortProxy(p string) bool {
 	p = strings.ToLower(path.Clean(p))
 	return strings.HasPrefix(p, "/code/proxy/") || p == "/code/proxy" ||
 		strings.HasPrefix(p, "/code/absproxy/") || p == "/code/absproxy"
+}
+
+func isCodeResource(p string) bool {
+	p = strings.ToLower(path.Clean(p))
+	return strings.HasSuffix(p, "/vscode-remote-resource") || strings.Contains(p, "/vscode-remote-resource/")
 }
 
 func jsonErr(w http.ResponseWriter, status int, msg string) {

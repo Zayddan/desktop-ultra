@@ -42,6 +42,23 @@ func TestPortProxySandboxed(t *testing.T) {
 
 func TestMainCSPConnect(t *testing.T) {
 	s := &server{}
+func TestCodeResourceSandboxed(t *testing.T) {
+	s := &server{}
+	h := s.securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for p, want := range map[string]bool{
+		"/code/vscode-remote-resource?path=/tmp/x.html":              true,
+		"/code/stable-abc/VSCODE-REMOTE-RESOURCE?path=/tmp/x.html":   true,
+		"/code/x/../vscode-remote-resource/tmp/x.html":               true,
+		"/code/stable-abc/static/out/vs/code/browser/workbench.html": false,
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", p, nil))
+		if got := w.Header().Get("Content-Security-Policy") == "sandbox"; got != want {
+			t.Errorf("%s: sandboxed = %v, want %v", p, got, want)
+		}
+	}
+}
+
 	h := s.securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("GET", "/", nil)
