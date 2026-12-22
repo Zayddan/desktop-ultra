@@ -20,6 +20,7 @@ import (
 	"desktop-ultra/internal/apps"
 	"desktop-ultra/internal/config"
 	"desktop-ultra/internal/loginlink"
+	"desktop-ultra/internal/sandbox"
 	"desktop-ultra/internal/selfupdate"
 	"desktop-ultra/internal/server"
 	"desktop-ultra/internal/spawn"
@@ -52,6 +53,10 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "update" {
 		os.Exit(selfupdate.CLI(version, os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "sandbox" {
+		sandbox.Main(os.Args[2:]) // started by a worker for an app's program
+		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "admin" {
 		admin.Main() // started by a worker through sudo
