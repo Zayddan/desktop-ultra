@@ -851,7 +851,8 @@
       "other": "{count} updates available."
     },
     "upToDate": "Your server is up to date.",
-    "andMore": "{list} and {count} more"
+    "andMore": "{list} and {count} more",
+    "dismiss": "Dismiss"
   },
   "journal": {
     "allLevels": "All levels",
@@ -1134,7 +1135,8 @@
       "other": "{count} Updates Available"
     },
     "rebootNote": "Some updates take effect only after the server restarts",
-    "lastChecked": "Last checked: {date}"
+    "lastChecked": "Last checked: {date}",
+    "checkShort": "Check"
   },
   "appsapp": {
     "showApp": "Show App",
@@ -1158,7 +1160,7 @@
     "shown": "Shown",
     "noCatalog": "No app catalog is configured.",
     "noCatalogHint": "Set one in Settings › Server. You can still install apps from an address or a folder.",
-    "notReviewed": "Community apps are not reviewed by the Desktop Ultra project: check what each one is allowed to do.",
+    "catalogNote": "The catalog's maintainers read every app before publishing it. Still, look at what each one is allowed to do.",
     "loadingCatalog": "Loading the catalog…",
     "updateDu": "Update Desktop Ultra…",
     "downloading": "Downloading…",
@@ -1207,7 +1209,8 @@
     "uninstalled": "{name} uninstalled",
     "installed": "{name} installed",
     "installedTab": "Installed",
-    "installedOne": "Installed"
+    "installedOne": "Installed",
+    "source": "Source"
   },
   "perms": {
     "fs": {
@@ -1958,7 +1961,8 @@
       "one": "{count} volume",
       "other": "{count} volumes"
     },
-    "anonymous": "Anonymous {id}"
+    "anonymous": "Anonymous {id}",
+    "details": "Details"
   },
   "alertText": {
     "service_failed": "Service “{name}” failed",

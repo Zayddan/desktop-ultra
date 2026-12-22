@@ -807,10 +807,10 @@ function ContainerPane(props: {
       <div class="ctr-pane-tabs">
         <div class="segmented segmented-text">
           <button class={{ on: view() === "logs" }} onClick={() => setView("logs")}>
-            Logs
+            {t("apps.logs.name")}
           </button>
           <button class={{ on: view() === "details" }} onClick={() => setView("details")}>
-            Details
+            {t("ctr.details")}
           </button>
         </div>
       </div>

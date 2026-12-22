@@ -266,7 +266,7 @@ export default function AppsApp(props: { win: WinState }) {
                           <span>
                             {" · "}
                             <a href={p().homepage} target="_blank" rel="noopener noreferrer">
-                              Website
+                              {t("about.website")}
                             </a>
                           </span>
                         </Show>
@@ -276,7 +276,7 @@ export default function AppsApp(props: { win: WinState }) {
                       <Show when={!p().revoked}>
                         <Switch on={isAppEnabled(p().id)} label={t("appsapp.shown")} onChange={(on) => setAppEnabled(p().id, on)} />
                         <button class="btn btn-small" disabled={!isAppEnabled(p().id)} onClick={() => launchApp(p())}>
-                          Open
+                          {t("common.open")}
                         </button>
                       </Show>
                       <button class="btn btn-small" disabled={busy() === p().id} onClick={() => remove(p())}>
@@ -313,7 +313,7 @@ export default function AppsApp(props: { win: WinState }) {
             }
           >
             <div class="apps-cat-bar">
-              <span class="muted">{t("appsapp.notReviewed")}</span>
+              <span class="muted">{t("appsapp.catalogNote")}</span>
               <button class="btn btn-small" onClick={() => loadCatalog(true)}>
                 <IconRefresh size={13} /> {t("files.refresh")}
               </button>
@@ -344,7 +344,7 @@ export default function AppsApp(props: { win: WinState }) {
                             <span>
                               {" · "}
                               <a href={`${c().source!.repo}/tree/${c().source!.tag}${c().source!.path ? "/" + c().source!.path : ""}`} target="_blank" rel="noopener noreferrer">
-                                Source
+                                {t("appsapp.source")}
                               </a>
                             </span>
                           </Show>
@@ -352,7 +352,7 @@ export default function AppsApp(props: { win: WinState }) {
                             <span>
                               {" · "}
                               <a href={c().homepage} target="_blank" rel="noopener noreferrer">
-                                Website
+                                {t("about.website")}
                               </a>
                             </span>
                           </Show>

@@ -551,7 +551,7 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
             </Show>
             <span class="toolbar-spacer" />
             <button class="btn btn-small" disabled={!!busy()} onClick={close}>
-              Cancel
+              {t("common.cancel")}
             </button>
             <button class="btn btn-small" disabled={!!busy() || invalid() || (!url().trim() && !hook()?.set)} onClick={test}>
               {busy() === "test" ? t("alerts.sending") : t("alerts.sendTest")}

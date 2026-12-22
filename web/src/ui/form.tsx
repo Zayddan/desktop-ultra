@@ -2,6 +2,7 @@
 // sheet (modal form) for multi-field dialogs.
 import { Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import { t } from "../i18n";
 
 /** A titled group of rows, like a preferences pane. */
 export function Group(props: { title?: string; note?: JSX.Element; children: JSX.Element }) {
@@ -148,7 +149,7 @@ export function Sheet(props: {
         </Show>
         <div class="sheet-actions">
           <button type="button" class="btn" disabled={props.busy} onClick={() => props.onCancel()}>
-            Cancel
+            {t("common.cancel")}
           </button>
           <button type="submit" class={["btn", props.danger ? "btn-danger" : "btn-primary"]} disabled={props.busy || props.disabled}>
             {props.confirm}

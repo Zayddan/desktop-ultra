@@ -308,7 +308,7 @@ function DuCard() {
             when={info()!.newer}
             fallback={
               <button class="btn btn-small" disabled={busy()} onClick={check}>
-                Check
+                {t("updates.checkShort")}
               </button>
             }
           >

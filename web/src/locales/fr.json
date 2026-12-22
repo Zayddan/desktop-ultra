@@ -854,7 +854,8 @@
     "hideDetails": "Masquer les détails",
     "showDetails": "Afficher les détails",
     "unlockToSee": "Déverrouillez pour les voir",
-    "noOutput": "Aucune sortie pour l'instant."
+    "noOutput": "Aucune sortie pour l'instant.",
+    "dismiss": "Masquer"
   },
   "journal": {
     "allLevels": "Tous les niveaux",
@@ -1140,7 +1141,8 @@
       "other": "{count} mises à jour disponibles"
     },
     "rebootNote": "Certaines mises à jour ne prennent effet qu'après le redémarrage du serveur",
-    "lastChecked": "Dernière vérification : {date}"
+    "lastChecked": "Dernière vérification : {date}",
+    "checkShort": "Vérifier"
   },
   "appsapp": {
     "showApp": "Afficher l'app",
@@ -1164,7 +1166,7 @@
     "shown": "Affichée",
     "noCatalog": "Aucun catalogue d'apps n'est configuré.",
     "noCatalogHint": "Définissez-en un dans Réglages › Serveur. Vous pouvez toujours installer des apps depuis une adresse ou un dossier.",
-    "notReviewed": "Les apps de la communauté ne sont pas vérifiées par le projet Desktop Ultra : regardez bien ce que chacune a le droit de faire.",
+    "catalogNote": "Les mainteneurs du catalogue relisent chaque app avant de la publier. Regardez quand même ce que chacune a le droit de faire.",
     "loadingCatalog": "Chargement du catalogue…",
     "updateDu": "Mettre à jour Desktop Ultra…",
     "downloading": "Téléchargement…",
@@ -1213,7 +1215,8 @@
     "uninstalled": "{name} désinstallée",
     "installed": "{name} installée",
     "installedTab": "Installées",
-    "installedOne": "Installée"
+    "installedOne": "Installée",
+    "source": "Code source"
   },
   "perms": {
     "fs": {
@@ -1964,7 +1967,8 @@
     "pruneVolumesText": "Tout volume qu'aucun conteneur n'utilise (en cours ou arrêté) est supprimé définitivement, avec ses données.",
     "searchVolumes": "Chercher des volumes",
     "noVolumeMatch": "Aucun volume ne correspond.",
-    "noVolume": "Aucun volume pour l'instant."
+    "noVolume": "Aucun volume pour l'instant.",
+    "details": "Détails"
   },
   "alertText": {
     "service_failed": "Le service « {name} » a échoué",
