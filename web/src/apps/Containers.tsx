@@ -989,8 +989,12 @@ function ContainerPane(props: {
           </button>
         </div>
       </div>
-      <Show when={view() === "logs"} fallback={<DetailsView id={props.container.id} />}>
-        <LogsView id={props.container.id} />
+      <Show when={props.container.id} keyed>
+        {(id) => (
+          <Show when={view() === "logs"} fallback={<DetailsView id={id} />}>
+            <LogsView id={id} />
+          </Show>
+        )}
       </Show>
     </aside>
   );
