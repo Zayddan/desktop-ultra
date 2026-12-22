@@ -20,6 +20,7 @@ type fakePTY struct {
 	once   sync.Once
 	closed chan struct{}
 	root   bool
+	busy   bool
 }
 
 func newFakePTY() *fakePTY {
@@ -36,6 +37,7 @@ func (f *fakePTY) Write(b []byte) (int, error) {
 func (f *fakePTY) Resize(uint16, uint16) error { return nil }
 func (f *fakePTY) Dir() string                 { return "" }
 func (f *fakePTY) Root() bool                  { return f.root }
+func (f *fakePTY) Busy() bool                  { return f.busy }
 func (f *fakePTY) Close() error {
 	f.once.Do(func() { f.outW.Close(); close(f.closed) })
 	return nil
@@ -154,4 +156,22 @@ func TestTerminalRootReapedSoon(t *testing.T) {
 		t.Fatal("a user shell should wait")
 	}
 	<-root.closed
+}
+
+func TestTerminalRunningCommandKept(t *testing.T) {
+	h := &handler{terms: newTerminals()}
+	user, root := newFakePTY(), newFakePTY()
+	user.busy, root.busy, root.root = true, true, true
+	s := h.terms.start("user-123456", user)
+	h.terms.start("root-123456", root)
+	late := s.detached.Add(3 * termDetachedTTL)
+	h.terms.sweep(late)
+	if h.terms.count() != 2 {
+		t.Fatal("a running command was cut")
+	}
+	user.busy, root.busy = false, false
+	h.terms.sweep(late)
+	if h.terms.count() != 0 {
+		t.Fatal("kept after the command ended")
+	}
 }

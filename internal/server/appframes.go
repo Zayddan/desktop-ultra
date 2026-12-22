@@ -111,5 +111,5 @@ func (s *server) appFiles(w http.ResponseWriter, r *http.Request) {
 	r2.URL.Path = "/api/apps/" + fr.id + "/ui/" + file
 	r2.URL.RawPath = ""
 	r2.Header.Del("Cookie")
-	fr.sess.worker.ServeHTTP(w, r2)
+	fr.sess.serve(w, r2)
 }

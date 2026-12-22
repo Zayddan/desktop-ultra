@@ -43,13 +43,16 @@ type ptySession interface {
 	Dir() string
 	// Root: something in the shell runs as root (sudo -s...)
 	Root() bool
+	// Busy: a command is running, rather than a prompt waiting
+	Busy() bool
 	Close() error // hang up and reap the shell
 }
 
 const (
 	// replayed on reconnect: enough to redraw the screen and recent output
 	termReplay = 256 << 10
-	// a shell nobody reconnected to
+	// a shell nobody reconnected to; past it, a command still running is
+	// left to finish
 	termDetachedTTL = 12 * time.Hour
 	// ... and one running something as root: long enough for a reload, not
 	// for a closed tab
@@ -200,29 +203,39 @@ func (t *terminals) reap() {
 
 func (t *terminals) sweep(now time.Time) {
 	t.mu.Lock()
-	var old, maybe []*termSession
+	var alone []*termSession
+	expired := map[*termSession]bool{}
 	for _, s := range t.byKey {
 		s.mu.Lock()
-		if s.conn == nil {
-			switch away := now.Sub(s.detached); {
-			case away > termDetachedTTL:
-				old = append(old, s)
-			case away > termRootGrace:
-				maybe = append(maybe, s)
-			}
+		if away := now.Sub(s.detached); s.conn == nil && away > termRootGrace {
+			alone = append(alone, s)
+			expired[s] = away > termDetachedTTL
 		}
 		s.mu.Unlock()
 	}
 	t.mu.Unlock()
 	// outside the lock: it reads /proc
-	for _, s := range maybe {
-		if s.p.Root() {
-			old = append(old, s)
+	for _, s := range alone {
+		if (expired[s] || s.p.Root()) && !s.p.Busy() {
+			t.end(s)
 		}
 	}
-	for _, s := range old {
-		t.end(s)
-	}
+}
+
+func (t *terminals) count() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.byKey)
+}
+
+// park: POST /internal/park, from the daemon only: the sign-in expired.
+// What the user unlocked is locked again; the shells stay, and the daemon
+// keeps this worker for as long as there are some.
+func (h *handler) park(w http.ResponseWriter, r *http.Request) {
+	h.closeAdmin()
+	h.code.stop()
+	h.apps.close()
+	writeJSON(w, http.StatusOK, map[string]int{"shells": h.terms.count()})
 }
 
 func (t *terminals) closeAll() {

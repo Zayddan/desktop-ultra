@@ -50,6 +50,7 @@ func (p *unixPTY) Dir() string {
 }
 
 func (p *unixPTY) Root() bool { return rootInSession(p.cmd.Process.Pid) }
+func (p *unixPTY) Busy() bool { return commandRunning(p.cmd.Process.Pid) }
 
 func (p *unixPTY) Close() error {
 	p.once.Do(func() {

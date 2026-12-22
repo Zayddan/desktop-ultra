@@ -391,7 +391,10 @@ files, and sudo's own log stays the reference.
 - An idle session closes after 1 hour (`-idle-timeout`), and any session after
   24 hours. Every 5 minutes, open sessions go through the sign-in checks
   again: disabling or deleting an account in Users & Groups ends its sessions.
-  The worker and all its shells are killed at sign-out.
+- Terminals outlive an expired session: a command still running goes on until
+  it finishes, and a terminal waiting for you is kept 12 hours. Sign in again
+  to find them. A root shell left at its prompt ends after 2 minutes. Signing
+  out kills the worker and all its shells, and so does restarting the service.
 - Each sign-in opens a real PAM session, like SSH does: it shows up in
   `loginctl` and `last`, gets the account's limits (`limits.conf`) and its
   own `/run/user/<uid>`, and is closed at sign-out.

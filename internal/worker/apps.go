@@ -65,6 +65,7 @@ func (p *appState) close() {
 	bs := p.backends
 	p.backends = map[string]*appBackend{}
 	dir := p.stageDir
+	p.stageDir = ""
 	p.mu.Unlock()
 	for _, b := range bs {
 		b.stop()

@@ -86,6 +86,7 @@ type handler struct {
 func newHandler(env Env) *handler {
 	h := &handler{env: env, mux: http.NewServeMux(), terms: newTerminals(), sampler: sysmgr.NewSampler(), code: newCodeServer(env.Home), apps: newAppState()}
 	go h.watchRevocations()
+	h.mux.HandleFunc("POST /internal/park", h.park)
 	h.mux.HandleFunc("GET /api/me", h.me)
 	h.mux.HandleFunc("GET /api/fs/list", h.fsList)
 	h.mux.HandleFunc("GET /api/fs/counts", h.fsCounts)

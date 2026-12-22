@@ -339,6 +339,10 @@ func (s *server) audit(e audit.Entry) {
 }
 
 func (s *server) startSession(w http.ResponseWriter, u *sysuser.Info, ip, how string) {
+	if worker := s.sessions.takeParked(u); worker != nil {
+		s.addSession(w, u, worker, ip, how)
+		return
+	}
 	worker, err := spawn.Start(u, s.cfg.RunDir, ip)
 	if err != nil {
 		log.Printf("cannot start worker for %s: %v", u.Name, err)
@@ -447,7 +451,7 @@ func (s *server) proxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess.touch()
-	sess.worker.ServeHTTP(w, r)
+	sess.serve(w, r)
 }
 
 // codeProxy forwards /code/… (code-server, see worker/code.go) to the
@@ -465,7 +469,7 @@ func (s *server) codeProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess.touch()
-	sess.worker.ServeHTTP(w, r)
+	sess.serve(w, r)
 }
 
 func isWebSocket(r *http.Request) bool {
