@@ -92,8 +92,12 @@ server. Guide: docs/apps.md
 			fmt.Fprintln(os.Stderr, "error:", err)
 			return 1
 		}
+		// the community catalog packs the archive from the tag, so its entry has no download
+		download := entry.Download
+		entry.Download, entry.SHA256 = "", ""
 		b, _ := json.MarshalIndent(entry, "", "  ")
-		fmt.Printf("✓ %s\n  sha256 %s\n\nCatalog entry (check source, icon, maintainers and download: OWNER/REPO come from the manifest's homepage):\n%s\n", file, sum, b)
+		fmt.Printf("✓ %s\n  sha256 %s\n\nCatalog entry, to add as apps/%s.json (check source, icon and maintainers: OWNER/REPO come from the manifest's homepage):\n%s\n", file, sum, entry.ID, b)
+		fmt.Printf("\nTo host the archive yourself, attach it to the release and add:\n  \"download\": %q,\n  \"sha256\": %q\n", download, sum)
 		return 0
 	}
 	return usage()
@@ -120,8 +124,8 @@ type CatalogEntry struct {
 	Permissions []string `json:"permissions,omitempty"`
 	Source      *Source  `json:"source,omitempty"`
 	Maintainers []string `json:"maintainers,omitempty"`
-	Download    string   `json:"download"`
-	SHA256      string   `json:"sha256"`
+	Download    string   `json:"download,omitempty"`
+	SHA256      string   `json:"sha256,omitempty"`
 	// Translations: name and description in other languages, for Discover
 	Translations map[string]CatalogText `json:"translations,omitempty"`
 }

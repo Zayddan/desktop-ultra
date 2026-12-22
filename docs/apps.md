@@ -476,25 +476,60 @@ desktop-ultra app pack ./com.example.notes        # -out DIR to choose where
 ```
 
 This validates the app, then writes `com.example.notes-1.0.0.tar.gz`. The same
-files always produce the same archive. It prints the archive's SHA-256 and the
-entry to add to a catalog. Files starting with `#!` are made executable.
+files always produce the same archive. Files starting with `#!` are made
+executable. It also prints the archive's SHA-256 and the app's entry for the
+community catalog.
 
-The printed entry assumes your release tag is `v<version>`. If you tag
-otherwise (a repository holding several apps might use `notes-v1.0.0`),
-change the tag in `source.tag`, `download` and `icon`.
+### In the community catalog
 
-To publish:
+You don't upload anything: you send one small JSON file that says where your
+code is (the repository and the tag). Once it is merged, the catalog packs the
+archive from that tag and Desktop Ultra users find the app in **Discover**.
 
-1. Put your app's source in a public repository (with a `README` and a license).
-2. Create a release (e.g. tag `v1.0.0`) and attach the `.tar.gz` to it.
-3. Users can already install it: **Apps → Install From… → An address**, with
-   the archive's URL and, to be safe, its SHA-256.
-4. To appear in the community catalog, open a pull request adding your entry
-   as its own file, `apps/<id>.json` (see its CONTRIBUTING guide).
+1. Put your app's source in a public GitHub repository, with a `README` and a
+   license, and set `homepage` in the manifest to that repository.
+2. Tag the release (e.g. `v1.0.0`) and push the tag.
+3. Run `desktop-ultra app pack`: copy the entry it prints.
+4. In [desktop-ultra-apps](https://github.com/Zayddan/desktop-ultra-apps), open
+   a pull request that adds it as `apps/<id>.json`.
 
-For an update, bump `version`, pack it again, publish a new release, and update
-`version`, `source.tag`, `download`, `icon` and `sha256` in your catalog entry. Never replace the files
-of a release that is already published: users verify them against the SHA-256.
+For an app whose id is `io.github.example.notes`, `apps/io.github.example.notes.json`:
+
+```json
+{
+  "id": "io.github.example.notes",
+  "name": "Notes",
+  "version": "1.0.0",
+  "requires": "0.3.0",
+  "description": "Quick notes, saved in your home folder.",
+  "author": "Ada Example",
+  "homepage": "https://github.com/example/notes",
+  "license": "MIT",
+  "icon": "https://raw.githubusercontent.com/example/notes/v1.0.0/icon.svg",
+  "permissions": ["fs.read", "fs.write"],
+  "source": { "repo": "https://github.com/example/notes", "tag": "v1.0.0" },
+  "maintainers": ["example"]
+}
+```
+
+`id`, `name`, `version`, `requires` and `permissions` must match your
+manifest. `source.tag` is your tag, `maintainers` your GitHub account. The
+entry assumes the tag is `v<version>`: if you tag otherwise (a repository
+holding several apps might use `notes-v1.0.0`), change it in `source.tag` and
+`icon`. If the app is in a subfolder of the repository, `source` also has a
+`"path"`.
+
+For an update, bump `version` in the manifest, push a new tag, and change
+`version`, `source.tag` and `icon` in the same file. A published version
+never changes: new code needs a new version, and a tag must not move once its
+entry is merged.
+
+### From an address
+
+Users can also install your app without any catalog: attach the `.tar.gz` to a
+release, and give them its URL and SHA-256 for **Apps → Install From… → An
+address**. Never replace the files of a published release: users verify them
+against the SHA-256.
 
 Your app's license is yours to choose, open source or not. An app talks to
 Desktop Ultra only through the JavaScript API and its own backend program: the
@@ -535,8 +570,9 @@ for a company's internal apps.
 ```
 
 `download` must be `https://`, and `sha256` is required: Desktop Ultra refuses an
-archive that doesn't match. The archive's own manifest is what users review
-before installing. `permissions` in the catalog is only for display.
+archive that doesn't match. The community catalog fills both in when it packs
+an app itself. The archive's own manifest is what users review before
+installing. `permissions` in the catalog is only for display.
 
 `source` (the repository, the release tag and, if the app isn't at the top of
 the repository, its `path`) and `maintainers` (GitHub accounts) are for the
