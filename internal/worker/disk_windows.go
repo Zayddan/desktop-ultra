@@ -2,4 +2,4 @@
 
 package worker
 
-func diskUsage(path string) (total, free uint64) { return 0, 0 }
+func diskUsage(string) (total, free uint64) { return 0, 0 }
