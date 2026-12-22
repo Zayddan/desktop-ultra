@@ -15,7 +15,7 @@ import { IconBox, IconCheck, IconCompass, IconGrid, IconPlus, IconRefresh, IconS
 import { InstalledAppIcon } from "../ui/appicon";
 import { confirmAction, openMenu, toast, toastError, type MenuItem } from "../ui/overlays";
 import { pickFile } from "../ui/filepicker";
-import { closeWindow, MENUBAR_H, type WinState } from "../wm/store";
+import { closeWindow, MENUBAR_H, provideState, type WinState } from "../wm/store";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
 import { hasText, t, tAround } from "../i18n";
@@ -25,6 +25,11 @@ const tabOf = (t: unknown): Tab => (t === "installed" || t === "builtin" ? t : "
 
 export default function AppsApp(props: { win: WinState }) {
   const [tab, setTab] = createSignal<Tab>(untrack(() => tabOf(props.win.props.tab)));
+
+  createEffect(
+    () => props.win.id,
+    (id) => provideState(id, () => ({ tab: tab() }))
+  );
   const [broken, setBroken] = createSignal<{ folder: string; scope: string; error: string }[]>([]);
   const [hasCatalog, setHasCatalog] = createSignal(false);
   const [catalog, setCatalog] = createSignal<CatalogEntry[] | null>(null);

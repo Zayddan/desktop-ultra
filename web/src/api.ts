@@ -849,7 +849,10 @@ export const api = {
   thumbUrl: (e: Entry) => `/api/fs/thumb?path=${q(e.path)}&v=${e.mtime}`,
 
   getPref: <T>(name: string) => json<T>("GET", `/api/prefs/${name}`),
-  putPref: (name: string, value: unknown) => json("PUT", `/api/prefs/${name}`, value),
+  putPref: (name: string, value: unknown) => json("PUT", `/api/prefs/${name}`, value),  /** sent while the page closes */
+  putPrefNow: (name: string, value: unknown) =>
+    fetch(`/api/prefs/${name}`, { method: "PUT", keepalive: true, headers: { ...CSRF, "Content-Type": "application/json" }, body: JSON.stringify(value) }).catch(() => {}),
+
 
   sysInfo: () => json<SysInfo>("GET", "/api/sys/info"),
 

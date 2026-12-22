@@ -3,7 +3,7 @@
 // their compose.yaml, deploy); new containers from an image; images and
 // volumes. Docker's socket is root-equivalent: when this account may not use
 // it (the docker group), the server goes through administrative access.
-import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import {
   api,
   ApiError,
@@ -37,7 +37,7 @@ import { CodeArea } from "../ui/codearea";
 import { cleanError, errorLine, highlightEnv, highlightYaml } from "../ui/yaml";
 import { launch } from "./registry";
 import { confirmOverwrite } from "../fileops";
-import type { WinState } from "../wm/store";
+import { provideState, type WinState } from "../wm/store";
 import { locale, t, tAround } from "../i18n";
 
 type View = { kind: "containers" } | { kind: "images" } | { kind: "volumes" } | { kind: "project"; name: string };
@@ -96,7 +96,18 @@ export default function Containers(props: { win: WinState }) {
   const [info, setInfo] = createSignal<DockerInfo | null>(null);
   const [locked, setLocked] = createSignal(false);
   const [error, setError] = createSignal("");
-  const [view, setView] = createSignal<View>(untrack(() => (props.win.props.project ? { kind: "project", name: String(props.win.props.project) } : { kind: "containers" })));
+  const [view, setView] = createSignal<View>(
+    untrack(() => {
+      const p = props.win.props;
+      if (p.project) return { kind: "project", name: String(p.project) };
+      return p.section === "images" || p.section === "volumes" ? { kind: p.section } : { kind: "containers" };
+    })
+  );
+
+  createEffect(
+    () => props.win.id,
+    (id) => provideState(id, () => ((v => ({ project: v.kind === "project" ? v.name : undefined, section: v.kind === "project" ? undefined : v.kind }))(view())))
+  );
   const [list, setList] = createSignal<Container[] | null>(null);
   const [stats, setStats] = createSignal<Record<string, ContainerStats>>({});
   const [saved, setSaved] = createSignal<ComposeProject[]>([]);

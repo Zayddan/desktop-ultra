@@ -135,7 +135,7 @@
     "panes": {
       "appearance": "Appearance",
       "wallpaper": "Wallpaper",
-      "dock": "Dock",
+      "dock": "Desktop & Dock",
       "language": "Language & Region",
       "clock": "Date & Time",
       "alerts": "Alerts",
@@ -166,7 +166,7 @@
       "remove": "Remove from wallpapers"
     },
     "dock": {
-      "hero": "Your apps along the bottom of the screen. Changes apply at once, on every device you sign in from.",
+      "hero": "Your windows, and your apps along the bottom of the screen. Changes apply at once, on every device you sign in from.",
       "look": "Look",
       "size": "Size",
       "small": "Small",
@@ -180,7 +180,10 @@
       "openApps": "Open Apps",
       "defaults": "Default apps and order",
       "defaultsHint": "Put back the apps the Dock started with.",
-      "restore": "Restore Default Dock"
+      "restore": "Restore Default Dock",
+      "windows": "Windows",
+      "reopen": "Reopen Windows",
+      "reopenHint": "After a reload or on another computer, find your windows and their unsaved text again."
     },
     "language": {
       "hero": "The language of Desktop Ultra and its apps, and how dates are shown. Saved with your account.",

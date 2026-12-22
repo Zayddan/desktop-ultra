@@ -135,7 +135,7 @@
     "panes": {
       "appearance": "Apparence",
       "wallpaper": "Fond d'écran",
-      "dock": "Dock",
+      "dock": "Bureau et Dock",
       "language": "Langue et région",
       "clock": "Date et heure",
       "alerts": "Alertes",
@@ -166,7 +166,7 @@
       "remove": "Retirer des fonds d'écran"
     },
     "dock": {
-      "hero": "Vos apps en bas de l'écran. Les changements s'appliquent tout de suite, sur tous les appareils où vous vous connectez.",
+      "hero": "Vos fenêtres, et vos apps en bas de l'écran. Les changements s'appliquent tout de suite, sur tous les appareils où vous vous connectez.",
       "look": "Aspect",
       "size": "Taille",
       "small": "Petite",
@@ -180,7 +180,10 @@
       "openApps": "Ouvrir Apps",
       "defaults": "Apps et ordre par défaut",
       "defaultsHint": "Remettre le Dock tel qu'il était au départ.",
-      "restore": "Rétablir le Dock par défaut"
+      "restore": "Rétablir le Dock par défaut",
+      "windows": "Fenêtres",
+      "reopen": "Rouvrir les fenêtres",
+      "reopenHint": "Après un rechargement ou sur un autre ordinateur, retrouvez vos fenêtres et leur texte non enregistré."
     },
     "language": {
       "hero": "La langue de Desktop Ultra et de ses apps, et l'affichage des dates. Enregistré avec votre compte.",

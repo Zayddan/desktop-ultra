@@ -53,6 +53,8 @@ export interface UiPrefs {
   /** Terminal's text size, in pixels */
   termFontSize: number;
   language: LanguagePref;
+  /** reopen the windows, and their unsaved text, at sign-in and after a reload */
+  restoreWindows: boolean;
 }
 
 export type WeekStart = "auto" | "sunday" | "monday" | "saturday";
@@ -77,6 +79,7 @@ const defaultUi: UiPrefs = {
   weekStart: "auto",
   termFontSize: 13,
   language: "auto",
+  restoreWindows: true,
 };
 const defaultDesktop: DesktopPrefs = { positions: {}, apps: [] };
 

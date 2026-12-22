@@ -4,7 +4,7 @@ import { createEffect, createMemo, createSignal, Match, Show, Switch } from "sol
 import { api, baseName, dirName, formatSize, previewKind, type Entry } from "../api";
 import { IconBack, IconDownload, IconForward } from "../ui/icons";
 import { toast } from "../ui/overlays";
-import { provideTitle, requestClose, type WinState } from "../wm/store";
+import { provideState, provideTitle, requestClose, type WinState } from "../wm/store";
 import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 import { pickFile } from "../ui/filepicker";
@@ -14,6 +14,11 @@ const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 
 export default function Preview(props: { win: WinState }) {
   const [path, setPath] = createSignal<string>(() => props.win.props.path ?? "");
+
+  createEffect(
+    () => props.win.id,
+    (id) => provideState(id, () => ({ path: path() }))
+  );
   const [siblings, setSiblings] = createSignal<Entry[]>([]);
   /** null = fit to window */
   const [zoom, setZoom] = createSignal<number | null>(null);

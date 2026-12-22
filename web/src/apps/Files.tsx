@@ -12,7 +12,7 @@ import {
 import { customizeFolder } from "../ui/foldercustom";
 import { useAsWallpaper } from "../shell/wallpapers";
 import { builtinVisible } from "../applist";
-import { activeId, provideTitle, requestClose, type WinState } from "../wm/store";
+import { activeId, provideState, provideTitle, requestClose, type WinState } from "../wm/store";
 import { provideMenus } from "../wm/menus";
 import { goItems } from "../shell/go";
 import { askText, confirmAction, openMenu, toast, toastError, type MenuItem } from "../ui/overlays";
@@ -64,6 +64,11 @@ export default function Files(props: { win: WinState }) {
   let searchEl: HTMLInputElement | undefined;
 
   const cwd = () => listing()?.path ?? props.win.props.path ?? homeDir();
+
+  createEffect(
+    () => props.win.id,
+    (id) => provideState(id, () => ({ path: cwd(), scope: scope() }))
+  );
   const isTrash = () => cwd() === trashDir();
   const isHome = () => cwd() === homeDir();
 

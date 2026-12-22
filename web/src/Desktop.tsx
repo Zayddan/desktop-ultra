@@ -3,6 +3,7 @@
 import { For, onSettled, Show } from "solid-js";
 import { loadPrefs, prefsLoaded, session, uiPrefs } from "./state";
 import { windows } from "./wm/store";
+import { useSession } from "./wm/session";
 import Window from "./wm/Window";
 import { DialogHost, MenuHost, ToastHost } from "./ui/overlays";
 import { AboutAppHost } from "./ui/aboutapp";
@@ -27,6 +28,7 @@ import { WidgetGalleryHost, WidgetLayer } from "./shell/widgets/Widgets";
 import { PendingSettingsHost } from "./apps/Settings";
 
 export default function Desktop() {
+  useSession();
   onSettled(() => {
     loadPrefs();
     loadInstalledApps();

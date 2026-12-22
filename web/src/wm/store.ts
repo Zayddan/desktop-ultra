@@ -230,3 +230,66 @@ export function setWindowTitle(id: number, title: string) {
     d.title = title;
   });
 }
+
+// What an app needs to come back where it was after a reload (the folder
+// shown, the open project...): merged into its props when the session is
+// saved. See wm/session.ts.
+const [stateSources, setStateSources] = createSignal<Record<number, () => Record<string, unknown>>>({});
+
+/** Register the state to keep for window `id`; returns the unregister function. */
+export function provideState(id: number, state: () => Record<string, unknown>) {
+  setStateSources((s) => ({ ...s, [id]: state }));
+  return () =>
+    setStateSources((s) => {
+      const next = { ...s };
+      delete next[id];
+      return next;
+    });
+}
+
+export type SavedWindow = Pick<WinState, "app" | "title" | "props" | "x" | "y" | "w" | "h" | "z" | "minimized" | "maximized">;
+
+/** The windows as they should come back, in stacking order. */
+export function windowsSnapshot(): SavedWindow[] {
+  const sources = stateSources();
+  return windows
+    .filter((w) => w.anim !== "closing")
+    .sort((a, b) => a.z - b.z)
+    .map((w) => ({
+      app: w.app,
+      title: w.title,
+      props: { ...w.props, ...(sources[w.id]?.() ?? {}) },
+      x: w.x,
+      y: w.y,
+      w: w.w,
+      h: w.h,
+      z: w.z,
+      minimized: w.minimized,
+      maximized: w.maximized,
+    }));
+}
+
+/** Reopen saved windows, kept inside this screen. */
+export function restoreWindows(saved: SavedWindow[], active: boolean) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight - DOCK_RESERVE;
+  const list: WinState[] = saved.map((s) => {
+    const w = Math.min(s.w, vw - 24);
+    const h = Math.min(s.h, vh - MENUBAR_H - 16);
+    return {
+      ...s,
+      id: nextId++,
+      w,
+      h,
+      x: Math.max(0, Math.min(s.x, vw - w)),
+      y: Math.max(MENUBAR_H, Math.min(s.y, vh - h)),
+      z: ++topZ,
+      anim: null,
+    };
+  });
+  setWindows((ws) => {
+    ws.unshift(...list);
+  });
+  const top = [...list].reverse().find((w) => !w.minimized);
+  if (active && top) setActiveId(top.id);
+}
