@@ -1,6 +1,6 @@
 # Installing and running Desktop Ultra
 
-The short version is in the [README](../README.md#how-to-install). This page
+The short version is in the [README](../README.md#try-it). This page
 covers the details: updates, how Desktop Ultra is reached, settings, signing
 in and security.
 
