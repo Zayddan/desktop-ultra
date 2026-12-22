@@ -380,12 +380,9 @@ func (s *server) hello(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"dev": s.cfg.Dev})
 }
 
-// no touch(): polling must not keep an idle session alive
+// buildInfo needs no session: the sign-in page asks it too, and the entry
+// script it names is in the page anyone can load.
 func (s *server) buildInfo(w http.ResponseWriter, r *http.Request) {
-	if s.current(r) == nil {
-		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
-		return
-	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(map[string]string{"build": s.build})

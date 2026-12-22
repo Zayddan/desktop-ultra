@@ -19,8 +19,9 @@ async function check() {
 
 /** signed out, nothing to lose: take the new version at once */
 export async function reloadIfOutdated() {
+  if (!mine()) return;
   const { build } = await api.build().catch(() => ({ build: "" }));
-  if (!build || !mine() || build === mine() || sessionStorage.getItem(KEY) === build) return;
+  if (!build || build === mine() || sessionStorage.getItem(KEY) === build) return;
   sessionStorage.setItem(KEY, build);
   location.reload();
 }
