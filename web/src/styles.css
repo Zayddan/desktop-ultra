@@ -1984,7 +1984,11 @@ body.widget-dragging iframe { pointer-events: none; }
 @keyframes ctr-spin { to { transform: rotate(360deg); } }
 
 .ctr-split.has-pane .ctr-status { display: none; }
-.ctr-pane { flex: none; width: min(46%, 520px); min-height: 0; display: flex; flex-direction: column; border-left: 0.5px solid var(--separator); background: color-mix(in srgb, var(--text) 2%, transparent); }
+.ctr-split > .ctr-list { min-width: 0; container-type: inline-size; }
+@container (max-width: 520px) { .ctr-split.has-pane .ctr-ports, .ctr-split.has-pane .ctr-num { display: none; } }
+.ctr-pane { position: relative; flex: none; width: min(46%, 520px); max-width: calc(100% - 340px); min-height: 0; display: flex; flex-direction: column; border-left: 0.5px solid var(--separator); background: color-mix(in srgb, var(--text) 2%, transparent); }
+.ctr-pane-resize { position: absolute; top: 0; bottom: 0; left: -3px; width: 6px; cursor: ew-resize; z-index: 1; }
+.ctr-pane-resize:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }
 .ctr-pane-head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 8px 16px; }
 .ctr-pane-title { flex: 1; min-width: 0; }
 .ctr-pane-title h3 { margin: 0; font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

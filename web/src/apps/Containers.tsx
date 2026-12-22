@@ -933,8 +933,25 @@ function ContainerPane(props: {
   onClose: () => void;
 }) {
   const [view, setView] = createSignal<"logs" | "details">("logs");
+  const [width, setWidth] = createSignal(Number(localStorage.getItem("ctr.paneWidth")) || 0);
+  const resize = (e: PointerEvent) => {
+    const pane = (e.currentTarget as HTMLElement).parentElement!;
+    const split = pane.parentElement!.getBoundingClientRect();
+    const handle = e.currentTarget as HTMLElement;
+    handle.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => setWidth(Math.round(Math.min(Math.max(split.right - ev.clientX, 320), split.width - 340)));
+    const up = () => {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      localStorage.setItem("ctr.paneWidth", String(width()));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    e.preventDefault();
+  };
   return (
-    <aside class="ctr-pane">
+    <aside class="ctr-pane" style={width() ? { width: `${width()}px` } : undefined}>
+      <div class="ctr-pane-resize" onPointerDown={resize} onDblClick={() => (setWidth(0), localStorage.removeItem("ctr.paneWidth"))} />
       <header class="ctr-pane-head">
         <span class={["ctr-dot", dot(props.container)]} />
         <div class="ctr-pane-title">
