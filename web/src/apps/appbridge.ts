@@ -33,6 +33,16 @@ const absPath = (v: unknown) => {
   return p.length > 1 ? p.replace(/\/$/, "") : p;
 };
 
+/** where backend.fetch goes: under the app's backend, never elsewhere in the API with the user's session */
+export const backendURL = (id: string, raw: unknown) => {
+  const path = str(raw, 2000).replace(/^\/+/, "");
+  const base = `/api/apps/${encodeURIComponent(id)}/backend/`;
+  if (/(^|\/)(\.|%2e){1,2}(\/|\?|#|$)|%2f|%5c|\\/i.test(path)) throw new Error("invalid backend path");
+  const url = new URL(base + path, location.origin);
+  if (url.origin !== location.origin || !url.pathname.startsWith(base)) throw new Error("invalid backend path");
+  return url.pathname + url.search;
+};
+
 // What the user picked for an app in the file picker: it may use exactly
 // that (a file, or a whole folder), even without the fs permissions. Kept
 // until the page reloads. Links are followed before deciding: a link inside
@@ -148,6 +158,8 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
       return null;
     case "app.open": {
       const f = typeof p.file === "string" ? absPath(p.file) : undefined;
+      // the new window may read the file it opens with: only one this app may read already
+      if (f) await allowed(f, false);
       launchApp(pl, f ? { file: f } : {});
       return null;
     }
@@ -233,16 +245,18 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
       return null;
     case "backend.fetch": {
       need("backend");
-      const path = str(p.path, 2000).replace(/^\/+/, "");
+      const url = backendURL(pl.id, p.path);
       const m = typeof p.method === "string" ? p.method.toUpperCase() : "GET";
       if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(m)) throw new Error("invalid method");
       const headers: Record<string, string> = { "X-Desktop-Ultra": "1" };
       if (typeof p.contentType === "string") headers["Content-Type"] = p.contentType;
-      const res = await fetch(`/api/apps/${encodeURIComponent(pl.id)}/backend/${path}`, {
+      // a redirect from the backend would carry the session elsewhere in the API
+      const res = await fetch(url, {
         method: m,
         headers,
         body: typeof p.body === "string" ? p.body : undefined,
         credentials: "same-origin",
+        redirect: "error",
       });
       return { status: res.status, contentType: res.headers.get("Content-Type") ?? "", body: await res.text() };
     }
