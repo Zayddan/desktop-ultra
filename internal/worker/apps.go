@@ -17,11 +17,13 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"desktop-ultra/internal/apps"
+	"desktop-ultra/internal/sandbox"
 )
 
 // Apps, worker side: listing, serving their files to the sandboxed
@@ -453,7 +455,7 @@ func (h *handler) appStage(w http.ResponseWriter, r *http.Request) {
 	ps.mu.Lock()
 	ps.stages[sid] = stagedApp{root: root, manifest: m}
 	ps.mu.Unlock()
-	out := map[string]any{"stage": sid, "manifest": m, "sha256": sum, "permissionText": describeApp(apps.Installed{Manifest: m}).PermissionText}
+	out := map[string]any{"stage": sid, "manifest": m, "sha256": sum, "permissionText": describeApp(apps.Installed{Manifest: m}).PermissionText, "sandbox": sandbox.Check()}
 	if cur, ok := apps.Find(h.env.Home, m.ID); ok {
 		out["installed"] = map[string]string{"version": cur.Version, "scope": cur.Scope}
 	}
@@ -570,9 +572,20 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 	if strings.Contains(argv[0], "/") {
 		argv[0] = filepath.Join(p.Dir, filepath.FromSlash(strings.TrimPrefix(argv[0], "./")))
 	}
+	env := append(codeEnv(), "DU_APP_ID="+p.ID, "DU_APP_SOCKET="+sock, "DU_APP_DATA="+data)
+	if !slices.Contains(p.Permissions, "account") {
+		self, err := os.Executable()
+		if err != nil {
+			os.RemoveAll(dir)
+			return nil, err
+		}
+		spec := sandbox.Spec{ReadOnly: []string{p.Dir}, ReadWrite: []string{data, dir}}
+		argv = append([]string{self}, spec.Args(argv)...)
+		env = append(env, "HOME="+data, "TMPDIR="+dir)
+	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = p.Dir
-	cmd.Env = append(codeEnv(), "DU_APP_ID="+p.ID, "DU_APP_SOCKET="+sock, "DU_APP_DATA="+data)
+	cmd.Env = env
 	out := &tailBuffer{}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = codeSysProcAttr()

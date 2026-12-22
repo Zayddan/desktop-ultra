@@ -1,6 +1,8 @@
 package apps
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -32,5 +34,16 @@ func TestTranslationsNeedRequires(t *testing.T) {
 	write(t, dir, "app.js", `await du.i18n.load(); du.t("title")`)
 	if w := RequiresWarnings(dir, "0.4.0"); len(w) != 3 {
 		t.Errorf("SDK translation calls: %v", w)
+	}
+}
+
+func TestAccountNeedsRequires(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"permissions": ["backend", "account"]}`), 0o644)
+	if w := RequiresWarnings(dir, "0.5.0"); len(w) != 1 || !strings.Contains(w[0], `"account"`) {
+		t.Errorf("requires 0.5.0: %v", w)
+	}
+	if w := RequiresWarnings(dir, "0.6.0"); len(w) != 0 {
+		t.Errorf("requires 0.6.0: %v", w)
 	}
 }

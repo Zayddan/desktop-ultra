@@ -1212,6 +1212,8 @@
     "versionInstalled": "La version {version} est installée.",
     "opensFiles": "Ouvrir les fichiers qu'elle prend en charge, quand vous choisissez « Ouvrir avec {name} »",
     "backendNote": "Son programme ({cmd}) tourne avec vos droits sur ce serveur : ne l'installez que si vous faites confiance à son auteur.",
+    "backendSandboxed": "Son programme ({cmd}) n'accède qu'à ses propres données : ni à vos fichiers, ni au réseau, ni à vos autres programmes.",
+    "backendUnisolated": "Son programme ({cmd}) tourne avec vos droits : ce serveur ne peut pas le limiter à ses propres données (il faut Linux 5.13 ou plus récent). Ne l'installez que si vous faites confiance à son auteur.",
     "uninstalled": "{name} désinstallée",
     "installed": "{name} installée",
     "installedTab": "Installées",
@@ -1228,7 +1230,8 @@
     "dialog": "Vous poser des questions dans des boîtes de dialogue",
     "clipboard": "Copier du texte dans le presse-papiers",
     "network": "Se connecter à des sites sur Internet",
-    "backend": "Lancer son propre programme sur ce serveur, en votre nom"
+    "backend": "Lancer son propre programme sur ce serveur, limité à ses propres données",
+    "account": "Utiliser tout votre compte sur ce serveur, comme vous dans un terminal"
   },
   "activity": {
     "live": "En direct",

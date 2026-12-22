@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -503,6 +504,10 @@ var sdkSince = []struct{ call, version string }{
 
 const translationsSince = "0.5.0"
 
+// accountSince: from then on, an app's program is kept to its own data
+// unless it asks for "account".
+const accountSince = "0.6.0"
+
 func RequiresWarnings(dir, requires string) []string {
 	found := map[string]bool{}
 	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -530,6 +535,11 @@ func RequiresWarnings(dir, requires string) []string {
 	if b, err := os.ReadFile(filepath.Join(dir, "manifest.json")); err == nil && strings.Contains(string(b), `"translations"`) &&
 		(requires == "" || selfupdate.Newer(translationsSince, requires)) {
 		out = append(out, fmt.Sprintf("servers older than %s don't know \"translations\" and refuse the app: set \"requires\": \"%s\" or later", translationsSince, translationsSince))
+	}
+	var m struct{ Permissions []string }
+	if b, err := os.ReadFile(filepath.Join(dir, "manifest.json")); err == nil && json.Unmarshal(b, &m) == nil &&
+		slices.Contains(m.Permissions, "account") && (requires == "" || selfupdate.Newer(accountSince, requires)) {
+		out = append(out, fmt.Sprintf("servers older than %s don't know the \"account\" permission and refuse the app: set \"requires\": \"%s\" or later", accountSince, accountSince))
 	}
 	for _, f := range sdkSince {
 		if found[f.call] && (requires == "" || selfupdate.Newer(f.version, requires)) {

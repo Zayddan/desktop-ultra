@@ -1206,6 +1206,8 @@
     "versionInstalled": "Version {version} is installed.",
     "opensFiles": "Open the files it supports, when you choose “Open With {name}”",
     "backendNote": "Its program ({cmd}) runs with your rights on this server: install it only if you trust its author.",
+    "backendSandboxed": "Its program ({cmd}) only reaches its own data: not your files, the network or your other programs.",
+    "backendUnisolated": "Its program ({cmd}) runs with your rights: this server can't keep it to its own data (that needs Linux 5.13 or later). Install it only if you trust its author.",
     "uninstalled": "{name} uninstalled",
     "installed": "{name} installed",
     "installedTab": "Installed",
@@ -1222,7 +1224,8 @@
     "dialog": "Ask you questions in dialogs",
     "clipboard": "Copy text to the clipboard",
     "network": "Connect to sites on the internet",
-    "backend": "Run its own program on this server, as you"
+    "backend": "Run its own program on this server, kept to its own data",
+    "account": "Use your whole account on this server, as you do in a terminal"
   },
   "activity": {
     "live": "Live",

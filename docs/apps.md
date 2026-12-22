@@ -74,8 +74,9 @@ with **relative** paths (for Vite: `base: "./"`) and point `app.entry` at the
 HTML file.
 
 **The backend** (optional) is a program that Desktop Ultra starts the first time
-your interface calls it. It runs as the signed-in user, with that user's rights,
-and stops when their session ends.
+your interface calls it. It runs as the signed-in user and stops when their
+session ends. From Desktop Ultra 0.6.0 it is kept to its own data (see
+[Backends](#backends)), unless the app asks for `account`.
 
 **Where apps live:** `~/.local/share/desktop-ultra/apps/<id>/`. An app
 placed by an administrator in `/usr/local/share/desktop-ultra/apps/<id>/` is
@@ -142,10 +143,13 @@ Ask for only what you use: users see this list before they install your app.
 | `dialog` | ask questions in the desktop's dialogs | `dialog.prompt`, `dialog.confirm` |
 | `clipboard` | copy text | `clipboard.write` |
 | `network` | `fetch` and WebSockets to `https://` / `wss://` sites, from the interface | standard `fetch` |
-| `backend` | run its own program on the server, as the user | `backend.fetch`, `backend.json` |
+| `backend` | run its own program on the server, kept to its own data | `backend.fetch`, `backend.json` |
+| `account` | let that program use the user's whole account: their files, the network, other programs, commands like `crontab` | |
 
-`backend` is the big one: your program has the same rights as the user on the
-server. Users are told so, in those words.
+`account` is the big one: your program has the same rights as the user on the
+server, and users are told so, in those words. Ask for it only when the app is
+about the user's account itself (Cron Jobs edits the crontab). It needs
+`"requires": "0.6.0"` or later, and a backend.
 
 ## The JavaScript API
 
@@ -412,6 +416,22 @@ environment variables:
 | `DU_APP_ID` | Your app id. |
 
 Its working directory is your app's folder, so it can find its own files.
+
+**What it can reach.** Without the `account` permission, the program is locked
+in before it starts, and so is everything it runs:
+
+- it reads and runs the system's programs and libraries (`/usr`, `/etc`…) and
+  your app's folder, and writes only to `DU_APP_DATA` and the socket's
+  folder; `HOME` is `DU_APP_DATA`, `TMPDIR` the socket's folder;
+- it can't connect to anything: no network, no other program's socket
+  (Docker's, the user's session bus). It listens on its own socket, and
+  Desktop Ultra brings it the requests.
+
+Install what it needs in your app's folder (`node_modules`, a Python virtual
+environment), not in the user's home. Files are held by Landlock (Linux 5.13
+or later), the rest by seccomp: on an older kernel the user is told, before
+installing, that the program will run with their rights.
+
 Desktop Ultra waits up to 20 seconds for the socket to appear, then forwards each
 `backend.fetch("path")` call as an HTTP request for `/path`. Desktop Ultra
 handles the session and CSRF checks before forwarding: your program only ever
@@ -545,6 +565,6 @@ kept, so this still holds when the catalog can't be reached.
 - [ ] Assets are bundled, with relative paths. Nothing is loaded from a CDN.
 - [ ] Handles being opened with a file (`du.app.args()`), if you declare `opens`.
 - [ ] Menus with your app's main actions (`du.menus.set`), if it has more than one or two.
-- [ ] The backend writes only to `DU_APP_DATA`, or to files the user chose.
+- [ ] The backend works kept to its own data, or the app asks for `account` and says why in its README.
 - [ ] A README that says what the app does and what it needs on the server.
 - [ ] If you translate it: `locales/en.json` has every text, and `translations` in the manifest.

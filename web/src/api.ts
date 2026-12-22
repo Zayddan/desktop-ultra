@@ -731,6 +731,8 @@ export interface StagedApp {
   sha256: string;
   permissionText: Record<string, string>;
   installed?: { version: string; scope: string };
+  /** what this server can hold the app's program to */
+  sandbox?: { files: boolean; connect: boolean };
 }
 
 async function request(method: string, url: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<Response> {

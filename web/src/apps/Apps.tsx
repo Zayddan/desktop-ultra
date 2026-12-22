@@ -481,14 +481,17 @@ function BuiltinList(props: { match: (a: AppItem) => boolean }) {
 }
 
 const permText = (p: string, server?: string) => (hasText(`perms.${p}`) ? t(`perms.${p}`) : (server ?? p));
+/** with "account", "backend" (kept to its own data) would say the opposite */
+const shownPerms = (list?: string[]) => (list?.includes("account") ? list.filter((p) => p !== "backend") : (list ?? []));
+const risky = (p: string) => p === "account" || p === "backend" || p === "fs.write" || p === "network";
 
 function Perms(props: { list?: string[]; text?: Record<string, string> }) {
   return (
     <div class="apps-perms">
       <Show when={props.list?.length} fallback={<span class="chip">{t("appsapp.noPerms")}</span>}>
-        <For each={props.list ?? []} keyed={(p) => p}>
+        <For each={shownPerms(props.list)} keyed={(p) => p}>
           {(p) => (
-            <span class={["chip", { warn: p() === "backend" || p() === "fs.write" || p() === "network" }]} title={permText(p(), props.text?.[p()])}>
+            <span class={["chip", { warn: risky(p()) }]} title={permText(p(), props.text?.[p()])}>
               {permText(p(), props.text?.[p()])}
             </span>
           )}
@@ -562,6 +565,8 @@ function FromSheet(props: { busy: boolean; onCancel: () => void; onStage: (src: 
 
 function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (p: AppInfo) => void }) {
   const m = () => props.staged.manifest;
+  const backendNote = () =>
+    m().permissions?.includes("account") ? "appsapp.backendNote" : props.staged.sandbox?.files === false ? "appsapp.backendUnisolated" : "appsapp.backendSandboxed";
   const [busy, setBusy] = createSignal(false);
   const [err, setErr] = createSignal("");
   async function install() {
@@ -609,8 +614,12 @@ function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (
         <span class="field-label">{t("appsapp.ableTo")}</span>
         <ul class="apps-perm-list">
           <li>{t("appsapp.ownWindow")}</li>
-          <For each={m().permissions ?? []} keyed={(p) => p}>
-            {(p) => <li class={{ warn: p() === "backend" || p() === "fs.write" || p() === "network" }}>{permText(p(), props.staged.permissionText[p()])}</li>}
+          <For each={shownPerms(m().permissions)} keyed={(p) => p}>
+            {(p) => (
+              <li class={{ warn: risky(p()) }}>
+                {permText(p(), props.staged.permissionText[p()])}
+              </li>
+            )}
           </For>
           <Show when={m().opens?.length}>
             <li>{t("appsapp.opensFiles", { name: m().name })}</li>
@@ -618,9 +627,9 @@ function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (
         </ul>
         <Show when={m().backend}>
           <small class="field-hint">
-            {tAround("appsapp.backendNote", "cmd")[0]}
+            {tAround(backendNote(), "cmd")[0]}
             <code>{m().backend!.command.join(" ")}</code>
-            {tAround("appsapp.backendNote", "cmd")[1]}
+            {tAround(backendNote(), "cmd")[1]}
           </small>
         </Show>
       </div>

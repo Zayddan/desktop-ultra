@@ -58,7 +58,8 @@ var Permissions = map[string]string{
 	"dialog":    "Ask you questions in dialogs",
 	"clipboard": "Copy text to the clipboard",
 	"network":   "Connect to sites on the internet",
-	"backend":   "Run its own program on this server, as you",
+	"backend":   "Run its own program on this server, kept to its own data",
+	"account":   "Use your whole account on this server, as you do in a terminal",
 }
 
 // ValidID reports whether id is an app id (reverse domain: com.example.notes).
@@ -205,6 +206,8 @@ func (m *Manifest) Validate(dir string) error {
 		if !seen["backend"] {
 			m.Permissions = append(m.Permissions, "backend")
 		}
+	} else if seen["account"] {
+		return errors.New("permissions: \"account\" is for an app's program (backend)")
 	}
 	if len(m.Opens) > 20 {
 		return errors.New("opens: at most 20 entries")
