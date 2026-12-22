@@ -348,6 +348,7 @@ func (w *Watcher) deliver(ctx context.Context) {
 	for _, a := range current {
 		now[a.ID] = true
 		if _, ok := sent.IDs[a.ID]; !ok {
+			a.Text = localized(hook.Lang, a)
 			fresh = append(fresh, a)
 		}
 	}
@@ -366,7 +367,7 @@ func (w *Watcher) deliver(ctx context.Context) {
 	var err error
 	delivered := false
 	if len(fresh) > 0 {
-		if err = Send(ctx, hook, w.message(fresh)); err == nil {
+		if err = Send(ctx, hook, w.message(fresh, hook.Lang)); err == nil {
 			delivered = true
 			for _, a := range fresh {
 				ids[a.ID] = a.Text
@@ -375,7 +376,7 @@ func (w *Watcher) deliver(ctx context.Context) {
 	}
 	if err == nil && len(gone) > 0 {
 		if hook.Resolved {
-			err = Send(ctx, hook, w.resolved(gone))
+			err = Send(ctx, hook, w.resolved(gone, hook.Lang))
 			delivered = delivered || err == nil
 		}
 		if err == nil {
@@ -408,17 +409,18 @@ func (w *Watcher) deliver(ctx context.Context) {
 	}
 }
 
-func (w *Watcher) message(fresh []Alert) Message {
+func (w *Watcher) message(fresh []Alert, lang string) Message {
 	m := Message{Host: w.host, Alerts: fresh, Link: w.link}
 	for _, a := range fresh {
 		m.Critical = m.Critical || a.Critical
 	}
 	if len(fresh) == 1 {
-		m.Title = w.host + ": " + fresh[0].Text
-		m.Text = fresh[0].Text + " on " + w.host + "."
+		args := map[string]any{"host": w.host, "text": fresh[0].Text}
+		m.Title = say(lang, "msg.oneTitle", w.host+": "+fresh[0].Text, args)
+		m.Text = say(lang, "msg.oneText", fresh[0].Text+" on "+w.host+".", args)
 		return m
 	}
-	m.Title = fmt.Sprintf("%s: %d things need your attention", w.host, len(fresh))
+	m.Title = say(lang, "msg.manyTitle", fmt.Sprintf("%s: %d things need your attention", w.host, len(fresh)), map[string]any{"host": w.host, "count": len(fresh)})
 	lines := make([]string, len(fresh))
 	for i, a := range fresh {
 		lines[i] = "- " + a.Text
@@ -427,18 +429,19 @@ func (w *Watcher) message(fresh []Alert) Message {
 	return m
 }
 
-func (w *Watcher) resolved(texts []string) Message {
+func (w *Watcher) resolved(texts []string, lang string) Message {
 	m := Message{Host: w.host, Resolved: true, Link: w.link, Alerts: []Alert{}}
 	if len(texts) == 1 {
-		m.Title = w.host + ": resolved"
-		m.Text = "No longer a problem: " + texts[0] + "."
+		args := map[string]any{"host": w.host, "text": texts[0]}
+		m.Title = say(lang, "msg.resolvedTitle", w.host+": resolved", args)
+		m.Text = say(lang, "msg.resolvedOne", "No longer a problem: "+texts[0]+".", args)
 		return m
 	}
-	m.Title = fmt.Sprintf("%s: %d problems resolved", w.host, len(texts))
+	m.Title = say(lang, "msg.resolvedManyTitle", fmt.Sprintf("%s: %d problems resolved", w.host, len(texts)), map[string]any{"host": w.host, "count": len(texts)})
 	lines := make([]string, len(texts))
 	for i, t := range texts {
 		lines[i] = "- " + t
 	}
-	m.Text = "No longer a problem:\n" + strings.Join(lines, "\n")
+	m.Text = say(lang, "msg.resolvedMany", "No longer a problem:", nil) + "\n" + strings.Join(lines, "\n")
 	return m
 }

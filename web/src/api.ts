@@ -867,13 +867,13 @@ export const api = {
   usage: (path: string) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`),
   history: (span: HistorySpan) => json<HistoryRange>("GET", `/api/du/history?range=${span}`),
   alertsState: () => json<AlertsState>("GET", "/api/du/alerts"),
-  setAlertWebhook: (w: { url: string; format: WebhookFormat; resolved: boolean; template?: string; headers?: string; clear?: boolean }) =>
+  setAlertWebhook: (w: { url: string; format: WebhookFormat; resolved: boolean; template?: string; headers?: string; clear?: boolean; lang?: string }) =>
     json<void>("PUT", "/api/sys/alerts/webhook", w),
   auditLog: () => json<AuditEntry[]>("GET", "/api/sys/audit"),
   sshLogins: () => json<SSHReport>("GET", "/api/sys/ssh-logins"),
   alertWebhookSecrets: () => json<{ template: string; headers: string }>("GET", "/api/sys/alerts/webhook"),
   setAlertRules: (rules: AlertRules) => json<void>("PUT", "/api/sys/alerts/rules", rules),
-  testAlertWebhook: (w: { url: string; format: WebhookFormat; template?: string; headers?: string }) => json<void>("POST", "/api/sys/alerts/test", w),
+  testAlertWebhook: (w: { url: string; format: WebhookFormat; template?: string; headers?: string; lang?: string }) => json<void>("POST", "/api/sys/alerts/test", w),
   updates: () => json<UpdatesInfo>("GET", "/api/sys/updates"),
   installedPackages: () => json<{ manager: string; packages: Package[] }>("GET", "/api/sys/packages"),
   searchPackages: (q: string) => json<{ packages: Package[] }>("GET", `/api/sys/packages/search?q=${encodeURIComponent(q)}`),

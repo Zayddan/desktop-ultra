@@ -397,7 +397,7 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
 
   const save = () =>
     run("save", async () => {
-      await api.setAlertWebhook({ url: url().trim(), format: fmt(), resolved: res(), template: sentTemplate(), headers: sentHeaders() });
+      await api.setAlertWebhook({ url: url().trim(), format: fmt(), resolved: res(), template: sentTemplate(), headers: sentHeaders(), lang: locale() });
       close();
       toast(t("alerts.saved"));
       await props.reload();
@@ -405,7 +405,7 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
 
   const test = () =>
     run("test", async () => {
-      await api.testAlertWebhook({ url: url().trim(), format: fmt(), template: sentTemplate(), headers: sentHeaders() });
+      await api.testAlertWebhook({ url: url().trim(), format: fmt(), template: sentTemplate(), headers: sentHeaders(), lang: locale() });
       toast(t("alerts.testSent"));
     });
 

@@ -22,6 +22,8 @@ type Webhook struct {
 	// add, one "Name: value" per line. Both may hold tokens.
 	Template string `json:"template,omitempty"`
 	Headers  string `json:"headers,omitempty"`
+	// the language messages are written in: that of whoever set it up
+	Lang string `json:"lang,omitempty"`
 }
 
 var Formats = []string{"json", "slack", "discord", "ntfy"}
@@ -38,6 +40,9 @@ func (w Webhook) Validate() error {
 	if !known {
 		return errors.New("webhook: unknown format")
 	}
+	if !knownLang(w.Lang) {
+		return errors.New("webhook: unknown language")
+	}
 	if len(w.Template) > 16<<10 || len(w.Headers) > 4<<10 {
 		return errors.New("webhook: the message or the headers are too long")
 	}
@@ -45,7 +50,7 @@ func (w Webhook) Validate() error {
 		return err
 	}
 	if w.Template != "" {
-		if _, err := render(w.Template, TestMessage("server", "https://server.example")); err != nil {
+		if _, err := render(w.Template, TestMessage("server", "https://server.example", w.Lang)); err != nil {
 			return err
 		}
 	}
@@ -91,7 +96,7 @@ func Send(ctx context.Context, w Webhook, m Message) error {
 	switch w.Format {
 	case "slack":
 		if m.Link != "" {
-			text += fmt.Sprintf("\n<%s|Open Desktop Ultra>", m.Link)
+			text += fmt.Sprintf("\n<%s|%s>", m.Link, say(w.Lang, "msg.open", "Open Desktop Ultra", nil))
 		}
 		body, _ = json.Marshal(map[string]string{"text": "*" + m.Title + "*\n" + text})
 	case "discord":
@@ -158,11 +163,12 @@ func Send(ctx context.Context, w Webhook, m Message) error {
 }
 
 // TestMessage is sent by Send Test in Settings.
-func TestMessage(host, link string) Message {
+func TestMessage(host, link, lang string) Message {
+	args := map[string]any{"host": host}
 	return Message{
 		Host:  host,
-		Title: "Desktop Ultra on " + host,
-		Text:  "This is a test: alerts about " + host + " will arrive here.",
+		Title: say(lang, "msg.testTitle", "Desktop Ultra on "+host, args),
+		Text:  say(lang, "msg.testText", "This is a test: alerts about "+host+" will arrive here.", args),
 		Link:  link,
 		Test:  true,
 	}

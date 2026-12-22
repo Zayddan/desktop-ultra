@@ -96,7 +96,7 @@ func TestFormats(t *testing.T) {
 		body, ctype, title = string(b), r.Header.Get("Content-Type"), r.Header.Get("Title")
 	}))
 	defer srv.Close()
-	m := TestMessage("box", "https://box.example")
+	m := TestMessage("box", "https://box.example", "")
 	for format, want := range map[string]string{"slack": `"text":"*Desktop Ultra on box*`, "discord": `"content":"**Desktop Ultra on box**`, "json": `"host":"box"`} {
 		if err := Send(context.Background(), Webhook{URL: srv.URL, Format: format}, m); err != nil {
 			t.Fatal(err)
@@ -261,7 +261,7 @@ func TestCustomSend(t *testing.T) {
 	if err := w.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if err := Send(context.Background(), w, TestMessage("box", "")); err != nil {
+	if err := Send(context.Background(), w, TestMessage("box", "", "")); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(body, `{"message": "This is a test`) || auth != "Bearer abc" || ctype != "application/json" {
@@ -271,5 +271,24 @@ func TestCustomSend(t *testing.T) {
 		if (Webhook{URL: srv.URL, Format: "json", Headers: h}).Validate() == nil {
 			t.Errorf("header %q passed", h)
 		}
+	}
+}
+
+func TestLanguage(t *testing.T) {
+	w := &Watcher{host: "box"}
+	a := Alert{Text: "2 updates to install", Code: "updates_all", Args: map[string]any{"count": 2}}
+	a.Text = localized("fr", a)
+	m := w.message([]Alert{a}, "fr")
+	if m.Title != "box : 2 mises à jour à installer" || m.Text != "2 mises à jour à installer sur box." {
+		t.Errorf("fr: %q %q", m.Title, m.Text)
+	}
+	if m := w.message([]Alert{{Text: "Disk full", Code: "unknown_code"}}, "fr"); m.Text != "Disk full sur box." {
+		t.Errorf("an alert without French keeps its English: %q", m.Text)
+	}
+	if m := w.resolved([]string{"x", "y"}, "en"); m.Title != "box: 2 problems resolved" {
+		t.Errorf("en: %q", m.Title)
+	}
+	if (Webhook{URL: "https://x", Format: "json", Lang: "xx"}).Validate() == nil {
+		t.Error("an unknown language passed")
 	}
 }

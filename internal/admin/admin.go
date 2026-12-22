@@ -627,7 +627,7 @@ func testWebhook(ctx context.Context, configPath string, w monitor.Webhook) erro
 	}
 	host, _ := os.Hostname()
 	settings, _ := config.Load(configPath)
-	return monitor.Send(ctx, w, monitor.TestMessage(host, settings.PublicURL))
+	return monitor.Send(ctx, w, monitor.TestMessage(host, settings.PublicURL, w.Lang))
 }
 
 func prefixed(prefix, s string) string {

@@ -310,6 +310,7 @@ func (h *handler) alertsWebhook(w http.ResponseWriter, r *http.Request) {
 		Template string `json:"template"`
 		Headers  string `json:"headers"`
 		Clear    bool   `json:"clear"`
+		Lang     string `json:"lang"`
 	}
 	if !decode(w, r, &a) {
 		return
@@ -319,7 +320,7 @@ func (h *handler) alertsWebhook(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, badCode("alerts_mode", "alerts can't be set up in this mode"))
 		return
 	}
-	args := map[string]any{"path": path, "clear": a.Clear, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Resolved: a.Resolved, Template: a.Template, Headers: a.Headers}}
+	args := map[string]any{"path": path, "clear": a.Clear, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Resolved: a.Resolved, Template: a.Template, Headers: a.Headers, Lang: a.Lang}}
 	if err := h.adminCall(r.Context(), "alerts-webhook", args, nil); err != nil {
 		sysErr(w, err)
 		return
@@ -333,6 +334,7 @@ func (h *handler) alertsTest(w http.ResponseWriter, r *http.Request) {
 		Format   string `json:"format"`
 		Template string `json:"template"`
 		Headers  string `json:"headers"`
+		Lang     string `json:"lang"`
 	}
 	if !decode(w, r, &a) {
 		return
@@ -342,7 +344,7 @@ func (h *handler) alertsTest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, badCode("alerts_mode", "alerts can't be set up in this mode"))
 		return
 	}
-	args := map[string]any{"path": path, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Template: a.Template, Headers: a.Headers}}
+	args := map[string]any{"path": path, "webhook": monitor.Webhook{URL: a.URL, Format: a.Format, Template: a.Template, Headers: a.Headers, Lang: a.Lang}}
 	if err := h.adminCall(r.Context(), "alerts-test", args, nil); err != nil {
 		sysErr(w, err)
 		return
