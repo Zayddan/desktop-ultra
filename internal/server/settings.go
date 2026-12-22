@@ -148,8 +148,12 @@ func (s *server) settingsConfirm(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusConflict, "no_pending_change", "no change is waiting for confirmation")
 		return
 	}
-	if by := config.PendingBy(s.cfg.ConfigPath); by != "" && by != sess.user.Name && sess.user.UID != "0" {
-		apiErr(w, http.StatusForbidden, "change_by_other", by+" made this change: they confirm it", "user", by)
+	if by := config.PendingBy(s.cfg.ConfigPath); sess.user.UID != "0" && by != sess.user.Name {
+		if by == "" {
+			apiErr(w, http.StatusForbidden, "change_by_root", "root made this change: root confirms it")
+		} else {
+			apiErr(w, http.StatusForbidden, "change_by_other", by+" made this change: they confirm it", "user", by)
+		}
 		return
 	}
 	if r.PathValue("action") == "revert" {

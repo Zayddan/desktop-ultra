@@ -29,6 +29,7 @@
     "save_failed": "The change could not be saved.",
     "no_pending_change": "No change is waiting for confirmation.",
     "change_by_other": "{user} made this change, so they confirm it.",
+    "change_by_root": "This change was made as root, so root confirms it.",
     "direct_access_disabled": "Direct access is turned off. Open {url}",
     "not_found": "{path} doesn't exist.",
     "permission_denied": "You don't have permission to use {path}.",

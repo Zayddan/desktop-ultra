@@ -29,6 +29,7 @@
     "save_failed": "La modification n'a pas pu être enregistrée.",
     "no_pending_change": "Aucune modification n'attend de confirmation.",
     "change_by_other": "C'est {user} qui a fait cette modification : c'est donc à cette personne de la confirmer.",
+    "change_by_root": "Cette modification a été faite en root : c'est donc à root de la confirmer.",
     "direct_access_disabled": "L'accès direct est désactivé. Ouvrez {url}",
     "not_found": "{path} n'existe pas.",
     "permission_denied": "Vous n'avez pas la permission d'utiliser {path}.",

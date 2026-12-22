@@ -2,8 +2,10 @@ package server
 
 import (
 	"errors"
+	"path/filepath"
 	"time"
 
+	"desktop-ultra/internal/config"
 	"desktop-ultra/internal/sysuser"
 	"net/http"
 	"net/http/httptest"
@@ -40,8 +42,6 @@ func TestPortProxySandboxed(t *testing.T) {
 	}
 }
 
-func TestMainCSPConnect(t *testing.T) {
-	s := &server{}
 func TestCodeResourceSandboxed(t *testing.T) {
 	s := &server{}
 	h := s.securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
@@ -59,6 +59,8 @@ func TestCodeResourceSandboxed(t *testing.T) {
 	}
 }
 
+func TestMainCSPConnect(t *testing.T) {
+	s := &server{}
 	h := s.securityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	w := httptest.NewRecorder()
 	r := httptest.NewRequest("GET", "/", nil)
@@ -143,5 +145,29 @@ func TestSessionsRecheck(t *testing.T) {
 	s.sweep(now.Add(maxAge + time.Minute))
 	if !bob.stopped {
 		t.Fatal("a session older than maxAge is still open")
+	}
+}
+
+func TestSettingsConfirmWithoutAuthor(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Apply(path, config.Settings{Listen: ":9000"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	s := &server{cfg: Config{ConfigPath: path}, sessions: &sessions{byID: map[string]*session{}, idle: time.Hour}}
+	confirm := func(u *sysuser.Info) int {
+		sess := s.sessions.add(u, &fakeWorker{done: make(chan struct{})})
+		r := httptest.NewRequest("POST", "/api/du/settings/confirm", nil)
+		r.SetPathValue("action", "confirm")
+		r.Header.Set(csrfHeader, "1")
+		r.AddCookie(&http.Cookie{Name: cookieName, Value: sess.id})
+		w := httptest.NewRecorder()
+		s.settingsConfirm(w, r)
+		return w.Code
+	}
+	if code := confirm(&sysuser.Info{Name: "bob", UID: "1001"}); code != http.StatusForbidden {
+		t.Fatalf("another account confirmed a change made as root: %d", code)
+	}
+	if code := confirm(&sysuser.Info{Name: "root", UID: "0"}); code != http.StatusNoContent {
+		t.Fatalf("root could not confirm: %d", code)
 	}
 }
