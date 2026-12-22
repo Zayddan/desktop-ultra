@@ -733,7 +733,7 @@ export interface StagedApp {
   installed?: { version: string; scope: string };
 }
 
-async function request(method: string, url: string, body?: unknown, extra?: Record<string, string>): Promise<Response> {
+async function request(method: string, url: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = { ...CSRF, ...extra };
   let payload: BodyInit | undefined;
   if (body !== undefined) {
@@ -745,7 +745,7 @@ async function request(method: string, url: string, body?: unknown, extra?: Reco
       headers["Content-Type"] = "application/json";
     }
   }
-  const res = await fetch(url, { method, headers, body: payload, credentials: "same-origin" });
+  const res = await fetch(url, { method, headers, body: payload, credentials: "same-origin", signal });
   if (res.status === 401 && !url.startsWith("/api/login")) unauthorized();
   if (!res.ok || res.status === 207) {
     let msg = res.statusText;
@@ -762,8 +762,8 @@ async function request(method: string, url: string, body?: unknown, extra?: Reco
   return res;
 }
 
-async function json<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await request(method, url, body);
+async function json<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await request(method, url, body, undefined, signal);
   if (res.status === 204) return undefined as T;
   return res.json();
 }
@@ -819,6 +819,8 @@ export const api = {
   restore: (paths: string[]) => json("POST", "/api/fs/restore", { paths }),
   emptyTrash: () => json("POST", "/api/fs/trash/empty", {}),
   trashInfo: () => json<{ path: string; count: number }>("GET", "/api/fs/trash"),
+  /** how many items each folder in path holds */
+  folderCounts: (path: string, signal?: AbortSignal) => json<Record<string, number>>("GET", `/api/fs/counts?path=${q(path)}`, undefined, signal),
   search: (query: string, root?: string) =>
     json<{ results: Entry[]; truncated: boolean }>("GET", `/api/fs/search?q=${q(query)}${root ? `&root=${q(root)}` : ""}`),
   /** inline, for Preview (images, video, audio, PDF) */
@@ -864,7 +866,7 @@ export const api = {
   timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),
   setTimeZone: (zone: string) => json<void>("POST", "/api/sys/timezone", { zone }),
   disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
-  usage: (path: string) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`),
+  usage: (path: string, signal?: AbortSignal) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`, undefined, signal),
   history: (span: HistorySpan) => json<HistoryRange>("GET", `/api/du/history?range=${span}`),
   alertsState: () => json<AlertsState>("GET", "/api/du/alerts"),
   setAlertWebhook: (w: { url: string; format: WebhookFormat; resolved: boolean; template?: string; headers?: string; clear?: boolean; lang?: string }) =>

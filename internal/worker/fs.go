@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -102,6 +103,70 @@ func (h *handler) fsList(w http.ResponseWriter, r *http.Request) {
 		parent = ""
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"path": dir, "parent": parent, "entries": entries})
+}
+
+// fsCounts says how many items each folder in path holds, the way file
+// managers show a folder's size: reading one level is cheap, its weight isn't.
+// Asked once per folder, not with each listing, which is read again often.
+func (h *handler) fsCounts(w http.ResponseWriter, r *http.Request) {
+	dir, err := absPath(r.URL.Query().Get("path"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	des, err := os.ReadDir(dir)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	var (
+		mu     sync.Mutex
+		counts = map[string]int{}
+		wg     sync.WaitGroup
+		jobs   = make(chan string)
+	)
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for p := range jobs {
+				if n, ok := countItems(p); ok {
+					mu.Lock()
+					counts[p] = n
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	for _, de := range des {
+		if de.IsDir() && r.Context().Err() == nil {
+			jobs <- filepath.Join(dir, de.Name())
+		}
+	}
+	close(jobs)
+	wg.Wait()
+	writeJSON(w, http.StatusOK, counts)
+}
+
+// countItems counts what Files shows of a folder: hidden items aside.
+func countItems(dir string) (int, bool) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	n := 0
+	for {
+		names, err := f.Readdirnames(1024)
+		for _, name := range names {
+			if !strings.HasPrefix(name, ".") {
+				n++
+			}
+		}
+		if err != nil {
+			return n, true
+		}
+	}
 }
 
 func (h *handler) fsStat(w http.ResponseWriter, r *http.Request) {

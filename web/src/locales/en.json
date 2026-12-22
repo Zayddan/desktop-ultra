@@ -386,7 +386,8 @@
   },
   "spotlight": {
     "app": "Application",
-    "goTo": "Go to folder “{path}”"
+    "goTo": "Go to folder “{path}”",
+    "searchServer": "Search the whole server for “{query}”"
   },
   "go": {
     "computer": "Computer",
@@ -912,7 +913,11 @@
       "one": "{count} item",
       "other": "{count} items"
     },
-    "truncated": "Best matches only: search a smaller folder to see more"
+    "searchIn": "Search:",
+    "searchFolder": "“{name}”",
+    "searchServer": "Whole Server",
+    "calcSize": "Calculate Size",
+    "sizeOf": "“{name}”: {size}"
   },
   "terminal": {
     "shell": "Shell",

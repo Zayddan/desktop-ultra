@@ -15,7 +15,7 @@ import { builtinVisible } from "../applist";
 import { activeId, provideTitle, requestClose, type WinState } from "../wm/store";
 import { provideMenus } from "../wm/menus";
 import { goItems } from "../shell/go";
-import { askText, confirmAction, openMenu, toastError, type MenuItem } from "../ui/overlays";
+import { askText, confirmAction, openMenu, toast, toastError, type MenuItem } from "../ui/overlays";
 import { EntryIcon, InlineRename } from "../ui/fileicon";
 import { startMarquee } from "../ui/marquee";
 import { allowDrop, dropInto, endDrag, isInternal, draggedPaths, startDrag, accepts } from "../dnd";
@@ -32,6 +32,7 @@ import { locale, t } from "../i18n";
 
 type SortKey = "name" | "size" | "mtime" | "kind";
 
+
 const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: "base" });
 
 export default function Files(props: { win: WinState }) {
@@ -44,8 +45,13 @@ export default function Files(props: { win: WinState }) {
   const [showHidden, setShowHidden] = createSignal(false);
   const [sort, setSort] = createSignal<{ key: SortKey; asc: boolean }>({ key: "name", asc: true });
   const [filter, setFilter] = createSignal("");
-  const [search, setSearch] = createSignal<{ query: string; results: Entry[]; truncated: boolean } | null>(null);
+  const [search, setSearch] = createSignal<{ query: string; results: Entry[] } | null>(null);
   const [searching, setSearching] = createSignal(false);
+  // a folder shows how many items it holds; its weight only when asked for
+  const [counts, setCounts] = createSignal<Record<string, number>>({});
+  const [sizes, setSizes] = createSignal<Map<string, number>>(new Map());
+  const [measuring, setMeasuring] = createSignal<Set<string>>(new Set());
+  const [scope, setScope] = createSignal<"folder" | "server">(props.win.props.scope === "server" ? "server" : "folder");
   // results come best first: sorted only once a column is clicked
   const [searchSorted, setSearchSorted] = createSignal(false);
   const [renaming, setRenaming] = createSignal<string | null>(null);
@@ -61,6 +67,17 @@ export default function Files(props: { win: WinState }) {
   const isTrash = () => cwd() === trashDir();
   const isHome = () => cwd() === homeDir();
 
+  const sizeOf = (e: Entry) => (e.dir ? (sizes().get(e.path) ?? -1) : e.size);
+  const sizeText = (e: Entry) => {
+    if (e.broken) return "--";
+    if (!e.dir) return formatSize(e.size);
+    const n = sizes().get(e.path);
+    if (n !== undefined) return formatSize(n);
+    if (measuring().has(e.path)) return "…";
+    const c = counts()[e.path];
+    return c !== undefined ? t("files.items", { count: c }) : "--";
+  };
+
   const entries = createMemo(() => {
     const s = search();
     const l = listing();
@@ -74,7 +91,7 @@ export default function Files(props: { win: WinState }) {
     return list.sort((a, b) => {
       if (key === "name" && a.dir !== b.dir) return a.dir ? -1 : 1;
       let c = 0;
-      if (key === "size") c = (a.dir ? -1 : a.size) - (b.dir ? -1 : b.size);
+      if (key === "size") c = sizeOf(a) - sizeOf(b);
       else if (key === "mtime") c = a.mtime - b.mtime;
       else if (key === "kind") c = collator.compare(kindOf(a), kindOf(b));
       if (c === 0) c = collator.compare(a.name, b.name);
@@ -83,6 +100,44 @@ export default function Files(props: { win: WinState }) {
   });
 
   const selectedEntries = () => entries().filter((e) => selected().has(e.path));
+
+  // read once per folder: the listing itself is read again every few seconds
+  let measures = new AbortController();
+  const shownFolder = createMemo(() => (search() ? null : (listing()?.path ?? null)));
+  createEffect(shownFolder, (path) => {
+    measures.abort();
+    measures = new AbortController();
+    setCounts({});
+    setSizes(new Map());
+    setMeasuring(new Set<string>());
+    if (!path || path === trashDir()) return;
+    const stop = measures;
+    api.folderCounts(path, stop.signal).then((c) => !stop.signal.aborted && setCounts(c), () => {});
+  });
+
+  /** the weight of each folder, from the menu: leaving the folder stops it */
+  async function calculateSize(dirs: Entry[]) {
+    const stop = measures;
+    setMeasuring((m) => new Set([...m, ...dirs.map((d) => d.path)]));
+    await Promise.all(
+      dirs.map(async (d) => {
+        try {
+          const u = await api.usage(d.path, stop.signal);
+          if (stop.signal.aborted) return;
+          setSizes((m) => new Map(m).set(d.path, u.size));
+          if (view() !== "list") toast(t("files.sizeOf", { name: d.name, size: formatSize(u.size) }));
+        } catch (e) {
+          if (!stop.signal.aborted) toastError(e);
+        } finally {
+          setMeasuring((m) => {
+            const n = new Set(m);
+            n.delete(d.path);
+            return n;
+          });
+        }
+      })
+    );
+  }
   const selectedPaths = () => selectedEntries().map((e) => e.path);
 
   async function load(path: string, opts: { history?: boolean; keep?: boolean; select?: string } = {}) {
@@ -142,7 +197,13 @@ export default function Files(props: { win: WinState }) {
   createEffect(
     () => ({ path: props.win.props.path ?? homeDir(), select: props.win.props.select as string | undefined }),
     ({ path, select }) => {
-      load(path, { history: false, select });
+      load(path, { history: false, select }).then(() => {
+        const q = props.win.props.search as string | undefined;
+        if (q) {
+          setFilter(q);
+          runSearch(q);
+        }
+      });
     }
   );
 
@@ -250,15 +311,15 @@ export default function Files(props: { win: WinState }) {
   const trashSelection = () => (isTrash() ? deleteForever(selectedPaths()) : moveToTrash(selectedPaths()));
 
   let searchSeq = 0;
-  function runSearch(q: string) {
+  function runSearch(q: string, where = scope()) {
     if (!q.trim()) return setSearch(null);
     const mine = ++searchSeq;
     setSearching(true);
     setSearchSorted(false);
     api
-      .search(q.trim(), cwd())
+      .search(q.trim(), where === "server" ? "/" : cwd())
       .then(
-        (r) => mine === searchSeq && setSearch({ query: q.trim(), results: r.results, truncated: r.truncated }),
+        (r) => mine === searchSeq && setSearch({ query: q.trim(), results: r.results }),
         () => {}
       )
       .finally(() => mine === searchSeq && setSearching(false));
@@ -284,6 +345,8 @@ export default function Files(props: { win: WinState }) {
       return openMenu(e, items);
     }
     items.push({ label: t("common.open"), icon: () => <IconOpen />, action: () => sel.forEach(open) });
+    const dirs = sel.filter((x) => x.dir && !x.link);
+    if (dirs.length === sel.length) items.push({ label: t("files.calcSize"), action: () => calculateSize(dirs) });
     if (single && entry.link) items.push({ label: t("file.showOriginal"), disabled: !!entry.broken, action: () => showOriginal(entry) });
     if (single && entry.dir) {
       items.push(
@@ -745,7 +808,7 @@ export default function Files(props: { win: WinState }) {
             when={!isTrash()}
             fallback={
               <button class="btn btn-small" onClick={emptyTrash} disabled={!entries().length}>
-                Empty
+                {t("dock.emptyTrashButton")}
               </button>
             }
           >
@@ -785,6 +848,19 @@ export default function Files(props: { win: WinState }) {
             />
           </label>
         </header>
+        <Show when={search() || searching()}>
+          <div class="files-scope">
+            <span>{t("files.searchIn")}</span>
+            <div class="segmented segmented-text">
+              <button class={{ on: scope() === "folder" }} onClick={() => { setScope("folder"); runSearch(filter(), "folder"); }}>
+                {t("files.searchFolder", { name: isHome() ? session()?.user.name ?? "~" : baseName(cwd()) || "/" })}
+              </button>
+              <button class={{ on: scope() === "server" }} onClick={() => { setScope("server"); runSearch(filter(), "server"); }}>
+                {t("files.searchServer")}
+              </button>
+            </div>
+          </div>
+        </Show>
 
         <div
           ref={contentEl}
@@ -862,7 +938,7 @@ export default function Files(props: { win: WinState }) {
                       </Show>
                     </span>
                     <span class="muted">{formatDate(entry().mtime)}</span>
-                    <span class="muted num">{entry().dir || entry().broken ? "--" : formatSize(entry().size)}</span>
+                    <span class="muted num">{sizeText(entry())}</span>
                     <span class="muted">{kindOf(entry())}</span>
                   </div>
                 )}
@@ -894,7 +970,7 @@ export default function Files(props: { win: WinState }) {
           <span class="muted">
             {selected().size ? t("files.selectedOf", { n: selected().size, count: entries().length }) : t("files.items", { count: entries().length })}
             {loading() ? " · " + t("common.loading") : ""}
-            {searching() ? " · " + t("files.searching") : search()?.truncated ? " · " + t("files.truncated") : ""}
+            {searching() ? " · " + t("files.searching") : ""}
           </span>
         </footer>
       </section>

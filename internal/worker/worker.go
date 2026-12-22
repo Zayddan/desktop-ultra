@@ -87,6 +87,7 @@ func newHandler(env Env) *handler {
 	go h.watchRevocations()
 	h.mux.HandleFunc("GET /api/me", h.me)
 	h.mux.HandleFunc("GET /api/fs/list", h.fsList)
+	h.mux.HandleFunc("GET /api/fs/counts", h.fsCounts)
 	h.mux.HandleFunc("GET /api/fs/stat", h.fsStat)
 	h.mux.HandleFunc("GET /api/fs/realpath", h.fsRealPath)
 	h.mux.HandleFunc("GET /api/fs/download", h.fsDownload)

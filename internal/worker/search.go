@@ -16,7 +16,9 @@ const (
 	maxSearchMatches = 1000
 	maxSearchVisits  = 2_000_000
 	searchTimeout    = 5 * time.Second
-	searchWorkers    = 8
+	// the whole server is asked for on purpose, and has far more to read
+	serverSearchTimeout = 15 * time.Second
+	searchWorkers       = 8
 )
 
 // folders that hold thousands of files nobody looks for by name
@@ -52,7 +54,11 @@ func (h *handler) fsSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		root = p
 	}
-	deadline := time.Now().Add(searchTimeout)
+	timeout := searchTimeout
+	if root == "/" {
+		timeout = serverSearchTimeout
+	}
+	deadline := time.Now().Add(timeout)
 	if dl, ok := r.Context().Deadline(); ok && dl.Before(deadline) {
 		deadline = dl
 	}

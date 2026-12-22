@@ -58,6 +58,11 @@ function Panel() {
       out.push({ kind: "action", label: t("spotlight.goTo", { path: query().trim() }), run: () => launch("files", { path: query().trim() }), key: "goto" });
     }
     for (const e of files()) out.push({ kind: "file", entry: e, key: e.path });
+    // files are looked for in the home folder: elsewhere, on request
+    if (q.length >= 2) {
+      const text = query().trim();
+      out.push({ kind: "action", label: t("spotlight.searchServer", { query: text }), run: () => launch("files", { path: homeDir(), search: text, scope: "server" }), key: "server" });
+    }
     return out;
   });
 

@@ -143,6 +143,12 @@ func (s *adminSession) call(ctx context.Context, op string, args any) (json.RawM
 		s.mu.Lock()
 		delete(s.pending, id)
 		s.mu.Unlock()
+		if admin.Cancellable[op] {
+			line, _ := json.Marshal(admin.Request{Cancel: id})
+			s.writeMu.Lock()
+			s.stdin.Write(append(line, '\n'))
+			s.writeMu.Unlock()
+		}
 		return nil, ctx.Err()
 	case <-time.After(3 * time.Minute):
 		return nil, errors.New("administrative operation timed out")

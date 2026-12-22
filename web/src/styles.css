@@ -694,6 +694,11 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 .search-field:focus-within { box-shadow: 0 0 0 3.5px var(--accent-soft); }
 @media (max-width: 900px) { .search-field { width: 120px; } }
 .chrome-sidebar .files-toolbar { padding-right: 104px; }
+.files-scope {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+  border-bottom: 0.5px solid var(--separator); font-size: 12px; color: var(--text-2);
+}
+.files-scope .segmented button { white-space: nowrap; }
 
 /* the toolbar of every app (Files has its own, the same) */
 .app-toolbar {

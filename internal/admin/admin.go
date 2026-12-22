@@ -44,7 +44,12 @@ type Request struct {
 	ID   int64           `json:"id"`
 	Op   string          `json:"op"`
 	Args json.RawMessage `json:"args"`
+	// Cancel stops the request with this ID, if it only reads
+	Cancel int64 `json:"cancel,omitempty"`
 }
+
+// Cancellable ops only read: stopping one halfway changes nothing.
+var Cancellable = map[string]bool{"usage": true}
 
 type Response struct {
 	ID    int64  `json:"id"`
@@ -92,15 +97,37 @@ func Main() {
 	sc := bufio.NewScanner(os.Stdin)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	var wg sync.WaitGroup
+	var cmu sync.Mutex
+	cancels := map[int64]context.CancelFunc{}
 	for sc.Scan() {
 		var req Request
 		if err := json.Unmarshal(sc.Bytes(), &req); err != nil {
 			continue
 		}
+		if req.Cancel != 0 {
+			cmu.Lock()
+			if c := cancels[req.Cancel]; c != nil {
+				c()
+			}
+			cmu.Unlock()
+			continue
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		if Cancellable[req.Op] {
+			cmu.Lock()
+			cancels[req.ID] = cancel
+			cmu.Unlock()
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			data, err := Run(context.Background(), dataDir, user, req.Op, req.Args)
+			defer func() {
+				cmu.Lock()
+				delete(cancels, req.ID)
+				cmu.Unlock()
+				cancel()
+			}()
+			data, err := Run(ctx, dataDir, user, req.Op, req.Args)
 			resp := Response{ID: req.ID, Data: data}
 			if err != nil {
 				resp.Error = err.Error()
