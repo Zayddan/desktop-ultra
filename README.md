@@ -27,6 +27,7 @@ to use.
 - Sign in with a **passkey**, a one-time link from SSH, or a password where SSH accepts one
 - Community **apps**, each in its own sandbox
 - Light and dark themes, your own accent color and wallpapers
+- In **English** and **French**, alerts included; apps can translate themselves too
 
 ## How to Install
 

@@ -174,6 +174,31 @@ The frontend uses Solid 2.0 (`solid-js` + `@solidjs/web`). Things to know:
 The full reference is in `web/node_modules/solid-js/CHEATSHEET.md`. Every app
 follows the design rules in [docs/design.md](docs/design.md).
 
+### Translations
+
+Every text the interface shows comes from `web/src/locales/<language>.json`
+through `t("section.key", { values })`: never write a sentence in a component.
+`en.json` is the reference, and the text used when a translation is missing.
+`node scripts/check-locales.mjs` (run by the build) checks that every key used
+exists, that every language has every text, and that they use the same
+`{values}`.
+
+- A plural is an object, `{ "one": "...", "other": "..." }`, chosen by
+  `count`: never name a key `other` anywhere else.
+- The backend doesn't write sentences for the interface: an error carries a
+  code and values (`badCode` in the worker, shown as `errors.<code>`), and so
+  do alerts (`alertText.<code>`) and the actions in the audit log
+  (`auditAction.<code>`). The English text stays next to the code, for the
+  logs and for older interfaces.
+- Webhook messages are written by the server, in the language of whoever set
+  the webhook up: their texts are in `internal/monitor/lang.go`.
+- Commands, file contents and what other programs print (systemd, Docker,
+  apt) stay as they are.
+
+To add a language: copy `en.json` to `<code>.json` and translate it, then
+add it to `Locale`, `LOCALES` and `loaders` in `web/src/i18n.ts`, and to
+`internal/monitor/lang.go` for webhooks.
+
 ## Layout
 
 ```
@@ -234,6 +259,7 @@ scripts/               install / uninstall, signing a release
       compose file with live checking, deploy); new containers from an image;
       without the docker group, through administrative access
 - [x] Trash, image thumbnails, search, light/dark theme
+- [x] English and French; apps can translate themselves
 - [ ] Several people signed in at the same time:
   - [ ] See who else is connected, and since when
   - [x] No silent overwrite: warn when a file changed on disk since it was
