@@ -857,7 +857,8 @@ export const api = {
   thumbUrl: (e: Entry) => `/api/fs/thumb?path=${q(e.path)}&v=${e.mtime}`,
 
   getPref: <T>(name: string) => json<T>("GET", `/api/prefs/${name}`),
-  putPref: (name: string, value: unknown) => json("PUT", `/api/prefs/${name}`, value),  /** sent while the page closes */
+  putPref: (name: string, value: unknown) => json("PUT", `/api/prefs/${name}`, value),
+  /** sent while the page closes */
   putPrefNow: (name: string, value: unknown) =>
     fetch(`/api/prefs/${name}`, { method: "PUT", keepalive: true, headers: { ...CSRF, "Content-Type": "application/json" }, body: JSON.stringify(value) }).catch(() => {}),
   getDraft: (id: string) => json<Draft>("GET", `/api/drafts/${id}`),
@@ -1021,10 +1022,11 @@ export const api = {
     });
   },
 
-  terminalUrl(opts: { cols: number; rows: number; cwd?: string }) {
+  terminalUrl(opts: { cols: number; rows: number; cwd?: string; key?: string }) {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const p = new URLSearchParams({ cols: String(opts.cols), rows: String(opts.rows) });
     if (opts.cwd) p.set("cwd", opts.cwd);
+    if (opts.key) p.set("key", opts.key);
     return `${proto}//${location.host}/api/term?${p}`;
   },
 };

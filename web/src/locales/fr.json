@@ -933,7 +933,8 @@
     "bigger": "Plus grand",
     "smaller": "Plus petit",
     "actual": "Taille réelle",
-    "ended": "Session terminée. Appuyez sur une touche pour fermer cette fenêtre."
+    "ended": "Session terminée. Appuyez sur une touche pour fermer cette fenêtre.",
+    "elsewhere": "Ce terminal a été ouvert dans une autre fenêtre. Appuyez sur une touche pour fermer celle-ci."
   },
   "editor": {
     "unsavedText": "Vos modifications seront perdues si vous ne les enregistrez pas.",

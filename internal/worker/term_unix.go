@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -41,6 +42,14 @@ func startPTY(env Env, dir string, cols, rows uint16) (ptySession, error) {
 func (p *unixPTY) Resize(cols, rows uint16) error {
 	return pty.Setsize(p.File, &pty.Winsize{Cols: cols, Rows: rows})
 }
+
+// Dir is the shell's current folder ("" where /proc is missing).
+func (p *unixPTY) Dir() string {
+	d, _ := os.Readlink("/proc/" + strconv.Itoa(p.cmd.Process.Pid) + "/cwd")
+	return d
+}
+
+func (p *unixPTY) Root() bool { return rootInSession(p.cmd.Process.Pid) }
 
 func (p *unixPTY) Close() error {
 	p.once.Do(func() {

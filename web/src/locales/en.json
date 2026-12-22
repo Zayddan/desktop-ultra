@@ -930,7 +930,8 @@
     "bigger": "Bigger",
     "smaller": "Smaller",
     "actual": "Actual Size",
-    "ended": "Session ended. Press any key to close this window."
+    "ended": "Session ended. Press any key to close this window.",
+    "elsewhere": "This terminal was opened in another window. Press any key to close this one."
   },
   "editor": {
     "unsavedText": "Your changes will be lost if you don't save them.",

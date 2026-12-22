@@ -1,10 +1,14 @@
 package worker
 
 import (
+	"bytes"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"sync"
 	"time"
@@ -15,6 +19,14 @@ import (
 // Terminal protocol over WebSocket:
 //   - binary frames, both ways: raw terminal bytes
 //   - text frames, client → server: JSON control, {"type":"resize","cols":N,"rows":N}
+//     or {"type":"close"} (the window was closed: end the shell)
+//   - text frames, server → client: {"type":"dir","dir":"/path"} when the
+//     shell changes folder
+//
+// A shell outlives its WebSocket: the browser names it with ?key=, and
+// connecting again with that key (after a reload) gets the same shell back,
+// with what it printed meanwhile. One connection at a time: a new one takes
+// over and the old one is closed with the reason "elsewhere".
 
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  32 << 10,
@@ -28,41 +40,224 @@ var upgrader = websocket.Upgrader{
 type ptySession interface {
 	io.ReadWriter
 	Resize(cols, rows uint16) error
+	Dir() string
+	// Root: something in the shell runs as root (sudo -s...)
+	Root() bool
 	Close() error // hang up and reap the shell
 }
 
+const (
+	// replayed on reconnect: enough to redraw the screen and recent output
+	termReplay = 256 << 10
+	// a shell nobody reconnected to
+	termDetachedTTL = 12 * time.Hour
+	// ... and one running something as root: long enough for a reload, not
+	// for a closed tab
+	termRootGrace = 2 * time.Minute
+)
+
+var termKeyRe = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
+
+type termConn struct {
+	ws  *websocket.Conn
+	wmu sync.Mutex // gorilla allows one concurrent writer
+}
+
+func (c *termConn) write(mt int, data []byte) error {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	c.ws.SetWriteDeadline(time.Now().Add(30 * time.Second))
+	return c.ws.WriteMessage(mt, data)
+}
+
+func (c *termConn) end(reason string) {
+	c.write(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, reason))
+	c.ws.Close()
+}
+
+type termSession struct {
+	key string
+	p   ptySession
+
+	mu       sync.Mutex
+	out      []byte
+	conn     *termConn
+	detached time.Time
+	exited   bool
+}
+
 type terminals struct {
-	mu  sync.Mutex
-	set map[ptySession]struct{}
+	mu    sync.Mutex
+	byKey map[string]*termSession
 }
 
-func newTerminals() *terminals { return &terminals{set: map[ptySession]struct{}{}} }
+func newTerminals() *terminals {
+	t := &terminals{byKey: map[string]*termSession{}}
+	go t.reap()
+	return t
+}
 
-func (t *terminals) add(p ptySession) {
+func (t *terminals) get(key string) *termSession {
 	t.mu.Lock()
-	t.set[p] = struct{}{}
+	defer t.mu.Unlock()
+	return t.byKey[key]
+}
+
+func (t *terminals) start(key string, p ptySession) *termSession {
+	if key == "" {
+		var b [18]byte
+		rand.Read(b[:])
+		key = base64.RawURLEncoding.EncodeToString(b[:])
+	}
+	s := &termSession{key: key, p: p, detached: time.Now()}
+	t.mu.Lock()
+	if old := t.byKey[key]; old != nil {
+		defer old.kill()
+	}
+	t.byKey[key] = s
+	t.mu.Unlock()
+	go t.pump(s)
+	return s
+}
+
+// pump copies the shell's output to the connected browser, keeping the last
+// part for the next one. It ends with the shell.
+func (t *terminals) pump(s *termSession) {
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := s.p.Read(buf)
+		if n > 0 {
+			s.mu.Lock()
+			s.out = appendCapped(s.out, buf[:n], termReplay)
+			if s.conn != nil && s.conn.write(websocket.BinaryMessage, buf[:n]) != nil {
+				s.conn.ws.Close()
+			}
+			s.mu.Unlock()
+		}
+		if err != nil {
+			break
+		}
+	}
+	s.mu.Lock()
+	s.exited = true
+	c := s.conn
+	s.conn = nil
+	s.mu.Unlock()
+	if c != nil {
+		c.end("exit")
+	}
+	t.forget(s)
+	s.p.Close()
+}
+
+func (t *terminals) forget(s *termSession) {
+	t.mu.Lock()
+	if t.byKey[s.key] == s {
+		delete(t.byKey, s.key)
+	}
 	t.mu.Unlock()
 }
 
-func (t *terminals) remove(p ptySession) {
+func (t *terminals) end(s *termSession) {
+	t.forget(s)
+	s.kill()
+}
+
+func (s *termSession) kill() { s.p.Close() }
+
+// attach makes c the session's connection, sending what the shell printed so
+// far first. False when the shell has ended.
+func (s *termSession) attach(c *termConn) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.exited {
+		return false
+	}
+	if old := s.conn; old != nil {
+		go old.end("elsewhere")
+	}
+	s.conn = c
+	if len(s.out) > 0 {
+		c.write(websocket.BinaryMessage, s.out)
+	}
+	return true
+}
+
+func (s *termSession) detach(c *termConn) {
+	s.mu.Lock()
+	if s.conn == c {
+		s.conn = nil
+		s.detached = time.Now()
+	}
+	s.mu.Unlock()
+}
+
+func (t *terminals) reap() {
+	for range time.Tick(30 * time.Second) {
+		t.sweep(time.Now())
+	}
+}
+
+func (t *terminals) sweep(now time.Time) {
 	t.mu.Lock()
-	delete(t.set, p)
+	var old, maybe []*termSession
+	for _, s := range t.byKey {
+		s.mu.Lock()
+		if s.conn == nil {
+			switch away := now.Sub(s.detached); {
+			case away > termDetachedTTL:
+				old = append(old, s)
+			case away > termRootGrace:
+				maybe = append(maybe, s)
+			}
+		}
+		s.mu.Unlock()
+	}
 	t.mu.Unlock()
+	// outside the lock: it reads /proc
+	for _, s := range maybe {
+		if s.p.Root() {
+			old = append(old, s)
+		}
+	}
+	for _, s := range old {
+		t.end(s)
+	}
 }
 
 func (t *terminals) closeAll() {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	for p := range t.set {
-		p.Close()
-		delete(t.set, p)
+	all := t.byKey
+	t.byKey = map[string]*termSession{}
+	t.mu.Unlock()
+	for _, s := range all {
+		s.kill()
 	}
+}
+
+// appendCapped appends data and keeps the last max bytes, cut at a line
+// start so the replay doesn't begin inside an escape sequence.
+func appendCapped(buf, data []byte, max int) []byte {
+	buf = append(buf, data...)
+	if len(buf) <= max {
+		return buf
+	}
+	cut := len(buf) - max
+	if i := bytes.IndexByte(buf[cut:], '\n'); i >= 0 {
+		cut += i + 1
+	}
+	return append([]byte(nil), buf[cut:]...)
 }
 
 func (h *handler) term(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	cols := parseDim(q.Get("cols"), 80)
 	rows := parseDim(q.Get("rows"), 24)
+	key := q.Get("key")
+	if key != "" && !termKeyRe.MatchString(key) {
+		writeErr(w, badRequest("bad terminal key"))
+		return
+	}
 	dir := h.env.Home
 	if c := q.Get("cwd"); c != "" {
 		if st, err := os.Stat(c); err == nil && st.IsDir() {
@@ -70,66 +265,57 @@ func (h *handler) term(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	conn, err := upgrader.Upgrade(w, r, nil)
+	ws, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return // Upgrade already replied
 	}
-	defer conn.Close()
+	defer ws.Close()
+	c := &termConn{ws: ws}
 
-	p, err := startPTY(h.env, dir, cols, rows)
-	if err != nil {
-		conn.WriteMessage(websocket.BinaryMessage, []byte("\r\n\x1b[31mCould not start the shell: "+err.Error()+"\x1b[0m\r\n"))
-		return
-	}
-	h.terms.add(p)
-	defer func() {
-		h.terms.remove(p)
-		p.Close()
-	}()
-
-	var wmu sync.Mutex // gorilla allows one concurrent writer
-	write := func(mt int, data []byte) error {
-		wmu.Lock()
-		defer wmu.Unlock()
-		conn.SetWriteDeadline(time.Now().Add(30 * time.Second))
-		return conn.WriteMessage(mt, data)
-	}
-
-	// PTY → browser
-	outDone := make(chan struct{})
-	go func() {
-		defer close(outDone)
-		buf := make([]byte, 32<<10)
-		for {
-			n, err := p.Read(buf)
-			if n > 0 {
-				if write(websocket.BinaryMessage, buf[:n]) != nil {
-					return
-				}
-			}
-			if err != nil {
-				write(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "exit"))
-				conn.Close() // unblocks the reader below
-				return
-			}
+	s := h.terms.get(key)
+	if s != nil && s.attach(c) {
+		// a size change makes full-screen programs redraw
+		s.p.Resize(cols, max(rows-1, 2))
+		s.p.Resize(cols, rows)
+	} else {
+		p, err := startPTY(h.env, dir, cols, rows)
+		if err != nil {
+			c.write(websocket.BinaryMessage, []byte("\r\n\x1b[31mCould not start the shell: "+err.Error()+"\x1b[0m\r\n"))
+			return
 		}
-	}()
+		s = h.terms.start(key, p)
+		s.attach(c)
+	}
+	defer s.detach(c)
 
-	conn.SetReadDeadline(time.Now().Add(90 * time.Second))
-	conn.SetPongHandler(func(string) error {
-		conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+	ws.SetReadDeadline(time.Now().Add(90 * time.Second))
+	ws.SetPongHandler(func(string) error {
+		ws.SetReadDeadline(time.Now().Add(90 * time.Second))
 		return nil
 	})
+	stop := make(chan struct{})
+	defer close(stop)
 	go func() {
-		t := time.NewTicker(30 * time.Second)
-		defer t.Stop()
+		ping := time.NewTicker(30 * time.Second)
+		defer ping.Stop()
+		look := time.NewTicker(2 * time.Second)
+		defer look.Stop()
+		last := ""
 		for {
 			select {
-			case <-outDone:
+			case <-stop:
 				return
-			case <-t.C:
-				if write(websocket.PingMessage, nil) != nil {
+			case <-ping.C:
+				if c.write(websocket.PingMessage, nil) != nil {
 					return
+				}
+			case <-look.C:
+				if d := s.p.Dir(); d != "" && d != last {
+					last = d
+					msg, _ := json.Marshal(map[string]string{"type": "dir", "dir": d})
+					if c.write(websocket.TextMessage, msg) != nil {
+						return
+					}
 				}
 			}
 		}
@@ -137,14 +323,14 @@ func (h *handler) term(w http.ResponseWriter, r *http.Request) {
 
 	// browser → PTY
 	for {
-		mt, data, err := conn.ReadMessage()
+		mt, data, err := ws.ReadMessage()
 		if err != nil {
-			break
+			return
 		}
-		conn.SetReadDeadline(time.Now().Add(90 * time.Second))
+		ws.SetReadDeadline(time.Now().Add(90 * time.Second))
 		switch mt {
 		case websocket.BinaryMessage:
-			if _, err := p.Write(data); err != nil {
+			if _, err := s.p.Write(data); err != nil {
 				return
 			}
 		case websocket.TextMessage:
@@ -152,8 +338,15 @@ func (h *handler) term(w http.ResponseWriter, r *http.Request) {
 				Type       string
 				Cols, Rows int
 			}
-			if json.Unmarshal(data, &msg) == nil && msg.Type == "resize" {
-				p.Resize(clampDim(msg.Cols), clampDim(msg.Rows))
+			if json.Unmarshal(data, &msg) != nil {
+				continue
+			}
+			switch msg.Type {
+			case "resize":
+				s.p.Resize(clampDim(msg.Cols), clampDim(msg.Rows))
+			case "close":
+				h.terms.end(s)
+				return
 			}
 		}
 	}

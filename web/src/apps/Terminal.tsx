@@ -6,7 +6,8 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { api } from "../api";
 import { accentHex, setUiPref, uiPrefs } from "../state";
-import { activeId, closeWindow, requestClose, setWindowTitle, type WinState } from "../wm/store";
+import { activeId, closeWindow, onWindowClose, requestClose, setWindowProps, setWindowTitle, type WinState } from "../wm/store";
+import { newKey } from "../wm/session";
 import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 import { t } from "../i18n";
@@ -51,11 +52,18 @@ export default function Terminal(props: { win: WinState }) {
   let term: XTerm | undefined;
   let fitNow: (() => void) | undefined;
 
-  // Build the terminal once per (window, start directory): an effect over
-  // those reads, whose cleanup tears everything down.
+  // Build the terminal once per window; the cleanup tears everything down.
+  // The shell is named by a key kept in the window's props: after a reload
+  // the same key reconnects to it (see internal/worker/term.go).
   createEffect(
-    () => ({ id: props.win.id, cwd: props.win.props.cwd as string | undefined, run: props.win.props.run as string | undefined }),
-    ({ id, cwd, run }) => {
+    () => props.win.id,
+    (id) => {
+    const { cwd, run } = untrack(() => props.win.props as { cwd?: string; run?: string });
+    let key = untrack(() => props.win.props.term as string | undefined);
+    if (!key) {
+      key = newKey();
+      setWindowProps(id, { term: key });
+    }
     // later changes come through the effect below
     const size = untrack(fontSize);
     const xt = new XTerm({
@@ -124,21 +132,47 @@ export default function Terminal(props: { win: WinState }) {
       return k !== "v";
     });
 
-    const ws = new WebSocket(api.terminalUrl({ cols: xt.cols, rows: xt.rows, cwd }));
-    ws.binaryType = "arraybuffer";
+    let ws: WebSocket | undefined;
     let ended = false;
+    let retry = 0;
+    let retryTimer = 0;
     const enc = new TextEncoder();
-
-    // a command to run (e.g. an installer), typed as if by the user
-    if (run) ws.onopen = () => ws.send(enc.encode(run + "\r"));
-    ws.onmessage = (e) => xt.write(typeof e.data === "string" ? e.data : new Uint8Array(e.data));
-    ws.onclose = () => {
-      if (ended) return;
+    const endWith = (text: string) => {
       ended = true;
-      xt.write(`\r\n\x1b[2m— ${t("terminal.ended")} —\x1b[0m\r\n`);
+      xt.write(`\r\n\x1b[2m— ${text} —\x1b[0m\r\n`);
     };
+
+    const connect = (first: boolean) => {
+      const sock = new WebSocket(api.terminalUrl({ cols: xt.cols, rows: xt.rows, cwd: (untrack(() => props.win.props.cwd) as string | undefined) ?? cwd, key }));
+      ws = sock;
+      sock.binaryType = "arraybuffer";
+      sock.onopen = () => {
+        retry = 0;
+        // the server sends the shell's recent output again
+        xt.reset();
+        // a command to run (e.g. an installer), typed as if by the user
+        if (first && run) sock.send(enc.encode(run + "\r"));
+      };
+      sock.onmessage = (e) => {
+        if (typeof e.data === "string") {
+          const msg = JSON.parse(e.data) as { type: string; dir?: string };
+          if (msg.type === "dir" && msg.dir) setWindowProps(id, { cwd: msg.dir });
+          return;
+        }
+        xt.write(new Uint8Array(e.data));
+      };
+      sock.onclose = (e) => {
+        if (ended || ws !== sock) return;
+        if (e.reason === "exit") return endWith(t("terminal.ended"));
+        if (e.reason === "elsewhere") return endWith(t("terminal.elsewhere"));
+        // the connection dropped (sleep, network): the shell is still there
+        retryTimer = window.setTimeout(() => connect(false), Math.min(1000 * 2 ** retry++, 15000));
+      };
+    };
+    connect(true);
+
     const send = (data: string | Uint8Array<ArrayBuffer>) => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(data);
+      if (ws?.readyState === WebSocket.OPEN) ws.send(data);
     };
     xt.onData((d) => (ended ? closeWindow(id) : send(enc.encode(d))));
     xt.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
@@ -151,10 +185,14 @@ export default function Terminal(props: { win: WinState }) {
     ro.observe(host!);
     xt.focus();
 
+    const dropClose = onWindowClose(id, () => send(JSON.stringify({ type: "close" })));
+
     return () => {
       ended = true;
+      dropClose();
+      clearTimeout(retryTimer);
       ro.disconnect();
-      ws.close();
+      ws?.close();
       xt.dispose();
       term = undefined;
     };
