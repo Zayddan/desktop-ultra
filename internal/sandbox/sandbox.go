@@ -19,11 +19,18 @@ type Support struct {
 type Spec struct {
 	ReadOnly  []string // read and run
 	ReadWrite []string
+	// Network: it may open network connections, but no Unix socket at all
+	// (that is how it would reach Docker or the session bus), so it listens
+	// on a socket opened for it.
+	Network bool
 }
 
 // Args are the arguments for the sandbox subcommand.
 func (s Spec) Args(command []string) []string {
 	args := []string{"sandbox"}
+	if s.Network {
+		args = append(args, "--net")
+	}
 	for _, d := range s.ReadOnly {
 		args = append(args, "--ro", d)
 	}
@@ -43,6 +50,9 @@ func parse(args []string) (Spec, []string, bool) {
 				return s, nil, false
 			}
 			return s, args[1:], true
+		case "--net":
+			s.Network = true
+			args = args[1:]
 		case "--ro", "--rw":
 			if len(args) < 2 || args[1] == "" || args[1][0] != '/' {
 				return s, nil, false

@@ -88,6 +88,7 @@ type appInfo struct {
 	apps.Installed
 	PermissionText map[string]string `json:"permissionText"`
 	Revoked        *apps.Revocation  `json:"revoked,omitempty"`
+	FullAccount    bool              `json:"fullAccount,omitempty"`
 }
 
 func describeApp(p apps.Installed) appInfo {
@@ -95,7 +96,7 @@ func describeApp(p apps.Installed) appInfo {
 	for _, k := range p.Permissions {
 		t[k] = apps.Permissions[k]
 	}
-	return appInfo{Installed: p, PermissionText: t}
+	return appInfo{Installed: p, PermissionText: t, FullAccount: p.Manifest.FullAccount()}
 }
 
 func (h *handler) appList(w http.ResponseWriter, r *http.Request) {
@@ -455,9 +456,9 @@ func (h *handler) appStage(w http.ResponseWriter, r *http.Request) {
 	ps.mu.Lock()
 	ps.stages[sid] = stagedApp{root: root, manifest: m}
 	ps.mu.Unlock()
-	out := map[string]any{"stage": sid, "manifest": m, "sha256": sum, "permissionText": describeApp(apps.Installed{Manifest: m}).PermissionText, "sandbox": sandbox.Check()}
+	out := map[string]any{"stage": sid, "manifest": m, "sha256": sum, "permissionText": describeApp(apps.Installed{Manifest: m}).PermissionText, "sandbox": sandbox.Check(), "fullAccount": m.FullAccount()}
 	if cur, ok := apps.Find(h.env.Home, m.ID); ok {
-		out["installed"] = map[string]any{"version": cur.Version, "scope": cur.Scope, "permissions": cur.Permissions}
+		out["installed"] = map[string]any{"version": cur.Version, "scope": cur.Scope, "permissions": cur.Permissions, "fullAccount": cur.FullAccount()}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -573,19 +574,31 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 		argv[0] = filepath.Join(p.Dir, filepath.FromSlash(strings.TrimPrefix(argv[0], "./")))
 	}
 	env := append(codeEnv(), "DU_APP_ID="+p.ID, "DU_APP_SOCKET="+sock, "DU_APP_DATA="+data)
-	if !slices.Contains(p.Permissions, "account") {
+	var files []*os.File
+	if !p.FullAccount() {
 		self, err := os.Executable()
 		if err != nil {
 			os.RemoveAll(dir)
 			return nil, err
 		}
-		spec := sandbox.Spec{ReadOnly: []string{p.Dir}, ReadWrite: []string{data, dir}}
+		spec := sandbox.Spec{ReadOnly: []string{p.Dir}, ReadWrite: []string{data, dir}, Network: slices.Contains(p.Permissions, "network")}
+		if spec.Network {
+			f, err := listenFile(sock)
+			if err != nil {
+				os.RemoveAll(dir)
+				return nil, err
+			}
+			defer f.Close()
+			files = []*os.File{f}
+			env = append(env, "DU_APP_FD=3")
+		}
 		argv = append([]string{self}, spec.Args(argv)...)
 		env = append(env, "HOME="+data, "TMPDIR="+dir)
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = p.Dir
 	cmd.Env = env
+	cmd.ExtraFiles = files
 	out := &tailBuffer{}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = codeSysProcAttr()
@@ -633,6 +646,18 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 			return nil, errors.New("the app's program didn't open its socket ($DU_APP_SOCKET) within 20 seconds")
 		}
 	}
+}
+
+// listenFile opens the program's socket for it: with the network, the
+// sandbox doesn't let it open one.
+func listenFile(path string) (*os.File, error) {
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return nil, err
+	}
+	l.SetUnlinkOnClose(false)
+	defer l.Close()
+	return l.File()
 }
 
 // appBackendProxy: /api/apps/{id}/backend/{path...}, called by the

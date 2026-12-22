@@ -47,3 +47,32 @@ func TestAccountNeedsRequires(t *testing.T) {
 		t.Errorf("requires 0.6.0: %v", w)
 	}
 }
+
+func TestFullAccount(t *testing.T) {
+	for _, c := range []struct {
+		requires string
+		perms    []string
+		backend  bool
+		want     bool
+	}{
+		{"0.6.0", []string{"backend"}, true, false},
+		{"0.6.0", []string{"backend", "network"}, true, false},
+		{"0.6.0", []string{"backend", "account"}, true, true},
+		{"0.5.0", []string{"backend"}, true, true},
+		{"", []string{"backend"}, true, true},
+		{"0.5.0", nil, false, false},
+	} {
+		m := &Manifest{Requires: c.requires, Permissions: c.perms}
+		if c.backend {
+			m.Backend = &Backend{Command: []string{"./x"}}
+		}
+		if got := m.FullAccount(); got != c.want {
+			t.Errorf("requires %q %v: %v, want %v", c.requires, c.perms, got, c.want)
+		}
+	}
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"permissions": ["backend"], "backend": {"command": ["./x"]}}`), 0o644)
+	if w := RequiresWarnings(dir, "0.5.0"); len(w) != 1 || !strings.Contains(w[0], "user's rights") {
+		t.Errorf("requires 0.5.0: %v", w)
+	}
+}

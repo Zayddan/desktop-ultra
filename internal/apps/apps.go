@@ -145,6 +145,15 @@ func relFile(dir, p, what string) error {
 	return nil
 }
 
+// FullAccount: the app's program runs with the user's rights, not in the
+// sandbox. Apps written for a server older than accountSince expect it.
+func (m *Manifest) FullAccount() bool {
+	if m.Backend == nil {
+		return false
+	}
+	return slices.Contains(m.Permissions, "account") || m.Requires == "" || selfupdate.Newer(accountSince, m.Requires)
+}
+
 func (m *Manifest) Validate(dir string) error {
 	if !ValidID(m.ID) {
 		return errors.New("id: use a reverse domain name in lowercase, like com.example.notes")

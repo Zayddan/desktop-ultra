@@ -84,7 +84,7 @@ func Main(args []string) {
 	if err := restrictFiles(spec); err != nil {
 		fail(err)
 	}
-	if err := noConnect(); err != nil {
+	if err := restrictSockets(spec.Network); err != nil {
 		fail(err)
 	}
 	fail(syscall.Exec(path, command, os.Environ()))
@@ -118,7 +118,11 @@ func restrictFiles(spec Spec) error {
 	binary.LittleEndian.PutUint64(attr[0:], handled)
 	size := 8
 	if abi >= 4 {
-		binary.LittleEndian.PutUint64(attr[8:], netBindTCP|netConnectTCP)
+		net := uint64(netBindTCP | netConnectTCP)
+		if spec.Network {
+			net = netBindTCP
+		}
+		binary.LittleEndian.PutUint64(attr[8:], net)
 		size = 16
 	}
 	if abi >= 6 {
@@ -206,11 +210,13 @@ type sockFilter struct {
 	k    uint32
 }
 
-// noConnect refuses connect() (Unix sockets included: Docker's, the session
-// bus), sockets other than Unix and netlink ones, io_uring (it could do the
-// same) and syscalls of another ABI (they would get around the numbers).
-// The program can still listen on its own socket.
-func noConnect() error {
+// restrictSockets refuses io_uring (it could do what is refused here) and
+// syscalls of another ABI (they would get around the numbers). Without
+// network, it refuses connect() (Unix sockets included: Docker's, the session
+// bus) and sockets other than Unix and netlink ones: the program can still
+// listen on its own socket. With network, it refuses Unix sockets instead:
+// seccomp can't see where connect() goes.
+func restrictSockets(network bool) error {
 	a := seccompArch()
 	if a == nil {
 		return nil
@@ -228,6 +234,12 @@ func noConnect() error {
 	if !a.x32 {
 		x32 = 0xffffffff
 	}
+	connect := a.connect
+	families := []uint32{syscall.AF_UNIX, syscall.AF_NETLINK, syscall.AF_NETLINK}
+	if network {
+		connect = 0xffffffff
+		families = []uint32{syscall.AF_INET, syscall.AF_INET6, syscall.AF_NETLINK}
+	}
 	f := []sockFilter{
 		{ldAbs, 0, 0, 4}, // arch
 		{jeq, 1, 0, a.audit},
@@ -235,14 +247,15 @@ func noConnect() error {
 		{ldAbs, 0, 0, 0}, // syscall number
 		{jge, 0, 1, x32},
 		{ret, 0, 0, kill},
-		{jeq, 0, 1, a.connect},
+		{jeq, 0, 1, connect},
 		{ret, 0, 0, errno | uint32(syscall.EACCES)},
 		{jeq, 0, 1, a.ioUring},
 		{ret, 0, 0, errno | uint32(syscall.EPERM)},
-		{jeq, 0, 4, a.socket},
+		{jeq, 0, 5, a.socket},
 		{ldAbs, 0, 0, 16}, // first argument: the address family
-		{jeq, 2, 0, syscall.AF_UNIX},
-		{jeq, 1, 0, syscall.AF_NETLINK},
+		{jeq, 3, 0, families[0]},
+		{jeq, 2, 0, families[1]},
+		{jeq, 1, 0, families[2]},
 		{ret, 0, 0, errno | uint32(syscall.EACCES)},
 		{ret, 0, 0, allow},
 	}

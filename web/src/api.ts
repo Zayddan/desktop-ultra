@@ -705,6 +705,8 @@ export interface AppInfo extends AppManifest {
   permissionText: Record<string, string>;
   /** withdrawn from the catalog: turned off and can't be opened */
   revoked?: { reason: string };
+  /** its program runs with the user's rights */
+  fullAccount?: boolean;
 }
 
 export interface CatalogEntry {
@@ -730,9 +732,11 @@ export interface StagedApp {
   manifest: AppManifest;
   sha256: string;
   permissionText: Record<string, string>;
-  installed?: { version: string; scope: string; permissions?: string[] };
+  installed?: { version: string; scope: string; permissions?: string[]; fullAccount?: boolean };
   /** what this server can hold the app's program to */
   sandbox?: { files: boolean; connect: boolean };
+  /** its program runs with the user's rights: it asks for account, or was written before the sandbox */
+  fullAccount?: boolean;
 }
 
 async function request(method: string, url: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<Response> {

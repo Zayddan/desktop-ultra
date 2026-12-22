@@ -540,10 +540,18 @@ func RequiresWarnings(dir, requires string) []string {
 		(requires == "" || selfupdate.Newer(translationsSince, requires)) {
 		out = append(out, fmt.Sprintf("servers older than %s don't know \"translations\" and refuse the app: set \"requires\": \"%s\" or later", translationsSince, translationsSince))
 	}
-	var m struct{ Permissions []string }
-	if b, err := os.ReadFile(filepath.Join(dir, "manifest.json")); err == nil && json.Unmarshal(b, &m) == nil &&
-		slices.Contains(m.Permissions, "account") && (requires == "" || selfupdate.Newer(accountSince, requires)) {
+	var m struct {
+		Permissions []string
+		Backend     json.RawMessage
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "manifest.json")); err == nil {
+		json.Unmarshal(b, &m)
+	}
+	if slices.Contains(m.Permissions, "account") && (requires == "" || selfupdate.Newer(accountSince, requires)) {
 		out = append(out, fmt.Sprintf("servers older than %s don't know the \"account\" permission and refuse the app: set \"requires\": \"%s\" or later", accountSince, accountSince))
+	}
+	if m.Backend != nil && !slices.Contains(m.Permissions, "account") && (requires == "" || selfupdate.Newer(accountSince, requires)) {
+		out = append(out, fmt.Sprintf("with \"requires\" older than %s, the program runs with the user's rights, and users are told so: set \"requires\": \"%s\" to keep it to its own data", accountSince, accountSince))
 	}
 	for _, f := range sdkSince {
 		if found[f.call] && (requires == "" || selfupdate.Newer(f.version, requires)) {

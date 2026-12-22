@@ -142,7 +142,7 @@ Ask for only what you use: users see this list before they install your app.
 | `notify` | show notifications | `notify` |
 | `dialog` | ask questions in the desktop's dialogs | `dialog.prompt`, `dialog.confirm` |
 | `clipboard` | copy text | `clipboard.write` |
-| `network` | `fetch` and WebSockets to `https://` / `wss://` sites, from the interface | standard `fetch` |
+| `network` | `fetch` and WebSockets to `https://` / `wss://` sites, from the interface; with a backend, network connections from its program too (the internet and the local network) | standard `fetch` |
 | `backend` | run its own program on the server, kept to its own data | `backend.fetch`, `backend.json` |
 | `account` | let that program use the user's whole account: their files, the network, other programs, commands like `crontab` | |
 
@@ -150,6 +150,11 @@ Ask for only what you use: users see this list before they install your app.
 server, and users are told so, in those words. Ask for it only when the app is
 about the user's account itself (Cron Jobs edits the crontab). It needs
 `"requires": "0.6.0"` or later, and a backend.
+
+An app with a backend whose `requires` is older than 0.6.0 was written before
+the program was kept to its own data: Desktop Ultra still runs it with the
+user's rights, and shows it as using the whole account. Set `"requires":
+"0.6.0"` to have it kept to its own data.
 
 ## The JavaScript API
 
@@ -412,6 +417,7 @@ environment variables:
 | Variable | |
 |---|---|
 | `DU_APP_SOCKET` | The Unix socket to listen on, with HTTP. Create it yourself: the directory is private to the user. |
+| `DU_APP_FD` | With `network`: `3`, the socket already open for you (see below). |
 | `DU_APP_DATA` | A folder for your data: `~/.local/share/desktop-ultra/app-data/<id>/`. It survives updates, and is kept if the user removes the app. |
 | `DU_APP_ID` | Your app id. |
 
@@ -427,6 +433,42 @@ in before it starts, and so is everything it runs:
   (Docker's, the user's session bus). It listens on its own socket, and
   Desktop Ultra brings it the requests.
 
+**With `network`**, it may connect to the internet and to the local network
+(a NAS, Home Assistant…), but it can't open Unix sockets at all: that is how
+it would reach Docker or the user's session. So Desktop Ultra opens its socket
+for it, as file descriptor 3 (`DU_APP_FD`). Listen on that one instead of
+creating `DU_APP_SOCKET`:
+
+```js
+// Node.js
+server.listen({ fd: Number(process.env.DU_APP_FD) });
+```
+
+```go
+// Go
+l, _ := net.FileListener(os.NewFile(3, "socket"))
+http.Serve(l, mux)
+```
+
+```python
+# Python: socketserver opens a socket of its own, so give it this one
+import os, socket, socketserver
+from http.server import BaseHTTPRequestHandler
+
+class Server(socketserver.ThreadingMixIn, socketserver.BaseServer):
+    def __init__(self, handler):
+        super().__init__("", handler)
+        self.socket = socket.socket(fileno=int(os.environ["DU_APP_FD"]))
+    def fileno(self):
+        return self.socket.fileno()
+    def get_request(self):
+        return self.socket.accept()
+    def shutdown_request(self, request):
+        request.close()
+
+Server(Handler).serve_forever()  # Handler: your BaseHTTPRequestHandler
+```
+
 Install what it needs in your app's folder (`node_modules`, a Python virtual
 environment), not in the user's home. Files are held by Landlock (Linux 5.13
 or later), the rest by seccomp: on an older kernel the user is told, before
@@ -437,7 +479,8 @@ Desktop Ultra waits up to 20 seconds for the socket to appear, then forwards eac
 handles the session and CSRF checks before forwarding: your program only ever
 hears from the app's own interface, for the signed-in user. Write anything
 useful for debugging to stdout or stderr: the last lines are shown to the user
-if the program fails to start.
+if the program fails to start, and **Apps → Installed → Log** shows the rest
+(the last 64 KB, until the user signs out).
 
 The scaffold's `backend.py` uses only Python's standard library. The same in
 Node.js:

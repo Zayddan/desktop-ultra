@@ -1213,7 +1213,8 @@
     "installed": "{name} installed",
     "installedTab": "Installed",
     "installedOne": "Installed",
-    "source": "Source"
+    "source": "Source",
+    "backendNetwork": "Its program ({cmd}) only reaches its own data and the network: not your files or your other programs."
   },
   "perms": {
     "fs": {

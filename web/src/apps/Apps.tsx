@@ -257,7 +257,7 @@ export default function AppsApp(props: { win: WinState }) {
                           </span>
                         </p>
                       </Show>
-                      <Perms list={p().permissions} text={p().permissionText} />
+                      <Perms list={p().permissions} text={p().permissionText} full={p().fullAccount} />
                       <p class="apps-meta muted">
                         {p().id}
                         {p().author ? ` · ${p().author}` : ""}
@@ -336,7 +336,7 @@ export default function AppsApp(props: { win: WinState }) {
                           <span class="muted">{c().version}</span>
                         </div>
                         <p class="muted">{c().description || c().id}</p>
-                        <Perms list={c().permissions} />
+                        <Perms list={c().permissions} full={writtenBeforeSandbox(c())} />
                         <p class="apps-meta muted">
                           {c().id}
                           {c().author ? ` · ${c().author}` : ""}
@@ -481,15 +481,23 @@ function BuiltinList(props: { match: (a: AppItem) => boolean }) {
 }
 
 const permText = (p: string, server?: string) => (hasText(`perms.${p}`) ? t(`perms.${p}`) : (server ?? p));
-/** with "account", "backend" (kept to its own data) would say the opposite */
-const shownPerms = (list?: string[]) => (list?.includes("account") ? list.filter((p) => p !== "backend") : (list ?? []));
+/** with the whole account, "backend" (kept to its own data) would say the opposite */
+const shownPerms = (list?: string[], full?: boolean) => {
+  if (!full && !list?.includes("account")) return list ?? [];
+  const l = (list ?? []).filter((p) => p !== "backend");
+  return l.includes("account") ? l : [...l, "account"];
+};
+/** Desktop Ultra runs the program of an app written for an older version with the user's rights */
+const writtenBeforeSandbox = (c: CatalogEntry) => {
+  return !!c.permissions?.includes("backend") && (!c.requires || tooOld("0.6.0", c.requires));
+};
 const risky = (p: string) => p === "account" || p === "backend" || p === "fs.write" || p === "network";
 
-function Perms(props: { list?: string[]; text?: Record<string, string> }) {
+function Perms(props: { list?: string[]; text?: Record<string, string>; full?: boolean }) {
   return (
     <div class="apps-perms">
       <Show when={props.list?.length} fallback={<span class="chip">{t("appsapp.noPerms")}</span>}>
-        <For each={shownPerms(props.list)} keyed={(p) => p}>
+        <For each={shownPerms(props.list, props.full)} keyed={(p) => p}>
           {(p) => (
             <span class={["chip", { warn: risky(p()) }]} title={permText(p(), props.text?.[p()])}>
               {permText(p(), props.text?.[p()])}
@@ -563,10 +571,19 @@ function FromSheet(props: { busy: boolean; onCancel: () => void; onStage: (src: 
   );
 }
 
+const had = (i: { permissions?: string[]; fullAccount?: boolean }, p: string) =>
+  (i.permissions ?? []).includes(p) || (p === "account" && !!i.fullAccount);
+
 function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (p: AppInfo) => void }) {
   const m = () => props.staged.manifest;
   const backendNote = () =>
-    m().permissions?.includes("account") ? "appsapp.backendNote" : props.staged.sandbox?.files === false ? "appsapp.backendUnisolated" : "appsapp.backendSandboxed";
+    props.staged.fullAccount
+      ? "appsapp.backendNote"
+      : props.staged.sandbox?.files === false
+        ? "appsapp.backendUnisolated"
+        : m().permissions?.includes("network")
+          ? "appsapp.backendNetwork"
+          : "appsapp.backendSandboxed";
   const [busy, setBusy] = createSignal(false);
   const [err, setErr] = createSignal("");
   async function install() {
@@ -614,11 +631,11 @@ function ReviewSheet(props: { staged: StagedApp; onCancel: () => void; onDone: (
         <span class="field-label">{t("appsapp.ableTo")}</span>
         <ul class="apps-perm-list">
           <li>{t("appsapp.ownWindow")}</li>
-          <For each={shownPerms(m().permissions)} keyed={(p) => p}>
+          <For each={shownPerms(m().permissions, props.staged.fullAccount)} keyed={(p) => p}>
             {(p) => (
               <li class={{ warn: risky(p()) }}>
                 {permText(p(), props.staged.permissionText[p()])}
-                <Show when={props.staged.installed && !(props.staged.installed.permissions ?? []).includes(p())}>
+                <Show when={props.staged.installed && !had(props.staged.installed, p())}>
                   <span class="chip apps-perm-new">{t("appsapp.newPerm")}</span>
                 </Show>
               </li>
