@@ -3,3 +3,5 @@
 package worker
 
 func setProcName() {}
+
+func notDumpable() {}

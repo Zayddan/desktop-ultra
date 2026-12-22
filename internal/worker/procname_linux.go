@@ -14,3 +14,11 @@ func setProcName() {
 	const prSetName = 15 // PR_SET_NAME
 	syscall.RawSyscall(syscall.SYS_PRCTL, prSetName, uintptr(unsafe.Pointer(&name[0])), 0)
 }
+
+// notDumpable keeps the account's other programs (an app's backend, say)
+// out of /proc/<worker>/fd, where the pipe to the root helper is open while
+// administrative access is unlocked. Children get it back when they exec.
+func notDumpable() {
+	const prSetDumpable = 4 // PR_SET_DUMPABLE
+	syscall.RawSyscall(syscall.SYS_PRCTL, prSetDumpable, 0, 0)
+}

@@ -31,6 +31,7 @@ type Env struct {
 func Main() {
 	log.SetPrefix("[worker " + os.Getenv("USER") + "] ")
 	setProcName()
+	notDumpable()
 	ln, err := net.FileListener(os.NewFile(3, "listener"))
 	if err != nil {
 		log.Fatalf("no listener on fd 3: %v", err)
