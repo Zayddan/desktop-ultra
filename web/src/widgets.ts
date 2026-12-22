@@ -63,7 +63,10 @@ export const rectOf = (w: Pick<WidgetInst, "x" | "y" | "size">): Rect => ({ x: w
 export const widgetRects = () => items().map(rectOf);
 
 /** where the desktop icons are (DesktopIcons keeps this up to date): new widgets keep out of them */
-const [iconRects, setIconRectsSignal] = createSignal<Rect[]>([]);
+// the desktop is read again every few seconds: the same places are no change
+const [iconRects, setIconRectsSignal] = createSignal<Rect[]>([], {
+  equals: (a, b) => a.length === b.length && a.every((r, i) => r.x === b[i].x && r.y === b[i].y && r.w === b[i].w && r.h === b[i].h),
+});
 export const setIconRects = setIconRectsSignal;
 
 const overlaps = (a: Rect, b: Rect, margin = GAP) =>

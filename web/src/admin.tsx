@@ -7,7 +7,12 @@ import { IconLock } from "./ui/icons";
 import { toast } from "./ui/overlays";
 import { t } from "./i18n";
 
-const [status, setStatus] = createSignal<AdminStatus>({ unlocked: false, root: false, likely: false });
+// the same status read again keeps the same object: views that reload on it
+// (the journal) would otherwise reload with every check
+const [status, setStatus] = createSignal<AdminStatus>(
+  { unlocked: false, root: false, likely: false },
+  { equals: (a, b) => a.unlocked === b.unlocked && a.root === b.root && a.likely === b.likely && a.nopasswd === b.nopasswd }
+);
 export const adminStatus = status;
 export const adminUnlocked = () => status().unlocked;
 
