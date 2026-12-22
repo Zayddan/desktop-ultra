@@ -83,6 +83,7 @@ func cpuModel() string {
 			return strings.TrimSpace(v)
 		}
 	}
+	_ = sc.Err() // a read error leaves the model unknown, like no match
 	return ""
 }
 
@@ -105,6 +106,9 @@ func memInfo() (total, avail uint64) {
 		case "MemAvailable:":
 			avail = kb * 1024
 		}
+	}
+	if sc.Err() != nil {
+		return 0, 0
 	}
 	return total, avail
 }

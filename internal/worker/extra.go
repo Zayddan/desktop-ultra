@@ -101,6 +101,9 @@ func readTrashInfo(p string) (string, error) {
 			return url.PathUnescape(v)
 		}
 	}
+	if err := sc.Err(); err != nil {
+		return "", err
+	}
 	return "", errors.New("no Path in " + p)
 }
 
