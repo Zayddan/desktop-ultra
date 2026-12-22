@@ -1220,7 +1220,11 @@
     "installedTab": "Installées",
     "installedOne": "Installée",
     "source": "Code source",
-    "backendNetwork": "Son programme ({cmd}) n'accède qu'à ses propres données et au réseau : ni à vos fichiers, ni à vos autres programmes."
+    "backendNetwork": "Son programme ({cmd}) n'accède qu'à ses propres données et au réseau : ni à vos fichiers, ni à vos autres programmes.",
+    "log": "Journal",
+    "logTitle": "Journal de {name}",
+    "logRunning": "Son programme est en cours d'exécution.",
+    "logStopped": "Son programme n'est pas lancé."
   },
   "perms": {
     "fs": {

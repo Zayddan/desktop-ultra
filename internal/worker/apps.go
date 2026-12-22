@@ -599,7 +599,7 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 	cmd.Dir = p.Dir
 	cmd.Env = env
 	cmd.ExtraFiles = files
-	out := &tailBuffer{}
+	out := &tailBuffer{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = codeSysProcAttr()
 	if err := cmd.Start(); err != nil {
@@ -635,6 +635,7 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 		select {
 		case <-b.done:
 			os.RemoveAll(dir)
+			ps.backends[p.ID] = b // for its log
 			return nil, fmt.Errorf("the app's program stopped: %s", lastLines(out.String(), 5))
 		case <-ctx.Done():
 			b.stop()
@@ -658,6 +659,19 @@ func listenFile(path string) (*os.File, error) {
 	l.SetUnlinkOnClose(false)
 	defer l.Close()
 	return l.File()
+}
+
+// appLog: GET /api/apps/{id}/log, what the app's program last wrote.
+func (h *handler) appLog(w http.ResponseWriter, r *http.Request) {
+	ps := h.apps
+	ps.mu.Lock()
+	b := ps.backends[r.PathValue("id")]
+	ps.mu.Unlock()
+	if b == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"running": false, "log": ""})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"running": b.alive(), "log": b.out.String()})
 }
 
 // appBackendProxy: /api/apps/{id}/backend/{path...}, called by the

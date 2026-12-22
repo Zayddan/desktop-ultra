@@ -1214,7 +1214,11 @@
     "installedTab": "Installed",
     "installedOne": "Installed",
     "source": "Source",
-    "backendNetwork": "Its program ({cmd}) only reaches its own data and the network: not your files or your other programs."
+    "backendNetwork": "Its program ({cmd}) only reaches its own data and the network: not your files or your other programs.",
+    "log": "Log",
+    "logTitle": "{name} Log",
+    "logRunning": "Its program is running.",
+    "logStopped": "Its program isn't running."
   },
   "perms": {
     "fs": {

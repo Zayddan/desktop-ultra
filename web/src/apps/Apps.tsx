@@ -33,6 +33,7 @@ export default function AppsApp(props: { win: WinState }) {
   const [busy, setBusy] = createSignal<string | null>(null);
   const [sheet, setSheet] = createSignal<null | "from">(null);
   const [review, setReview] = createSignal<StagedApp | null>(null);
+  const [logOf, setLogOf] = createSignal<AppInfo | null>(null);
   const [dirs, setDirs] = createSignal({ system: "", user: "" });
 
   async function reload() {
@@ -279,6 +280,11 @@ export default function AppsApp(props: { win: WinState }) {
                           {t("common.open")}
                         </button>
                       </Show>
+                      <Show when={p().backend}>
+                        <button class="btn btn-small" onClick={() => setLogOf(p())}>
+                          {t("appsapp.log")}
+                        </button>
+                      </Show>
                       <button class="btn btn-small" disabled={busy() === p().id} onClick={() => remove(p())}>
                         {t("appsapp.uninstall")}
                       </button>
@@ -395,6 +401,7 @@ export default function AppsApp(props: { win: WinState }) {
       <Show when={sheet() === "from"}>
         <FromSheet busy={!!busy()} onCancel={() => setSheet(null)} onStage={(src) => stage(src, "from")} />
       </Show>
+      <Show when={logOf()}>{(p) => <LogSheet app={p()} onClose={() => setLogOf(null)} />}</Show>
       <Show when={review()}>
         {(r) => (
           <ReviewSheet
@@ -567,6 +574,44 @@ function FromSheet(props: { busy: boolean; onCancel: () => void; onStage: (src: 
         </Field>
       </Show>
       <p class="field-hint">{t("appsapp.nextHint")}</p>
+    </Sheet>
+  );
+}
+
+function LogSheet(props: { app: AppInfo; onClose: () => void }) {
+  const [log, setLog] = createSignal<{ running: boolean; log: string } | null>(null);
+  const [err, setErr] = createSignal("");
+  async function load() {
+    setErr("");
+    try {
+      setLog(await api.appLog(props.app.id));
+    } catch (e) {
+      setErr(errText(e));
+    }
+  }
+  onSettled(() => {
+    load();
+  });
+  return (
+    <Sheet
+      title={t("appsapp.logTitle", { name: props.app.name })}
+      confirm={t("files.refresh")}
+      cancel={t("common.close")}
+      error={err()}
+      wide
+      onCancel={props.onClose}
+      onSubmit={load}
+    >
+      <Show when={log()}>
+        {(l) => (
+          <>
+            <p class="muted">{l().running ? t("appsapp.logRunning") : t("appsapp.logStopped")}</p>
+            <Show when={l().log}>
+              <pre class="unit-file apps-log">{l().log}</pre>
+            </Show>
+          </>
+        )}
+      </Show>
     </Sheet>
   );
 }

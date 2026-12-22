@@ -50,13 +50,18 @@ type codeInfo struct {
 type tailBuffer struct {
 	mu  sync.Mutex
 	buf []byte
+	max int // 8 KB when 0
 }
 
 func (t *tailBuffer) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	t.buf = append(t.buf, p...)
-	if len(t.buf) > 8192 {
-		t.buf = t.buf[len(t.buf)-8192:]
+	max := t.max
+	if max == 0 {
+		max = 8192
+	}
+	if len(t.buf) > max {
+		t.buf = t.buf[len(t.buf)-max:]
 	}
 	t.mu.Unlock()
 	return len(p), nil

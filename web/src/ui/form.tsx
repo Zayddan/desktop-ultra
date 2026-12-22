@@ -123,6 +123,8 @@ export function TextInput(props: {
 export function Sheet(props: {
   title: string;
   confirm: string;
+  /** the first button, Cancel by default */
+  cancel?: string;
   danger?: boolean;
   busy?: boolean;
   disabled?: boolean;
@@ -149,7 +151,7 @@ export function Sheet(props: {
         </Show>
         <div class="sheet-actions">
           <button type="button" class="btn" disabled={props.busy} onClick={() => props.onCancel()}>
-            {t("common.cancel")}
+            {props.cancel ?? t("common.cancel")}
           </button>
           <button type="submit" class={["btn", props.danger ? "btn-danger" : "btn-primary"]} disabled={props.busy || props.disabled}>
             {props.confirm}

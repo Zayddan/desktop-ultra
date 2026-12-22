@@ -182,6 +182,7 @@ func newHandler(env Env) *handler {
 	h.mux.HandleFunc("POST /api/apps/install", h.appInstall)
 	h.mux.HandleFunc("DELETE /api/apps/{id}", h.appRemove)
 	h.mux.HandleFunc("GET /api/apps/{id}/icon", h.appIcon)
+	h.mux.HandleFunc("GET /api/apps/{id}/log", h.appLog)
 	h.mux.HandleFunc("GET /api/apps/{id}/ui/{path...}", h.appUI)
 	h.mux.HandleFunc("/api/apps/{id}/backend/{path...}", h.appBackendProxy)
 	h.mux.HandleFunc("GET /api/code", h.codeStatus)

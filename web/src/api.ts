@@ -935,6 +935,7 @@ export const api = {
   appInstall: async (stage: string, scope: "user" | "system") => localizeApp(await json<AppInfo>("POST", "/api/apps/install", { stage, scope })),
   appRemove: (id: string, scope: string) => json<void>("DELETE", `/api/apps/${q(id)}?scope=${scope}`),
   appFrame: (id: string) => json<{ base: string }>("POST", "/api/du/app-frame", { id }),
+  appLog: (id: string) => json<{ running: boolean; log: string }>("GET", `/api/apps/${q(id)}/log`),
   appIconUrl: (p: { id: string; version: string }) => `/api/apps/${q(p.id)}/icon?v=${q(p.version)}`,
   /** a catalog app's icon, fetched by the server (the page only loads its own images) */
   catalogIconUrl: (c: { id: string; version: string }) => `/api/apps/catalog/icon?id=${q(c.id)}&v=${q(c.version)}`,
