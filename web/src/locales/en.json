@@ -502,7 +502,7 @@
   },
   "alerts": {
     "background": "You'll be notified even when this tab is in the background.",
-    "several": "{count} things need your attention: see Alerts in the menu bar.",
+    "several": "{count} things need your attention",
     "hintSlack": "An incoming webhook address from your Slack workspace.",
     "hintDiscord": "A channel's webhook address, from its Integrations settings.",
     "hintNtfy": "A topic address, such as https://ntfy.sh/your-secret-topic: alerts arrive as push notifications on your phone.",
