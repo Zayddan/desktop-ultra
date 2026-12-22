@@ -227,44 +227,64 @@ scripts/               install / uninstall, signing a release
 
 ## Roadmap
 
-- [x] PAM sign-in, lock screen, desktop = home, menu bar, Dock
-- [x] File manager (browse, drag-and-drop upload, download a file or a folder
-      as a zip, copy/cut/paste, rename, delete)
-- [x] Terminal (xterm.js, login shell, resizing)
-- [x] Text editor
-- [x] Preview: images (zoom, ← →), video, audio, PDF
-- [x] Full code editor: the Code app (code-server, installed separately)
-- [x] systemd services
-- [x] System monitor (CPU, memory, processes)
-- [x] Logs (journalctl)
-- [x] Administrative access through sudo (the Cockpit model), NOPASSWD included
-- [x] Sign-in for SSH key accounts (`desktop-ultra login`)
-- [x] Passkeys (WebAuthn)
-- [x] Users and groups (create, password, disable, administrators, groups)
-- [x] Network (interfaces, traffic, open ports, firewall, host name)
-- [x] Disks (space used, devices)
-- [x] Desktop Ultra's settings in the app (reverse proxy, port, certificate),
-      with automatic rollback when something goes wrong
-- [x] The Apps app and a customizable Dock; added apps (isolated interface +
-      server program, catalog, developer CLI)
-- [x] Files: sidebar sections, folder colors and icons
-- [x] Settings: theme, accent color, your own wallpapers, Dock, clock
-- [x] Desktop widgets (clock, calendar, system, storage, network, services,
-      containers, note); installed apps can provide their own
-- [x] Software updates (check, install all or some, restart) and packages
-      (search, install, remove, with a preview of the dependencies), with apt
-      or dnf, in a systemd unit that survives closing the tab
-- [x] Docker containers: state, live CPU and memory, start/stop, logs, a shell
-      inside, images (pull) and volumes; Compose projects (create, edit the
-      compose file with live checking, deploy); new containers from an image;
-      without the docker group, through administrative access
-- [x] Trash, image thumbnails, search, light/dark theme
-- [x] English and French; apps can translate themselves
-- [ ] Several people signed in at the same time:
-  - [ ] See who else is connected, and since when
-  - [x] No silent overwrite: warn when a file changed on disk since it was
-        opened, before saving over it
-  - [ ] A warning when a file is already open or being edited by someone else
-  - [ ] The same checks for settings, services and Compose projects changed
-        from two sessions
-- [ ] .deb / .rpm packages
+What Desktop Ultra already does is in the [README](README.md#what-you-can-do).
+This is the plan up to 1.0, for one person looking after their own server. It
+has no dates and may change: open an issue to discuss it.
+
+A feature goes in the core only when an app can't do it. The rest is better as
+an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
+
+### 0.6: Safer Apps, Nothing Lost
+
+- [x] An app's program runs in a sandbox, kept to its own data unless it asks
+      for more
+- [x] Container updates: one container, one project or everything
+- [x] Project logs and `.env` in Containers
+- [x] Windows, unsaved text and terminals come back after a reload; a running
+      command goes on until it finishes
+
+### 0.7: Storage
+
+- [ ] Drive health (SMART), with an alert before a drive fails
+- [ ] RAID, ZFS and Btrfs: state and errors, with alerts
+- [ ] Mount and unmount drives, at startup too
+- [ ] Connect to network shares (SMB, NFS)
+
+### 0.8: Everyday Care, and Smartphones
+
+- [ ] Smartphone compatibility:
+  - [ ] Apps fill the screen, with a simple way to switch between them
+  - [ ] Touch: larger targets, long press for the context menu
+  - [ ] A Terminal with the keys a phone keyboard lacks (Esc, Tab, Ctrl,
+        arrows)
+  - [ ] Add to the home screen, like an app
+- [ ] Scheduled Tasks, built in: cron jobs and systemd timers in one list, with
+      their last result, their log and an alert when one fails. Replaces the
+      Cron Jobs app
+- [ ] Create and edit a systemd service, checked before it is saved
+- [ ] Go back to the previous image when a container update goes wrong
+- [ ] Backups, as an app: folders and Docker volumes, to a drive or another
+      server, with restore
+
+### 0.9: Ready for Everyone
+
+- [ ] .deb and .rpm packages
+- [ ] Every release tested on Debian, Ubuntu, Fedora and AlmaLinux, updates
+      from the previous version included
+- [ ] Everything reachable with the keyboard and readable by a screen reader
+- [ ] A security review by someone outside the project
+- [ ] The app API settled, with what 1.0 will keep
+
+### 1.0: Stable
+
+No new features: fixes from 0.9, then a promise.
+
+- [ ] Settings and apps made for 1.0 keep working in every 1.x
+- [ ] No known bug that loses data or locks you out
+- [ ] Guides complete: installing, updating, going back, writing an app
+
+### After 1.0
+
+- [ ] Several people on the same server: who is connected, a warning when
+      someone else is editing the same file, service or project
+- [ ] Rules set by an administrator, such as which apps can be installed
