@@ -1,7 +1,6 @@
 package sysmgr
 
 import (
-	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -180,14 +179,12 @@ func readProc(pid int, btime int64, page uint64) (Process, uint64, bool) {
 }
 
 func bootTime() int64 {
-	f, err := os.Open("/proc/stat")
+	b, err := os.ReadFile("/proc/stat")
 	if err != nil {
 		return 0
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		if v, ok := strings.CutPrefix(sc.Text(), "btime "); ok {
+	for line := range strings.SplitSeq(string(b), "\n") {
+		if v, ok := strings.CutPrefix(line, "btime "); ok {
 			n, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
 			return n
 		}
@@ -196,14 +193,11 @@ func bootTime() int64 {
 }
 
 func cpuTimes() (total, idle uint64, cpus int) {
-	f, err := os.Open("/proc/stat")
+	b, err := os.ReadFile("/proc/stat")
 	if err != nil {
 		return
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		line := sc.Text()
+	for line := range strings.SplitSeq(string(b), "\n") {
 		if strings.HasPrefix(line, "cpu ") {
 			for i, v := range strings.Fields(line)[1:] {
 				n, _ := strconv.ParseUint(v, 10, 64)

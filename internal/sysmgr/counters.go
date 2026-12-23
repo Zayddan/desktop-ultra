@@ -1,7 +1,6 @@
 package sysmgr
 
 import (
-	"bufio"
 	"os"
 	"strconv"
 	"strings"
@@ -82,14 +81,12 @@ func netBytes() (rx, tx uint64) {
 // diskBytes counts whole disks only: partitions, LVM and RAID devices are
 // the same reads and writes again.
 func diskBytes() (read, write uint64) {
-	f, err := os.Open("/proc/diskstats")
+	b, err := os.ReadFile("/proc/diskstats")
 	if err != nil {
 		return
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		fs := strings.Fields(sc.Text())
+	for line := range strings.SplitSeq(string(b), "\n") {
+		fs := strings.Fields(line)
 		if len(fs) < 10 {
 			continue
 		}

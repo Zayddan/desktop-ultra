@@ -1,7 +1,6 @@
 package sysmgr
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"os"
@@ -84,15 +83,13 @@ func TimeZones(ctx context.Context) []string {
 		}
 	}
 	zones := []string{"UTC"}
-	f, err := os.Open(filepath.Join(zoneinfo, "tzdata.zi"))
+	b, err := os.ReadFile(filepath.Join(zoneinfo, "tzdata.zi"))
 	if err != nil {
 		return zones
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
+	for line := range strings.SplitSeq(string(b), "\n") {
 		// "Z Europe/Paris …" is a zone, "L Europe/Paris Europe/Monaco" a link
-		switch fs := strings.Fields(sc.Text()); {
+		switch fs := strings.Fields(line); {
 		case len(fs) >= 2 && fs[0] == "Z":
 			zones = append(zones, fs[1])
 		case len(fs) >= 3 && fs[0] == "L":

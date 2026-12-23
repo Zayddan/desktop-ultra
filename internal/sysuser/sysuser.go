@@ -3,7 +3,6 @@
 package sysuser
 
 import (
-	"bufio"
 	"os"
 	"os/exec"
 	"os/user"
@@ -76,14 +75,12 @@ func lookupShell(name string) string {
 }
 
 func shellFromPasswd(name string) string {
-	f, err := os.Open("/etc/passwd")
+	b, err := os.ReadFile("/etc/passwd")
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		fields := strings.Split(sc.Text(), ":")
+	for line := range strings.SplitSeq(string(b), "\n") {
+		fields := strings.Split(line, ":")
 		if len(fields) >= 7 && fields[0] == name {
 			return fields[6]
 		}

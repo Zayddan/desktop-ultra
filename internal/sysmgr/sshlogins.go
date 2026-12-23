@@ -108,6 +108,9 @@ func SSHLogins(ctx context.Context) (*SSHReport, error) {
 			f.Users = append(f.Users, user)
 		}
 	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("journalctl: %w", err)
+	}
 	for _, f := range byIP {
 		rep.Failures = append(rep.Failures, *f)
 	}

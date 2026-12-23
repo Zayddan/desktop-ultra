@@ -161,6 +161,9 @@ func Journal(ctx context.Context, q JournalQuery) (*JournalResult, error) {
 	}
 	_ = cmd.Process.Kill()
 	_ = cmd.Wait()
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("journalctl: %w", err)
+	}
 
 	msg := stderr.String()
 	if !canReadSystemJournal() || strings.Contains(msg, "insufficient permissions") ||
