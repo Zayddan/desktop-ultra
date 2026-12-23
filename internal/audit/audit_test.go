@@ -34,3 +34,16 @@ func TestRecordRead(t *testing.T) {
 		t.Errorf("after rotation: %+v", all)
 	}
 }
+
+func TestReadPastALongEntry(t *testing.T) {
+	dir := t.TempDir()
+	for _, action := range []string{strings.Repeat("x", 100_000), "after"} {
+		if err := Record(dir, Entry{Kind: Action, Action: action}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := Read(dir, 0)
+	if err != nil || len(all) != 2 || all[0].Action != "after" {
+		t.Fatalf("%d entries, %v", len(all), err)
+	}
+}

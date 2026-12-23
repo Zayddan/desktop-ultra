@@ -7,7 +7,7 @@
 package audit
 
 import (
-	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -80,25 +80,22 @@ func Record(dataDir string, e Entry) error {
 func Read(dataDir string, limit int, kinds ...string) ([]Entry, error) {
 	var all []Entry
 	for _, p := range []string{Path(dataDir) + ".1", Path(dataDir)} {
-		f, err := os.Open(p)
+		b, err := os.ReadFile(p)
 		if os.IsNotExist(err) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 64*1024), 64*1024)
-		for sc.Scan() {
+		for line := range bytes.SplitSeq(b, []byte("\n")) {
 			var e Entry
-			if json.Unmarshal(sc.Bytes(), &e) != nil {
+			if json.Unmarshal(line, &e) != nil {
 				continue
 			}
 			if len(kinds) == 0 || slices.Contains(kinds, e.Kind) {
 				all = append(all, e)
 			}
 		}
-		f.Close()
 	}
 	slices.Reverse(all)
 	if limit > 0 && len(all) > limit {
