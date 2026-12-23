@@ -1,6 +1,7 @@
 package sysmgr
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -110,8 +111,8 @@ Conf nginx (1.26.3-3+deb13u1 Debian:13.2/stable [amd64])
 
 func TestJobProgress(t *testing.T) {
 	j := &PackageJob{Percent: -1}
-	lines := j.readOutput("dlstatus:1:4.5:Retrieving file 1 of 1\npmstatus:dpkg-exec:0:Running dpkg\npmstatus:nano:20:Unpacking nano (amd64)\n")
-	if len(lines) != 1 || lines[0] != "Unpacking nano (amd64)" || j.Percent != 20 || j.Phase != "Unpacking nano (amd64)" {
+	lines := j.readOutput("dlstatus:1:4.5:Retrieving file 1 of 1\npmstatus:dpkg-exec:0:Running dpkg\npmstatus:nano:20:Unpacking nano (amd64)\nUnpacking nano (8.4-1) ...\n")
+	if len(lines) != 1 || lines[0] != "Unpacking nano (8.4-1) ..." || j.Percent != 20 || j.Phase != "Unpacking nano (amd64)" {
 		t.Fatalf("apt: %v %+v", lines, j)
 	}
 	j = &PackageJob{Percent: -1}
@@ -135,6 +136,15 @@ func TestNevraName(t *testing.T) {
 	} {
 		if got := nevraName(in); got != want {
 			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAptKeepsStdoutForPackageScripts(t *testing.T) {
+	for _, kind := range []string{"refresh", "upgrade", "update", "install", "remove"} {
+		argv := jobCommand("apt", kind, []string{"smartmontools"})
+		if !slices.Contains(argv, "APT::Status-Fd=3") || !strings.Contains(argv[2], "3>&1") {
+			t.Errorf("%s: %q", kind, argv)
 		}
 	}
 }
