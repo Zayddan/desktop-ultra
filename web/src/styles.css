@@ -985,6 +985,7 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 .act-head button span { font-size: 10px; margin-left: 3px; }
 .act-charts[hidden] { display: none; }
 .act-span { display: flex; align-items: center; gap: 10px; padding: 12px 14px 0; font-size: 12px; flex: none; }
+.act-temps { margin-left: auto; display: flex; gap: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .act-hist { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .act-hist > .placeholder { grid-column: 1 / -1; min-height: 120px; }
 .act-value small { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--text-3); }
@@ -1221,7 +1222,9 @@ body > :not(#root) { color-scheme: light; }
 .disk-fs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .disk-mount { border: 0; background: none; padding: 0; font-weight: 600; font-size: 13px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .disk-mount:hover { color: var(--accent); }
-.disk-usage-link { align-self: flex-start; }
+.disk-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.disk-startup { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
+.disk-kind { align-self: flex-start; }
 .disks[hidden] { display: none; }
 .du-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 16px; overflow: auto; }
 .du-view > .banner { margin: 0; }
@@ -1241,6 +1244,18 @@ body > :not(#root) { color-scheme: light; }
 .du-bar > span { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: var(--accent); }
 .du-size, .du-share, .du-files { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .du-files { font-size: 12px; }
+/* a drive in trouble comes before everything else */
+.disk-first { order: -1; }
+.disks .disk-smart { margin: 0; }
+.disk-drive-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disk-state { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.disk-command { align-self: flex-start; max-width: 100%; overflow-x: auto; padding: 3px 7px; border-radius: 6px; background: var(--control); font-family: var(--mono); font-size: 11.5px; white-space: nowrap; user-select: text; }
+.disk-work { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.disk-members { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.disk-members li { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.disk-member-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.disk-members .muted { margin-left: auto; font-variant-numeric: tabular-nums; }
+.disk-advice { margin: 0; font-size: 12px; }
 .disk-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
 .disk-none { margin: 0 4px; font-size: 12px; }
 .disk-tree { border-radius: 12px; overflow: hidden; background: var(--titlebar-bg); box-shadow: 0 0 0 var(--hair) var(--separator) inset; }

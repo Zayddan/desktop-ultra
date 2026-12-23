@@ -88,6 +88,8 @@ type server struct {
 	build    string // the page's entry script, see buildInfo
 	history  *monitor.History
 	watcher  *monitor.Watcher
+	drives   *monitor.DriveWatcher
+	pools    *monitor.PoolWatcher
 }
 
 // Run starts the daemon and blocks until SIGINT/SIGTERM.
@@ -162,6 +164,7 @@ func Run(cfg Config) error {
 	mux.HandleFunc("GET /api/build", s.buildInfo)
 	mux.HandleFunc("GET /api/du/history", s.historyGet)
 	mux.HandleFunc("GET /api/du/alerts", s.alertsGet)
+	mux.HandleFunc("GET /api/du/drives", s.drivesGet)
 	mux.HandleFunc("/api/", s.proxy)
 	mux.HandleFunc("POST /api/du/app-frame", s.appFrameURL)
 	mux.HandleFunc("/a/", s.appFiles)
@@ -220,8 +223,12 @@ func Run(cfg Config) error {
 
 	watch, stopWatch := context.WithCancel(context.Background())
 	s.history = monitor.NewHistory(cfg.DataDir)
-	s.watcher = monitor.NewWatcher(cfg.ConfigPath, cfg.DataDir, cfg.PublicURL, s.history)
+	s.drives = monitor.NewDriveWatcher(cfg.DataDir)
+	s.pools = monitor.NewPoolWatcher()
+	s.watcher = monitor.NewWatcher(cfg.ConfigPath, cfg.DataDir, cfg.PublicURL, s.history, s.drives, s.pools)
 	go s.history.Run(watch)
+	go s.drives.Run(watch)
+	go s.pools.Run(watch)
 	go s.watcher.Run(watch)
 	defer func() {
 		stopWatch()

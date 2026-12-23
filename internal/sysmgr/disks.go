@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Disks: mounted file systems (space, inodes) and block devices (lsblk).
@@ -21,6 +23,9 @@ type Filesystem struct {
 	Avail      uint64 `json:"avail"`
 	Inodes     uint64 `json:"inodes"`
 	InodesFree uint64 `json:"inodesFree"`
+	System     bool   `json:"system,omitempty"`  // the server needs it
+	Network    bool   `json:"network,omitempty"` // on another computer
+	Offline    bool   `json:"offline,omitempty"` // ... that doesn't answer
 }
 
 // file systems worth showing (not proc, cgroup, tmpfs…)
@@ -29,6 +34,41 @@ var realFS = map[string]bool{
 	"vfat": true, "exfat": true, "ntfs": true, "ntfs3": true, "fuseblk": true, "hfsplus": true,
 	"nfs": true, "nfs4": true, "cifs": true, "smb3": true, "fuse.sshfs": true, "overlay": true,
 	"9p": true, "virtiofs": true, "iso9660": true, "udf": true, "bcachefs": true,
+}
+
+var networkFS = map[string]bool{"nfs": true, "nfs4": true, "cifs": true, "smb3": true, "fuse.sshfs": true}
+
+var (
+	askingMu sync.Mutex
+	asking   = map[string]bool{}
+)
+
+// statNetwork gives up after a moment: when the other computer is off, the
+// question can hang for minutes. It isn't asked again until it returned.
+func statNetwork(f Filesystem) Filesystem {
+	askingMu.Lock()
+	busy := asking[f.Mount]
+	asking[f.Mount] = true
+	askingMu.Unlock()
+	if busy {
+		f.Offline = true
+		return f
+	}
+	answer := make(chan Filesystem, 1)
+	go func(f Filesystem) {
+		statfs(&f)
+		askingMu.Lock()
+		delete(asking, f.Mount)
+		askingMu.Unlock()
+		answer <- f
+	}(f)
+	select {
+	case f = <-answer:
+		f.Offline = f.Size == 0
+	case <-time.After(2 * time.Second):
+		f.Offline = true
+	}
+	return f
 }
 
 func unescapeMount(s string) string {
@@ -71,19 +111,25 @@ func Filesystems() ([]Filesystem, error) {
 		if seen[key] {
 			continue
 		}
+		f := Filesystem{Device: src, Mount: mnt, Type: fstype, System: SystemMount(mnt), Network: networkFS[fstype]}
 		// a single file mounted in place (containers: /etc/hosts…)
-		if st, err := os.Stat(mnt); err == nil && !st.IsDir() {
+		if f.Network {
+			// it can't be, and asking could hang
+		} else if st, err := os.Stat(mnt); err == nil && !st.IsDir() {
 			continue
 		}
 		seen[key] = true
-		f := Filesystem{Device: src, Mount: mnt, Type: fstype}
 		for _, o := range strings.Split(a[5], ",") {
 			if o == "ro" {
 				f.ReadOnly = true
 			}
 		}
-		statfs(&f)
-		if f.Size == 0 && fstype != "overlay" {
+		if f.Network {
+			f = statNetwork(f)
+		} else {
+			statfs(&f)
+		}
+		if f.Size == 0 && !f.Offline && fstype != "overlay" {
 			continue
 		}
 		out = append(out, f)

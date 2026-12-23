@@ -227,6 +227,19 @@ that way in the systemd unit shows as locked in the app.
 Running the installer again keeps the file (binary update only), unless
 `DU_RECONFIGURE=1` or other `DU_*` variables are set.
 
+## Drives and network shares
+
+In **Disks**, an administrator can mount a drive or connect to a network share
+(SMB, NFS), now and at every startup:
+- startup mounts are lines in `/etc/fstab`. Desktop Ultra only changes the ones
+  it added (they carry the `x-desktop-ultra` option), and keeps a copy of the
+  file from before its first change in `/etc/fstab.before-desktop-ultra`;
+- they always have `nofail`: a missing drive or server doesn't stop the server
+  from starting. **Mount** in Disks brings it back later;
+- SMB shares need `cifs-utils`, NFS ones `nfs-common` (Debian, Ubuntu) or
+  `nfs-utils` (Fedora). The password of an SMB share is kept in
+  `/etc/desktop-ultra/shares`, which only root can read.
+
 ## Alerts and history
 
 Desktop Ultra keeps watching the server when no one is signed in:
@@ -238,6 +251,13 @@ Desktop Ultra keeps watching the server when no one is signed in:
 In **Settings → Alerts**, an administrator chooses what counts as a problem:
 - CPU or memory above a threshold for some minutes (90% for 10 minutes by
   default), a disk more than 90% full;
+- a processor or graphics card that stays at 90 °C for 5 minutes. Virtual
+  machines usually have no sensor; NVIDIA cards need NVIDIA's `nvidia-smi`, or
+  the nouveau driver;
+- a drive that reports errors, wears out or is about to fail. This needs
+  `smartmontools`; drives are read every hour, without waking the ones asleep;
+- a RAID array (mdadm), ZFS pool or Btrfs file system that loses a drive or
+  finds errors;
 - a service that fails; a container that stops on an error, restarts over and
   over or turns unhealthy (one you stop is left alone); a newer image for a
   running container (off by default: the registry is asked every 6 hours);
@@ -358,7 +378,11 @@ The user types their password again, and their worker runs
   administrative action (looking at the journal or the containers doesn't
   count; following a running update does), for this session only.
 - The root process only runs a fixed list of validated operations (systemctl
-  actions, reading the journal, signals…). No arbitrary command.
+  actions, reading the journal, signals…). No arbitrary command on the server;
+  "Open Shell" in Containers does give a shell inside the container.
+- The terminal stays apart: `sudo` typed there still asks for the password,
+  even with access unlocked.
+- Locking doesn't close the container shells already open.
 - Without administrative access, you can already look at the services, your
   own logs and your own processes.
 

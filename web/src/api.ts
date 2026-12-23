@@ -352,6 +352,12 @@ export interface ProcSnapshot {
   processes: Process[];
 }
 
+/** in °C; what the server has no sensor for is missing */
+export interface Temps {
+  cpu?: number;
+  gpus: { name: string; temp: number }[];
+}
+
 export interface AdminStatus {
   unlocked: boolean;
   root: boolean;
@@ -481,6 +487,11 @@ export interface Filesystem {
   avail: number;
   inodes: number;
   inodesFree: number;
+  /** the server needs it: it can't be unmounted */
+  system?: boolean;
+  network?: boolean;
+  /** a network share whose server doesn't answer */
+  offline?: boolean;
 }
 
 export interface UsageItem {
@@ -616,13 +627,13 @@ export interface ServerAlert {
 
 export interface AlertRule {
   on: boolean;
-  /** a percentage, for cpu, memory and disk */
+  /** a percentage for cpu, memory and disk, °C for temp */
   threshold?: number;
-  /** for cpu and memory */
+  /** for cpu, memory and temp */
   minutes?: number;
 }
 
-export type AlertRuleKey = "cpu" | "memory" | "disk" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
+export type AlertRuleKey = "cpu" | "memory" | "temp" | "disk" | "drives" | "pools" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
 export type AlertRules = Record<AlertRuleKey, AlertRule>;
 
 export interface AlertsState {
@@ -631,6 +642,52 @@ export interface AlertsState {
   checkedAt: number;
   rules: AlertRules;
   webhook: WebhookStatus;
+}
+
+/** a physical disk and what it says of its own health (SMART) */
+export interface Drive {
+  path: string;
+  name: string;
+  model?: string;
+  serial?: string;
+  tran?: string;
+  rotational: boolean;
+  size: number;
+  asleep?: boolean;
+  /** missing when the drive never gave it */
+  health?: {
+    state: "ok" | "worn" | "errors" | "failing";
+    temp?: number;
+    hours?: number;
+    /** % of an SSD's rated life */
+    used?: number;
+    badSectors?: number;
+  };
+}
+
+/** what /etc/fstab mounts at startup */
+export interface BootMount {
+  source: string;
+  mount: string;
+  type: string;
+  /** added by Desktop Ultra: only these can be removed */
+  ours: boolean;
+  mounted: boolean;
+}
+
+/** several drives working as one: a RAID array, a ZFS pool or a Btrfs file system */
+export interface Pool {
+  kind: "raid" | "zfs" | "btrfs";
+  name: string;
+  mount?: string;
+  level?: string;
+  size?: number;
+  state: "ok" | "errors" | "degraded" | "failed";
+  action?: "sync" | "rebuild" | "check" | "reshape";
+  progress?: number;
+  /** ZFS: data it couldn't repair */
+  damaged?: number;
+  devices: { name: string; state: "ok" | "failed" | "missing" | "rebuilding" | "spare" | "offline"; errors?: number }[];
 }
 
 export interface BlockDev {
@@ -879,6 +936,7 @@ export const api = {
     }
     return json<JournalResult>("GET", `/api/sys/journal?${p}`);
   },
+  temps: () => json<Temps>("GET", "/api/sys/temps"),
   processes: (all: boolean) => json<ProcSnapshot>("GET", `/api/sys/processes${all ? "?all=1" : ""}`),
   signal: (pid: number, signal: string) => json("POST", `/api/sys/processes/${pid}/signal`, { signal }),
 
@@ -899,7 +957,11 @@ export const api = {
   serverClock: () => json<ServerClock>("GET", "/api/sys/clock"),
   timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),
   setTimeZone: (zone: string) => json<void>("POST", "/api/sys/timezone", { zone }),
-  disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
+  mountDrive: (m: { device: string; mount: string; boot: boolean }) => json<void>("POST", "/api/sys/mounts/drive", m),
+  mountShare: (s: { kind: "smb" | "nfs"; server: string; path: string; user: string; password: string; mount: string; boot: boolean }) => json<void>("POST", "/api/sys/mounts/share", s),
+  mountAction: (action: "mount" | "unmount" | "boot", a: { mount: string; forget?: boolean; boot?: boolean }) => json<void>("POST", `/api/sys/mounts/${action}`, a),
+  drives: () => json<{ drives: Drive[]; installed: boolean; pools: Pool[] }>("GET", "/api/du/drives"),
+  disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[]; boot: BootMount[]; shares: { smb: string; nfs: string } }>("GET", "/api/sys/disks"),
   usage: (path: string, signal?: AbortSignal) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`, undefined, signal),
   history: (span: HistorySpan) => json<HistoryRange>("GET", `/api/du/history?range=${span}`),
   alertsState: () => json<AlertsState>("GET", "/api/du/alerts"),
@@ -1022,11 +1084,12 @@ export const api = {
     });
   },
 
-  terminalUrl(opts: { cols: number; rows: number; cwd?: string; key?: string }) {
+  terminalUrl(opts: { cols: number; rows: number; cwd?: string; key?: string; container?: string }) {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const p = new URLSearchParams({ cols: String(opts.cols), rows: String(opts.rows) });
     if (opts.cwd) p.set("cwd", opts.cwd);
     if (opts.key) p.set("key", opts.key);
+    if (opts.container) p.set("container", opts.container);
     return `${proto}//${location.host}/api/term?${p}`;
   },
 };

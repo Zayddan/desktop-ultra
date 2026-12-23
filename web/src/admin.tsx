@@ -39,11 +39,23 @@ function finish(ok: boolean) {
   w.forEach((f) => f(ok));
 }
 
-/** Ask for the password if needed. Resolves true once unlocked. */
-export function requestAdmin(): Promise<boolean> {
-  if (status().unlocked) return Promise.resolve(true);
+function ask(): Promise<boolean> {
   setDialogOpen(true);
   return new Promise((resolve) => waiting.push(resolve));
+}
+
+/** Ask for the password if needed. Resolves true once unlocked. */
+export function requestAdmin(): Promise<boolean> {
+  return status().unlocked ? Promise.resolve(true) : ask();
+}
+
+/** requestAdmin, for what can't be retried: asks the server first, which may
+ *  have locked access since. */
+export async function ensureAdmin(): Promise<boolean> {
+  // not read back from status(): a signal just set still gives its old value
+  const s = await api.adminStatus().catch(status);
+  setStatus(s);
+  return s.unlocked || ask();
 }
 
 export async function lockAdmin() {
@@ -61,7 +73,7 @@ export async function withAdmin<T>(fn: () => Promise<T>): Promise<T | undefined>
   } catch (e) {
     if (e instanceof ApiError && e.code === "admin_required") {
       setStatus((s) => ({ ...s, unlocked: false }));
-      if (await requestAdmin()) return await fn();
+      if (await ask()) return await fn();
       return undefined;
     }
     throw e;

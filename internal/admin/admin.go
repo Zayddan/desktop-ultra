@@ -237,6 +237,15 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		name := containerName(ctx, a.ID)
 		did(ctx, "container_update", A{"name": name}, "Updated container %s", name)
 		return docker.Update(ctx, a.ID)
+	case "container-shell":
+		var a struct{ ID, TTY string }
+		if err := json.Unmarshal(args, &a); err != nil || !docker.ValidContainerName(a.ID) {
+			return nil, errors.New("bad arguments")
+		}
+		owner, _ := strconv.ParseUint(os.Getenv("SUDO_UID"), 10, 32) // unset: already root
+		name := containerName(ctx, a.ID)
+		did(ctx, "container_shell", A{"name": name}, "Opened a shell in container %s", name)
+		return nil, docker.StartShell(a.ID, a.TTY, uint32(owner))
 	case "compose-job":
 		var a struct {
 			Project docker.ComposeProject
@@ -366,6 +375,40 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		did(ctx, "timezone", A{"zone": a.Zone}, "Set the time zone to %s", a.Zone)
 		return nil, sysmgr.SetTimeZone(ctx, a.Zone)
+	case "mount-drive":
+		var m sysmgr.MountDrive
+		if err := json.Unmarshal(args, &m); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		did(ctx, "drive_mounted", A{"device": m.Device, "mount": m.Mount}, "Mounted %s in %s", m.Device, m.Mount)
+		return nil, sysmgr.Mount(ctx, m)
+	case "mount-share":
+		var s sysmgr.Share
+		if err := json.Unmarshal(args, &s); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		did(ctx, "share_mounted", A{"share": s.Source(), "mount": s.Mount}, "Connected %s in %s", s.Source(), s.Mount)
+		return nil, sysmgr.ConnectShare(ctx, s)
+	case "mount-saved", "unmount", "mount-boot":
+		var a struct {
+			Mount    string
+			Forget   bool
+			Boot     bool
+			UID, GID int
+		}
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		switch op {
+		case "mount-saved":
+			did(ctx, "mounted", A{"mount": a.Mount}, "Mounted %s", a.Mount)
+			return nil, sysmgr.MountSaved(ctx, a.Mount)
+		case "unmount":
+			did(ctx, "unmounted", A{"mount": a.Mount}, "Unmounted %s", a.Mount)
+			return nil, sysmgr.Unmount(ctx, a.Mount, a.Forget)
+		}
+		did(ctx, map[bool]string{true: "mount_boot_on", false: "mount_boot_off"}[a.Boot], A{"mount": a.Mount}, "%s %s at startup", map[bool]string{true: "Mount", false: "Don't mount"}[a.Boot], a.Mount)
+		return nil, sysmgr.SetBoot(ctx, a.Mount, a.Boot, a.UID, a.GID)
 	case "usage":
 		var a struct{ Path string }
 		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) {

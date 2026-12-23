@@ -51,6 +51,8 @@ type Watcher struct {
 	link      string
 	host      string
 	history   *History
+	drives    *DriveWatcher
+	pools     *PoolWatcher
 
 	mu        sync.Mutex
 	current   []Alert
@@ -64,6 +66,7 @@ type Watcher struct {
 	updatesKey string
 	updatesAt  time.Time
 	images     map[string]imageCheck
+	heat       heatWatch
 
 	// what the webhook was told, so a restart doesn't tell it again
 	sent sentState
@@ -78,9 +81,9 @@ type sentState struct {
 
 // NewWatcher reads its settings from beside configPath; link is the address
 // put in messages ("" for none); CPU and memory alerts come from history.
-func NewWatcher(configPath, dataDir, link string, history *History) *Watcher {
+func NewWatcher(configPath, dataDir, link string, history *History, drives *DriveWatcher, pools *PoolWatcher) *Watcher {
 	host, _ := os.Hostname()
-	w := &Watcher{kick: make(chan struct{}, 1), path: FilePath(configPath), statePath: filepath.Join(dataDir, "alerts-sent.json"), link: link, host: host, history: history, rules: DefaultRules()}
+	w := &Watcher{kick: make(chan struct{}, 1), path: FilePath(configPath), statePath: filepath.Join(dataDir, "alerts-sent.json"), link: link, host: host, history: history, drives: drives, pools: pools, heat: heatWatch{}, rules: DefaultRules()}
 	if b, err := os.ReadFile(w.statePath); err == nil {
 		json.Unmarshal(b, &w.sent)
 	}
@@ -192,10 +195,22 @@ func (w *Watcher) check(ctx context.Context) {
 			next = append(next, a)
 		}
 	}
+	if rules.Temp.On {
+		next = append(next, w.heat.alerts(sysmgr.ReadTemps(ctx), rules.Temp, now)...)
+	} else {
+		clear(w.heat)
+	}
 	if rules.Disk.On {
 		if fss, err := sysmgr.Filesystems(); err == nil {
 			next = append(next, diskAlerts(fss, rules.Disk.Threshold)...)
 		}
+	}
+	if rules.Drives.On && w.drives != nil {
+		list, _ := w.drives.Current()
+		next = append(next, driveAlerts(list)...)
+	}
+	if rules.Pools.On && w.pools != nil {
+		next = append(next, poolAlerts(w.pools.Current())...)
 	}
 	if rules.Services.On {
 		if svcs, err := sysmgr.ListServices(ctx); err == nil {
@@ -355,7 +370,7 @@ func (w *Watcher) deliver(ctx context.Context) {
 	var gone []string
 	for id, text := range sent.IDs {
 		// a kind of alert turned off isn't resolved
-		if !now[id] && rules.rule(id).On {
+		if !now[id] && rules.rule(id).On && !w.unsure(id) {
 			gone = append(gone, text)
 		}
 	}
@@ -381,7 +396,7 @@ func (w *Watcher) deliver(ctx context.Context) {
 		}
 		if err == nil {
 			for id := range ids {
-				if !now[id] {
+				if !now[id] && !w.unsure(id) {
 					delete(ids, id)
 				}
 			}
@@ -444,4 +459,13 @@ func (w *Watcher) resolved(texts []string, lang string) Message {
 	}
 	m.Text = say(lang, "msg.resolvedMany", "No longer a problem:", nil) + "\n" + strings.Join(lines, "\n")
 	return m
+}
+
+// unsure: just after a restart, an alert sent before may be missing only
+// because its problem wasn't looked at for long enough yet.
+func (w *Watcher) unsure(id string) bool {
+	if _, hot := w.heat[id]; hot {
+		return true
+	}
+	return strings.HasPrefix(id, "pool:") && w.pools != nil && !w.pools.ready()
 }

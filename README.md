@@ -42,7 +42,10 @@ Linux accounts, and it uses about 25 MB of memory.
 - **Services** and **Logs**: start and stop systemd services, and watch their logs live.
 - **Software Update** and **Packages**: install updates and software with apt or dnf, no command to type.
 - **Activity**, **Disks**, **Network**, **Users & Groups**, with desktop widgets for them.
-- See **what fills a disk**, folder by folder.
+- See the **CPU and GPU temperature**, and get an alert when the server overheats.
+- See **what fills a disk**, folder by folder, and get an alert **before a drive fails**.
+- **Mount drives** and connect to **network shares** (SMB, NFS), at startup too.
+- Check your **RAID, ZFS and Btrfs** at a glance: failed drives, errors and rebuilds, with alerts.
 - Open or close ports in the **firewall** (ufw, firewalld).
 
 **Docker**
@@ -55,7 +58,7 @@ Linux accounts, and it uses about 25 MB of memory.
 **Stay informed**
 
 - A week of **activity history**.
-- **Alerts** you choose (CPU, disks, services, containers, updates), sent to Slack, Discord, ntfy or any webhook, even when no one is signed in.
+- **Alerts** you choose (CPU, temperature, disks, services, containers, updates), sent to Slack, Discord, ntfy or any webhook, even when no one is signed in.
 - A record of **who signed in** (SSH too) and **what was done** with admin rights.
 
 **Make it yours**

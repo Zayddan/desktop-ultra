@@ -46,6 +46,8 @@ interface RuleInfo {
   hint: string;
   thresholds?: number[];
   minutes?: number[];
+  /** of the thresholds, % when missing */
+  unit?: string;
 }
 
 const SECTIONS: { title: string; rules: RuleInfo[] }[] = [
@@ -54,7 +56,10 @@ const SECTIONS: { title: string; rules: RuleInfo[] }[] = [
     rules: [
       { key: "cpu", title: t("alerts.cpu"), hint: t("alerts.cpuHint"), thresholds: [70, 80, 90, 95], minutes: [5, 10, 15, 30, 60] },
       { key: "memory", title: t("alerts.memory"), hint: t("alerts.memoryHint"), thresholds: [70, 80, 90, 95], minutes: [5, 10, 15, 30, 60] },
+      { key: "temp", title: t("alerts.temp"), hint: t("alerts.tempHint"), thresholds: [70, 75, 80, 85, 90, 95], minutes: [5, 10, 15, 30], unit: " °C" },
       { key: "disk", title: t("alerts.disk"), hint: t("alerts.diskHint"), thresholds: [80, 85, 90, 95] },
+      { key: "drives", title: t("alerts.drive"), hint: t("alerts.driveHint") },
+      { key: "pools", title: t("alerts.pool"), hint: t("alerts.poolHint") },
     ],
   },
   {
@@ -79,7 +84,7 @@ const SECTIONS: { title: string; rules: RuleInfo[] }[] = [
 function ruleOf(id: string): AlertRuleKey {
   if (id === "updates:security") return "security";
   if (id === "updates:reboot") return "reboot";
-  const map: Record<string, AlertRuleKey> = { cpu: "cpu", memory: "memory", disk: "disk", service: "services", container: "containers", image: "images", updates: "updates" };
+  const map: Record<string, AlertRuleKey> = { cpu: "cpu", memory: "memory", temp: "temp", disk: "disk", drive: "drives", pool: "pools", service: "services", container: "containers", image: "images", updates: "updates" };
   return map[id.split(":")[0]] ?? "services";
 }
 
@@ -248,7 +253,7 @@ function RuleRow(props: { info: RuleInfo; rule: AlertRule | undefined; firing: n
         <Show when={on() && props.info.thresholds}>
           <div class="al-params">
             <span>{props.info.key === "disk" ? t("alerts.whenMore") : t("alerts.above")}</span>
-            <Pick value={props.rule?.threshold ?? 90} options={props.info.thresholds!} label={(v) => `${v}%`} onChange={(v) => props.onChange({ threshold: v })} />
+            <Pick value={props.rule?.threshold ?? 90} options={props.info.thresholds!} label={(v) => `${v}${props.info.unit ?? "%"}`} onChange={(v) => props.onChange({ threshold: v })} />
             <Show when={props.info.minutes} fallback={<span>{t("alerts.full")}</span>}>
               <span>{t("alerts.for")}</span>
               <Pick value={props.rule?.minutes ?? 10} options={props.info.minutes!} label={(v) => (v === 60 ? t("server.hours", { count: 1 }) : t("server.minutes", { count: v }))} onChange={(v) => props.onChange({ minutes: v })} />

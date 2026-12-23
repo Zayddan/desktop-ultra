@@ -180,7 +180,7 @@ func (h *handler) disks(w http.ResponseWriter, r *http.Request) {
 		sysErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"filesystems": fs, "devices": sysmgr.BlockDevices(r.Context())})
+	writeJSON(w, http.StatusOK, map[string]any{"filesystems": fs, "devices": sysmgr.BlockDevices(r.Context()), "boot": sysmgr.BootMounts(), "shares": sysmgr.ShareHelpers()})
 }
 
 // usage counts as root when administrative access is unlocked, so that

@@ -25,7 +25,7 @@ import {
   type LogLine,
   type RunSpec,
 } from "../api";
-import { requestAdmin, withAdmin } from "../admin";
+import { ensureAdmin, requestAdmin, withAdmin } from "../admin";
 import { homeDir } from "../state";
 import { Field, Sheet, TextInput, errText } from "../ui/form";
 import { ContainersAppIcon, IconBox, IconCheck, IconChevronDown, IconCylinder, IconLayers, IconLock, IconPlay, IconPlus, IconSearch, IconStack, IconStop, IconWarning } from "../ui/icons";
@@ -57,7 +57,6 @@ interface Project {
 const isUp = (c: Container) => c.state === "running" || c.state === "restarting" || c.state === "paused";
 const shortId = (id: string) => id.replace(/^sha256:/, "").slice(0, 12);
 const pct = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
-const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const PROJECT_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
 function dot(c: { state: string; health?: string }) {
@@ -387,11 +386,9 @@ export default function Containers(props: { win: WinState }) {
     }
   }
 
-  function shell(c: Container) {
-    if (!SAFE_NAME.test(c.name)) return;
-    // bash when the image has it; sudo asks for the password in the terminal
-    const sudo = info()?.access === "direct" ? "" : "sudo ";
-    launch("terminal", { run: `exec ${sudo}docker exec -it ${c.name} sh -c 'command -v bash >/dev/null && exec bash || exec sh'` });
+  async function shell(c: Container) {
+    if (info()?.access !== "direct" && !(await ensureAdmin())) return;
+    launch("terminal", { container: c.name });
   }
 
   const ctx: Ctx = {
