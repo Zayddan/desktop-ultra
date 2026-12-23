@@ -143,6 +143,16 @@ Sign-in:
 
 If you like the project, a star helps a lot.
 
+## How AI Is Used
+
+AI wrote a large part of the code. The direction is mine: I decide what gets
+built and how it should work, and I make the main technical choices. I also try
+new versions on my own server, and sign every release myself.
+
+Automated tests run before each release, but nobody outside the project has
+reviewed its security yet. That review is planned before 1.0 (see the
+[roadmap](CONTRIBUTING.md#roadmap)).
+
 ## Help and Ideas
 
 Found a bug or have an idea? Open an
