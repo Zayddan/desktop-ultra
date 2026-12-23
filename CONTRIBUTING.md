@@ -245,7 +245,7 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
 
 ### 0.7: Storage
 
-- [ ] Drive health (SMART), with an alert before a drive fails
+- [x] Drive health (SMART), with an alert before a drive fails
 - [ ] RAID, ZFS and Btrfs: state and errors, with alerts
 - [ ] Mount and unmount drives, at startup too
 - [ ] Connect to network shares (SMB, NFS)

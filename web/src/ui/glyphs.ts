@@ -3,6 +3,7 @@ export const G = {
   cpu: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
   memory: "M3 8h18v8H3zM7 16v3M12 16v3M17 16v3M7 11v2M11 11v2M15 11v2",
   disk: "M4 6h16v12H4zM4 14h16M16.5 16.5h.01",
+  drives: "M4 6h16v12H4zM6.5 12h3l1.5-3 2.5 6 1.5-3h2.5",
   services: "M12 8a4 4 0 1 0 .01 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
   containers: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
   images: "M12 4v10M8 10l4 4 4-4M5 19h14",

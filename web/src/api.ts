@@ -622,7 +622,7 @@ export interface AlertRule {
   minutes?: number;
 }
 
-export type AlertRuleKey = "cpu" | "memory" | "disk" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
+export type AlertRuleKey = "cpu" | "memory" | "disk" | "drives" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
 export type AlertRules = Record<AlertRuleKey, AlertRule>;
 
 export interface AlertsState {
@@ -631,6 +631,27 @@ export interface AlertsState {
   checkedAt: number;
   rules: AlertRules;
   webhook: WebhookStatus;
+}
+
+/** a physical disk and what it says of its own health (SMART) */
+export interface Drive {
+  path: string;
+  name: string;
+  model?: string;
+  serial?: string;
+  tran?: string;
+  rotational: boolean;
+  size: number;
+  asleep?: boolean;
+  /** missing when the drive never gave it */
+  health?: {
+    state: "ok" | "worn" | "errors" | "failing";
+    temp?: number;
+    hours?: number;
+    /** % of an SSD's rated life */
+    used?: number;
+    badSectors?: number;
+  };
 }
 
 export interface BlockDev {
@@ -899,6 +920,7 @@ export const api = {
   serverClock: () => json<ServerClock>("GET", "/api/sys/clock"),
   timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),
   setTimeZone: (zone: string) => json<void>("POST", "/api/sys/timezone", { zone }),
+  drives: () => json<{ drives: Drive[]; installed: boolean }>("GET", "/api/du/drives"),
   disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
   usage: (path: string, signal?: AbortSignal) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`, undefined, signal),
   history: (span: HistorySpan) => json<HistoryRange>("GET", `/api/du/history?range=${span}`),

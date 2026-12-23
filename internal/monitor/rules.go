@@ -21,6 +21,7 @@ type Rules struct {
 	CPU        Rule `json:"cpu"`
 	Memory     Rule `json:"memory"`
 	Disk       Rule `json:"disk"`
+	Drives     Rule `json:"drives"`
 	Services   Rule `json:"services"`
 	Containers Rule `json:"containers"`
 	Images     Rule `json:"images"`
@@ -34,6 +35,7 @@ func DefaultRules() Rules {
 		CPU:        Rule{On: true, Threshold: 90, Minutes: 10},
 		Memory:     Rule{On: true, Threshold: 90, Minutes: 10},
 		Disk:       Rule{On: true, Threshold: 90},
+		Drives:     Rule{On: true},
 		Services:   Rule{On: true},
 		Containers: Rule{On: true},
 		Images:     Rule{On: false},
@@ -67,6 +69,8 @@ func (r Rules) rule(id string) Rule {
 		return r.Memory
 	case "disk":
 		return r.Disk
+	case "drive":
+		return r.Drives
 	case "service":
 		return r.Services
 	case "container":

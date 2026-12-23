@@ -1241,6 +1241,12 @@ body > :not(#root) { color-scheme: light; }
 .du-bar > span { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: var(--accent); }
 .du-size, .du-share, .du-files { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .du-files { font-size: 12px; }
+/* a drive in trouble comes before everything else */
+.disk-first { order: -1; }
+.disks .disk-smart { margin: 0; }
+.disk-drive-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disk-state { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.disk-advice { margin: 0; font-size: 12px; }
 .disk-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
 .disk-none { margin: 0 4px; font-size: 12px; }
 .disk-tree { border-radius: 12px; overflow: hidden; background: var(--titlebar-bg); box-shadow: 0 0 0 var(--hair) var(--separator) inset; }

@@ -238,6 +238,8 @@ Desktop Ultra keeps watching the server when no one is signed in:
 In **Settings → Alerts**, an administrator chooses what counts as a problem:
 - CPU or memory above a threshold for some minutes (90% for 10 minutes by
   default), a disk more than 90% full;
+- a drive that reports errors, wears out or is about to fail. This needs
+  `smartmontools`; drives are read every hour, without waking the ones asleep;
 - a service that fails; a container that stops on an error, restarts over and
   over or turns unhealthy (one you stop is left alone); a newer image for a
   running container (off by default: the registry is asked every 6 hours);

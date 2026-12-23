@@ -519,6 +519,8 @@
     "memoryHint": "Programs use most of the memory.",
     "disk": "Disk filling up",
     "diskHint": "A disk or partition is nearly full.",
+    "drive": "A drive is failing",
+    "driveHint": "A drive reports errors, wears out or says it will fail soon.",
     "servicesContainers": "Services and containers",
     "service": "A service fails",
     "serviceHint": "A systemd service crashes or can't start.",
@@ -1028,6 +1030,36 @@
     }
   },
   "disks": {
+    "health": "Drive health",
+    "needSmart": "Install smartmontools to read the health of your drives.",
+    "findSmart": "Find It in Packages…",
+    "asleep": "Asleep",
+    "temperature": "Temperature",
+    "poweredOn": "Powered on for",
+    "lifeUsed": "Life used",
+    "badSectors": "Bad sectors",
+    "dataErrors": "Data errors",
+    "serial": "Serial number",
+    "days": {
+      "one": "{count} day",
+      "other": "{count} days"
+    },
+    "years": {
+      "one": "{count} year",
+      "other": "{count} years"
+    },
+    "state": {
+      "ok": "Healthy",
+      "worn": "Worn out",
+      "errors": "Errors",
+      "failing": "Failing",
+      "unknown": "Unknown"
+    },
+    "advice": {
+      "worn": "This drive is near the end of its rated life. Plan to replace it.",
+      "errors": "Some data couldn't be read or had to be moved. Keep a backup, and replace the drive if the number grows.",
+      "failing": "Back up its data now, then replace the drive."
+    },
     "partition": "Partition",
     "lvm": "LVM volume",
     "encrypted": "Encrypted",
@@ -2020,6 +2052,9 @@
     "cpu_high": "CPU at {pct}% for {minutes} minutes",
     "memory_high": "Memory {pct}% used for {minutes} minutes",
     "disk_full": "“{mount}” is {pct}% full",
+    "drive_failing": "Drive “{name}” is failing: back up its data now",
+    "drive_errors": "Drive “{name}” has errors",
+    "drive_worn": "Drive “{name}” is worn out",
     "updates_all": {
       "one": "{count} update to install",
       "other": "{count} updates to install"

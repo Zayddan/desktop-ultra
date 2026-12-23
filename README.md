@@ -42,7 +42,7 @@ Linux accounts, and it uses about 25 MB of memory.
 - **Services** and **Logs**: start and stop systemd services, and watch their logs live.
 - **Software Update** and **Packages**: install updates and software with apt or dnf, no command to type.
 - **Activity**, **Disks**, **Network**, **Users & Groups**, with desktop widgets for them.
-- See **what fills a disk**, folder by folder.
+- See **what fills a disk**, folder by folder, and get an alert **before a drive fails**.
 - Open or close ports in the **firewall** (ufw, firewalld).
 
 **Docker**

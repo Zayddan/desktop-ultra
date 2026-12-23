@@ -561,6 +561,8 @@
     "memoryHint": "Les programmes utilisent presque toute la mémoire.",
     "disk": "Disque presque plein",
     "diskHint": "Un disque ou une partition est presque plein.",
+    "drive": "Un disque lâche",
+    "driveHint": "Un disque signale des erreurs, s'use ou annonce une panne proche.",
     "servicesContainers": "Services et conteneurs",
     "service": "Un service échoue",
     "serviceHint": "Un service systemd plante ou ne démarre pas.",
@@ -1031,6 +1033,36 @@
     }
   },
   "disks": {
+    "health": "Santé des disques",
+    "needSmart": "Installez smartmontools pour lire la santé de vos disques.",
+    "findSmart": "Le trouver dans Paquets…",
+    "asleep": "En veille",
+    "temperature": "Température",
+    "poweredOn": "Allumé pendant",
+    "lifeUsed": "Durée de vie utilisée",
+    "badSectors": "Secteurs défectueux",
+    "dataErrors": "Erreurs de données",
+    "serial": "Numéro de série",
+    "days": {
+      "one": "{count} jour",
+      "other": "{count} jours"
+    },
+    "years": {
+      "one": "{count} an",
+      "other": "{count} ans"
+    },
+    "state": {
+      "ok": "En bon état",
+      "worn": "Usé",
+      "errors": "Erreurs",
+      "failing": "En train de lâcher",
+      "unknown": "Inconnu"
+    },
+    "advice": {
+      "worn": "Ce disque approche de la fin de sa durée de vie. Prévoyez de le remplacer.",
+      "errors": "Des données n'ont pas pu être lues ou ont dû être déplacées. Gardez une sauvegarde, et remplacez le disque si le nombre augmente.",
+      "failing": "Sauvegardez ses données maintenant, puis remplacez le disque."
+    },
     "partition": "Partition",
     "lvm": "Volume LVM",
     "encrypted": "Chiffré",
@@ -2026,6 +2058,9 @@
     "cpu_high": "CPU à {pct} % depuis {minutes} minutes",
     "memory_high": "Mémoire utilisée à {pct} % depuis {minutes} minutes",
     "disk_full": "« {mount} » est plein à {pct} %",
+    "drive_failing": "Le disque « {name} » est en train de lâcher : sauvegardez ses données maintenant",
+    "drive_errors": "Le disque « {name} » a des erreurs",
+    "drive_worn": "Le disque « {name} » est usé",
     "updates_all": {
       "one": "{count} mise à jour à installer",
       "other": "{count} mises à jour à installer"

@@ -1,14 +1,15 @@
 // Disks: mounted filesystems with their usage, and the block devices
-// (disks, partitions, LVM, RAID…) behind them, and what takes space on each.
+// (disks, partitions, LVM, RAID…) behind them, the drives' health, and what
+// takes space on each.
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
-import { api, formatSize, type BlockDev, type Filesystem } from "../api";
+import { api, formatSize, type BlockDev, type Drive, type Filesystem } from "../api";
 import { errText } from "../ui/form";
 import { launch } from "./registry";
 import { Toolbar } from "../ui/frame";
 import { useMenus } from "../wm/menus";
 import type { WinState } from "../wm/store";
 import { DiskUsage } from "./DiskUsage";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
 
 const pct = (f: Filesystem) => (f.size ? Math.round(((f.size - f.avail) / f.size) * 100) : 0);
 const level = (p: number) => (p >= 90 ? "crit" : p >= 75 ? "warn" : "");
@@ -31,6 +32,8 @@ function describe(d: BlockDev) {
 export default function Disks(props: { win: WinState }) {
   const [fs, setFs] = createSignal<Filesystem[]>([]);
   const [devs, setDevs] = createSignal<BlockDev[]>([]);
+  const [drives, setDrives] = createSignal<Drive[]>([]);
+  const [smart, setSmart] = createSignal(true);
   const [error, setError] = createSignal("");
   const [loaded, setLoaded] = createSignal(false);
   const [usageOf, setUsageOf] = createSignal<string | null>(null);
@@ -45,9 +48,11 @@ export default function Disks(props: { win: WinState }) {
 
   async function load() {
     try {
-      const d = await api.disks();
+      const [d, h] = await Promise.all([api.disks(), api.drives()]);
       setFs(d.filesystems);
       setDevs(d.devices);
+      setDrives(h.drives);
+      setSmart(h.installed);
       setError("");
     } catch (e) {
       setError(errText(e));
@@ -128,6 +133,25 @@ export default function Disks(props: { win: WinState }) {
         </div>
       </section>
 
+      <Show when={drives().length}>
+        <section class={["disk-section", { "disk-first": drives().some((d) => d.health && d.health.state !== "ok") }]}>
+          <h3 class="pref-title">{t("disks.health")}</h3>
+          <Show when={!smart()}>
+            <div class="banner disk-smart">
+              <span>{t("disks.needSmart")}</span>
+              <button class="btn btn-small" onClick={() => launch("packages", { query: "smartmontools" })}>
+                {t("disks.findSmart")}
+              </button>
+            </div>
+          </Show>
+          <div class="disk-fs">
+            <For each={drives()} keyed={(d) => d.path}>
+              {(d) => <DriveCard drive={d()} />}
+            </For>
+          </div>
+        </section>
+      </Show>
+
       <section class="disk-section">
         <h3 class="pref-title">{t("disks.devices")}</h3>
         <Show when={devs().length} fallback={<p class="muted disk-none">{loaded() ? t("disks.noDevices") : t("common.loading")}</p>}>
@@ -140,6 +164,61 @@ export default function Disks(props: { win: WinState }) {
       </section>
     </div>
     </div>
+  );
+}
+
+const TONE = { ok: "ok", worn: "warn", errors: "warn", failing: "err" };
+
+function poweredOn(hours: number) {
+  if (hours < 48) return t("server.hours", { count: hours });
+  const days = Math.floor(hours / 24);
+  return days < 730 ? t("disks.days", { count: days }) : t("disks.years", { count: Math.floor(days / 365) });
+}
+
+function DriveCard(props: { drive: Drive }) {
+  const h = () => props.drive.health;
+  const facts = () => {
+    const x = h();
+    const out: [string, string][] = [];
+    if (x?.temp != null) out.push([t("disks.temperature"), `${x.temp} °C`]);
+    if (x?.hours != null) out.push([t("disks.poweredOn"), poweredOn(x.hours)]);
+    if (x?.used != null) out.push([t("disks.lifeUsed"), `${x.used}%`]);
+    if (x?.badSectors != null) out.push([t(props.drive.tran === "nvme" ? "disks.dataErrors" : "disks.badSectors"), x.badSectors.toLocaleString(locale())]);
+    if (props.drive.serial) out.push([t("disks.serial"), props.drive.serial]);
+    return out;
+  };
+  return (
+    <article class="disk-card">
+      <header>
+        <strong class="disk-drive-name" title={props.drive.model || props.drive.name}>{props.drive.model || props.drive.name}</strong>
+        <span class="toolbar-spacer" />
+        <Show when={props.drive.asleep}>
+          <span class="badge">{t("disks.asleep")}</span>
+        </Show>
+        <span class="disk-state">
+          <span class={["dot", h() ? TONE[h()!.state] : ""]} />
+          {t(`disks.state.${h()?.state ?? "unknown"}`)}
+        </span>
+      </header>
+      <div class="net-meta muted">
+        {[props.drive.name, TRAN[props.drive.tran ?? ""] ?? props.drive.tran?.toUpperCase(), props.drive.rotational ? "HDD" : "SSD", formatSize(props.drive.size)].filter(Boolean).join(" · ")}
+      </div>
+      <Show when={h() && h()!.state !== "ok"}>
+        <p class="disk-advice">{t(`disks.advice.${h()!.state}`)}</p>
+      </Show>
+      <Show when={facts().length}>
+        <dl class="kv">
+          <For each={facts()} keyed={(f) => f[0]}>
+            {(f) => (
+              <>
+                <dt>{f()[0]}</dt>
+                <dd>{f()[1]}</dd>
+              </>
+            )}
+          </For>
+        </dl>
+      </Show>
+    </article>
   );
 }
 

@@ -51,6 +51,7 @@ type Watcher struct {
 	link      string
 	host      string
 	history   *History
+	drives    *DriveWatcher
 
 	mu        sync.Mutex
 	current   []Alert
@@ -78,9 +79,9 @@ type sentState struct {
 
 // NewWatcher reads its settings from beside configPath; link is the address
 // put in messages ("" for none); CPU and memory alerts come from history.
-func NewWatcher(configPath, dataDir, link string, history *History) *Watcher {
+func NewWatcher(configPath, dataDir, link string, history *History, drives *DriveWatcher) *Watcher {
 	host, _ := os.Hostname()
-	w := &Watcher{kick: make(chan struct{}, 1), path: FilePath(configPath), statePath: filepath.Join(dataDir, "alerts-sent.json"), link: link, host: host, history: history, rules: DefaultRules()}
+	w := &Watcher{kick: make(chan struct{}, 1), path: FilePath(configPath), statePath: filepath.Join(dataDir, "alerts-sent.json"), link: link, host: host, history: history, drives: drives, rules: DefaultRules()}
 	if b, err := os.ReadFile(w.statePath); err == nil {
 		json.Unmarshal(b, &w.sent)
 	}
@@ -196,6 +197,10 @@ func (w *Watcher) check(ctx context.Context) {
 		if fss, err := sysmgr.Filesystems(); err == nil {
 			next = append(next, diskAlerts(fss, rules.Disk.Threshold)...)
 		}
+	}
+	if rules.Drives.On && w.drives != nil {
+		list, _ := w.drives.Current()
+		next = append(next, driveAlerts(list)...)
 	}
 	if rules.Services.On {
 		if svcs, err := sysmgr.ListServices(ctx); err == nil {

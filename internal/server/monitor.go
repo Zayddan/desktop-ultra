@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"desktop-ultra/internal/monitor"
+	"desktop-ultra/internal/sysmgr"
 )
 
 func (s *server) historyGet(w http.ResponseWriter, r *http.Request) {
@@ -35,4 +36,19 @@ func (s *server) alertsGet(w http.ResponseWriter, r *http.Request) {
 		checkedAt = at.UnixMilli()
 	}
 	writeJSON(w, map[string]any{"alerts": list, "checked": !at.IsZero(), "checkedAt": checkedAt, "rules": s.watcher.Rules(), "webhook": s.watcher.Status()})
+}
+
+// drivesGet: the drives' last known health. Reading it needs root, which the
+// daemon has and the session's worker doesn't.
+func (s *server) drivesGet(w http.ResponseWriter, r *http.Request) {
+	if s.current(r) == nil {
+		apiErr(w, http.StatusUnauthorized, "not_signed_in", "not logged in")
+		return
+	}
+	s.drives.Refresh()
+	list, installed := s.drives.Current()
+	if list == nil {
+		list = []sysmgr.Drive{}
+	}
+	writeJSON(w, map[string]any{"drives": list, "installed": installed})
 }
