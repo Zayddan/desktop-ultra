@@ -1,8 +1,8 @@
 // Disks: mounted filesystems with their usage, and the block devices
-// (disks, partitions, LVM, RAID…) behind them, the drives' health, and what
-// takes space on each.
+// (disks, partitions, LVM, RAID…) behind them, the pools' and drives'
+// health, and what takes space on each.
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
-import { api, formatSize, type BlockDev, type Drive, type Filesystem } from "../api";
+import { api, formatSize, type BlockDev, type Drive, type Filesystem, type Pool } from "../api";
 import { errText } from "../ui/form";
 import { launch } from "./registry";
 import { Toolbar } from "../ui/frame";
@@ -33,6 +33,7 @@ export default function Disks(props: { win: WinState }) {
   const [fs, setFs] = createSignal<Filesystem[]>([]);
   const [devs, setDevs] = createSignal<BlockDev[]>([]);
   const [drives, setDrives] = createSignal<Drive[]>([]);
+  const [pools, setPools] = createSignal<Pool[]>([]);
   const [smart, setSmart] = createSignal(true);
   const [error, setError] = createSignal("");
   const [loaded, setLoaded] = createSignal(false);
@@ -53,6 +54,7 @@ export default function Disks(props: { win: WinState }) {
       setDevs(d.devices);
       setDrives(h.drives);
       setSmart(h.installed);
+      setPools(h.pools);
       setError("");
     } catch (e) {
       setError(errText(e));
@@ -132,6 +134,17 @@ export default function Disks(props: { win: WinState }) {
           </Show>
         </div>
       </section>
+
+      <Show when={pools().length}>
+        <section class={["disk-section", { "disk-first": pools().some((p) => p.state !== "ok") }]}>
+          <h3 class="pref-title">{t("disks.pools")}</h3>
+          <div class="disk-fs">
+            <For each={pools()} keyed={(p) => p.kind + p.name}>
+              {(p) => <PoolCard pool={p()} />}
+            </For>
+          </div>
+        </section>
+      </Show>
 
       <Show when={drives().length}>
         <section class={["disk-section", { "disk-first": drives().some((d) => d.health && d.health.state !== "ok") }]}>
@@ -218,6 +231,81 @@ function DriveCard(props: { drive: Drive }) {
           </For>
         </dl>
       </Show>
+    </article>
+  );
+}
+
+const KIND = { raid: "Linux RAID", zfs: "ZFS", btrfs: "Btrfs" };
+const POOL_TONE = { ok: "ok", errors: "warn", degraded: "err", failed: "err" };
+const MEMBER_TONE = { ok: "ok", failed: "err", missing: "err", rebuilding: "warn", spare: "", offline: "" };
+
+function levelName(level: string) {
+  const raid = /^raid(z?)(\w*)$/.exec(level);
+  if (raid) return raid[1] ? `RAID-Z${raid[2] || 1}` : `RAID ${raid[2]}`;
+  if (level === "mirror") return t("disks.mirror");
+  if (level.startsWith("draid")) return "dRAID";
+  return t("disks.noRedundancy");
+}
+
+function PoolCard(props: { pool: Pool }) {
+  const p = () => props.pool;
+  const advice = () => {
+    if (p().state === "ok") return "";
+    if (p().state === "degraded" && p().action === "rebuild") return t("disks.poolAdvice.rebuilding");
+    if (p().state === "errors" && p().damaged) return t("disks.poolAdvice.damaged");
+    return t(`disks.poolAdvice.${p().state}`);
+  };
+  /** what to run in a terminal next */
+  const command = () => {
+    if (p().state !== "errors" || p().kind === "raid") return "";
+    if (p().damaged) return `sudo zpool status -v ${p().name}`;
+    return p().kind === "zfs" ? `sudo zpool clear ${p().name}` : `sudo btrfs device stats -z ${/^[\w./-]+$/.test(p().mount ?? "") ? p().mount : `'${p().mount}'`}`;
+  };
+  return (
+    <article class="disk-card">
+      <header>
+        <strong class="disk-drive-name" title={p().name}>{p().name}</strong>
+        <span class="toolbar-spacer" />
+        <span class="disk-state">
+          <span class={["dot", POOL_TONE[p().state]]} />
+          {t(`disks.poolState.${p().state}`)}
+        </span>
+      </header>
+      <div class="net-meta muted">
+        {[KIND[p().kind], p().level && levelName(p().level!), p().size && formatSize(p().size!)].filter(Boolean).join(" · ")}
+      </div>
+      <Show when={advice()}>
+        <p class="disk-advice">{advice()}</p>
+      </Show>
+      <Show when={command()}>
+        <code class="disk-command">{command()}</code>
+      </Show>
+      <Show when={p().action}>
+        <div class="disk-work">
+          <span>
+            {t(`disks.action.${p().action}`)}
+            {p().progress != null ? ` · ${Math.floor(p().progress!)}%` : ""}
+          </span>
+          <Show when={p().progress != null}>
+            <div class="meter" role="meter" aria-valuenow={Math.floor(p().progress!)} aria-valuemin={0} aria-valuemax={100} aria-label={t(`disks.action.${p().action}`)}>
+              <div class="meter-fill" style={{ width: `${p().progress}%` }} />
+            </div>
+          </Show>
+        </div>
+      </Show>
+      <ul class="disk-members">
+        <For each={p().devices} keyed={false}>
+          {(d) => (
+            <li>
+              <span class={["dot", d().state === "ok" && d().errors ? "warn" : MEMBER_TONE[d().state]]} />
+              <span class="disk-member-name" title={d().name}>{d().name || t("disks.goneDrive")}</span>
+              <span class="muted">
+                {[(d().state !== "ok" || !d().errors) && t(`disks.member.${d().state}`), d().errors && t("disks.errorCount", { count: d().errors! })].filter(Boolean).join(" · ")}
+              </span>
+            </li>
+          )}
+        </For>
+      </ul>
     </article>
   );
 }

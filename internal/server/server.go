@@ -89,6 +89,7 @@ type server struct {
 	history  *monitor.History
 	watcher  *monitor.Watcher
 	drives   *monitor.DriveWatcher
+	pools    *monitor.PoolWatcher
 }
 
 // Run starts the daemon and blocks until SIGINT/SIGTERM.
@@ -223,9 +224,11 @@ func Run(cfg Config) error {
 	watch, stopWatch := context.WithCancel(context.Background())
 	s.history = monitor.NewHistory(cfg.DataDir)
 	s.drives = monitor.NewDriveWatcher(cfg.DataDir)
-	s.watcher = monitor.NewWatcher(cfg.ConfigPath, cfg.DataDir, cfg.PublicURL, s.history, s.drives)
+	s.pools = monitor.NewPoolWatcher()
+	s.watcher = monitor.NewWatcher(cfg.ConfigPath, cfg.DataDir, cfg.PublicURL, s.history, s.drives, s.pools)
 	go s.history.Run(watch)
 	go s.drives.Run(watch)
+	go s.pools.Run(watch)
 	go s.watcher.Run(watch)
 	defer func() {
 		stopWatch()

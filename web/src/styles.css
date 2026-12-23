@@ -1247,6 +1247,12 @@ body > :not(#root) { color-scheme: light; }
 .disks .disk-smart { margin: 0; }
 .disk-drive-name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .disk-state { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.disk-command { align-self: flex-start; max-width: 100%; overflow-x: auto; padding: 3px 7px; border-radius: 6px; background: var(--control); font-family: var(--mono); font-size: 11.5px; white-space: nowrap; user-select: text; }
+.disk-work { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.disk-members { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.disk-members li { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.disk-member-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.disk-members .muted { margin-left: auto; font-variant-numeric: tabular-nums; }
 .disk-advice { margin: 0; font-size: 12px; }
 .disk-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
 .disk-none { margin: 0 4px; font-size: 12px; }

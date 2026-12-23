@@ -565,6 +565,8 @@
     "diskHint": "Un disque ou une partition est presque plein.",
     "drive": "Un disque lâche",
     "driveHint": "Un disque signale des erreurs, s'use ou annonce une panne proche.",
+    "pool": "Un RAID ou un pool a un problème",
+    "poolHint": "Un RAID, un pool ZFS ou un système de fichiers Btrfs perd un disque ou trouve des erreurs.",
     "servicesContainers": "Services et conteneurs",
     "service": "Un service échoue",
     "serviceHint": "Un service systemd plante ou ne démarre pas.",
@@ -1035,6 +1037,41 @@
     }
   },
   "disks": {
+    "pools": "RAID et pools",
+    "mirror": "Miroir",
+    "noRedundancy": "Sans redondance",
+    "goneDrive": "Disque absent",
+    "errorCount": {
+      "one": "{count} erreur",
+      "other": "{count} erreurs"
+    },
+    "poolState": {
+      "ok": "En bon état",
+      "errors": "Erreurs",
+      "degraded": "Dégradé",
+      "failed": "Hors service"
+    },
+    "member": {
+      "ok": "OK",
+      "failed": "En panne",
+      "missing": "Absent",
+      "rebuilding": "Reconstruction",
+      "spare": "De secours",
+      "offline": "Hors ligne"
+    },
+    "action": {
+      "sync": "Première synchronisation",
+      "rebuild": "Reconstruction",
+      "check": "Vérification des données",
+      "reshape": "Changement d'organisation"
+    },
+    "poolAdvice": {
+      "errors": "Des lectures ou des écritures ont échoué sur un disque. Vérifiez son câble et sa santé, puis remettez les compteurs à zéro :",
+      "damaged": "Des fichiers sont abîmés. Restaurez-les depuis une sauvegarde. Pour en voir la liste :",
+      "degraded": "Un disque est en panne ou absent. Les données sont toujours là, mais remplacez ce disque avant qu'un autre ne lâche.",
+      "rebuilding": "Les données sont copiées sur le nouveau disque. Laissez le serveur allumé jusqu'à la fin.",
+      "failed": "Il manque trop de disques pour lire les données. Vérifiez d'abord les câbles et l'alimentation."
+    },
     "health": "Santé des disques",
     "needSmart": "Installez smartmontools pour lire la santé de vos disques.",
     "findSmart": "Le trouver dans Paquets…",
@@ -2065,6 +2102,10 @@
     "drive_failing": "Le disque « {name} » est en train de lâcher : sauvegardez ses données maintenant",
     "drive_errors": "Le disque « {name} » a des erreurs",
     "drive_worn": "Le disque « {name} » est usé",
+    "pool_failed": "« {name} » a perdu trop de disques : ses données ne sont plus lisibles",
+    "pool_degraded": "« {name} » a perdu un disque : remplacez-le avant qu'un autre ne lâche",
+    "pool_rebuilding": "« {name} » se reconstruit sur un nouveau disque",
+    "pool_errors": "« {name} » a des erreurs sur ses disques",
     "updates_all": {
       "one": "{count} mise à jour à installer",
       "other": "{count} mises à jour à installer"

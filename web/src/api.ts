@@ -628,7 +628,7 @@ export interface AlertRule {
   minutes?: number;
 }
 
-export type AlertRuleKey = "cpu" | "memory" | "temp" | "disk" | "drives" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
+export type AlertRuleKey = "cpu" | "memory" | "temp" | "disk" | "drives" | "pools" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
 export type AlertRules = Record<AlertRuleKey, AlertRule>;
 
 export interface AlertsState {
@@ -658,6 +658,21 @@ export interface Drive {
     used?: number;
     badSectors?: number;
   };
+}
+
+/** several drives working as one: a RAID array, a ZFS pool or a Btrfs file system */
+export interface Pool {
+  kind: "raid" | "zfs" | "btrfs";
+  name: string;
+  mount?: string;
+  level?: string;
+  size?: number;
+  state: "ok" | "errors" | "degraded" | "failed";
+  action?: "sync" | "rebuild" | "check" | "reshape";
+  progress?: number;
+  /** ZFS: data it couldn't repair */
+  damaged?: number;
+  devices: { name: string; state: "ok" | "failed" | "missing" | "rebuilding" | "spare" | "offline"; errors?: number }[];
 }
 
 export interface BlockDev {
@@ -927,7 +942,7 @@ export const api = {
   serverClock: () => json<ServerClock>("GET", "/api/sys/clock"),
   timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),
   setTimeZone: (zone: string) => json<void>("POST", "/api/sys/timezone", { zone }),
-  drives: () => json<{ drives: Drive[]; installed: boolean }>("GET", "/api/du/drives"),
+  drives: () => json<{ drives: Drive[]; installed: boolean; pools: Pool[] }>("GET", "/api/du/drives"),
   disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
   usage: (path: string, signal?: AbortSignal) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`, undefined, signal),
   history: (span: HistorySpan) => json<HistoryRange>("GET", `/api/du/history?range=${span}`),

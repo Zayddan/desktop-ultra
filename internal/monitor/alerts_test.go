@@ -40,7 +40,7 @@ func TestDeliverOnceAndResolved(t *testing.T) {
 	if err := SaveFile(FilePath(cfg), File{Webhook: Webhook{URL: srv.URL, Format: "json", Resolved: true}, Rules: DefaultRules()}); err != nil {
 		t.Fatal(err)
 	}
-	w := NewWatcher(cfg, dir, "", nil, nil)
+	w := NewWatcher(cfg, dir, "", nil, nil, nil)
 	w.reload()
 	ctx := context.Background()
 	set := func(a ...Alert) {
@@ -59,7 +59,7 @@ func TestDeliverOnceAndResolved(t *testing.T) {
 	}
 
 	// a restart remembers what was sent
-	w2 := NewWatcher(cfg, dir, "", nil, nil)
+	w2 := NewWatcher(cfg, dir, "", nil, nil, nil)
 	w2.reload()
 	w2.mu.Lock()
 	w2.current, w2.checkedAt = []Alert{disk, svc}, time.Now()
@@ -124,7 +124,7 @@ func TestRuleOffIsNotResolved(t *testing.T) {
 	defer srv.Close()
 	f := File{Webhook: Webhook{URL: srv.URL, Format: "json", Resolved: true}, Rules: DefaultRules()}
 	SaveFile(FilePath(cfg), f)
-	w := NewWatcher(cfg, dir, "", nil, nil)
+	w := NewWatcher(cfg, dir, "", nil, nil, nil)
 	w.reload()
 	w.current, w.checkedAt = []Alert{{ID: "service:x.service", Text: "x failed"}}, time.Now()
 	w.deliver(context.Background())
@@ -134,6 +134,36 @@ func TestRuleOffIsNotResolved(t *testing.T) {
 	w.deliver(context.Background())
 	if len(sk.got) != 1 {
 		t.Fatalf("turning a kind of alert off sent %d messages", len(sk.got))
+	}
+}
+
+func TestRestartIsNotResolved(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config.json")
+	sk := &sink{}
+	srv := httptest.NewServer(sk)
+	defer srv.Close()
+	SaveFile(FilePath(cfg), File{Webhook: Webhook{URL: srv.URL, Format: "json", Resolved: true}, Rules: DefaultRules()})
+	pools := NewPoolWatcher()
+	w := NewWatcher(cfg, dir, "", nil, nil, pools)
+	w.reload()
+	w.current, w.checkedAt = []Alert{{ID: "pool:degraded:raid:md0", Text: "md0"}, {ID: "temp:cpu", Text: "hot"}}, time.Now()
+	w.deliver(context.Background())
+
+	w = NewWatcher(cfg, dir, "", nil, nil, pools)
+	w.reload()
+	w.checkedAt = time.Now()
+	w.heat["temp:cpu"] = time.Now()
+	w.deliver(context.Background())
+	if len(sk.got) != 1 {
+		t.Fatalf("resolved too early: %+v", sk.got)
+	}
+
+	pools.at = time.Now()
+	delete(w.heat, "temp:cpu")
+	w.deliver(context.Background())
+	if len(sk.got) != 2 || !sk.got[1].Resolved {
+		t.Fatalf("not resolved: %+v", sk.got)
 	}
 }
 
