@@ -102,7 +102,9 @@ func jobCommand(mgr, kind string, packages []string) []string {
 		}
 		return nil
 	}
-	apt := []string{"apt-get", "-q", "-o", "APT::Status-Fd=1", "-o", "Dpkg::Use-Pty=0", "-o", "DPkg::Lock::Timeout=600"}
+	// apt closes the status descriptor for the packages' scripts: with 1, they
+	// fail on their first line of output
+	apt := []string{"/bin/sh", "-c", `exec "$@" 3>&1`, "sh", "apt-get", "-q", "-o", "APT::Status-Fd=3", "-o", "Dpkg::Use-Pty=0", "-o", "DPkg::Lock::Timeout=600"}
 	if kind == "refresh" {
 		return append(apt, "update")
 	}
@@ -246,8 +248,6 @@ func (j *PackageJob) readOutput(out string) []string {
 				j.Phase = parts[2]
 				if kind == "dlstatus" {
 					j.Phase = "Downloading: " + parts[2]
-				} else if parts[0] != "dpkg-exec" {
-					lines = append(lines, parts[2]) // dpkg's steps only come this way
 				}
 			}
 			continue
