@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Rule is one kind of alert. Threshold (a percentage) and Minutes only mean
+// Rule is one kind of alert. Threshold (a percentage, or °C) and Minutes only mean
 // something for the kinds that have them.
 type Rule struct {
 	On        bool `json:"on"`
@@ -20,6 +20,7 @@ type Rule struct {
 type Rules struct {
 	CPU        Rule `json:"cpu"`
 	Memory     Rule `json:"memory"`
+	Temp       Rule `json:"temp"`
 	Disk       Rule `json:"disk"`
 	Drives     Rule `json:"drives"`
 	Services   Rule `json:"services"`
@@ -34,6 +35,7 @@ func DefaultRules() Rules {
 	return Rules{
 		CPU:        Rule{On: true, Threshold: 90, Minutes: 10},
 		Memory:     Rule{On: true, Threshold: 90, Minutes: 10},
+		Temp:       Rule{On: true, Threshold: 90, Minutes: 5},
 		Disk:       Rule{On: true, Threshold: 90},
 		Drives:     Rule{On: true},
 		Services:   Rule{On: true},
@@ -46,12 +48,12 @@ func DefaultRules() Rules {
 }
 
 func (r Rules) Validate() error {
-	for name, x := range map[string]Rule{"CPU": r.CPU, "memory": r.Memory, "disk": r.Disk} {
+	for name, x := range map[string]Rule{"CPU": r.CPU, "memory": r.Memory, "temperature": r.Temp, "disk": r.Disk} {
 		if x.Threshold < 50 || x.Threshold > 99 {
-			return fmt.Errorf("%s: a threshold between 50 and 99%%", name)
+			return fmt.Errorf("%s: a threshold between 50 and 99", name)
 		}
 	}
-	for name, x := range map[string]Rule{"CPU": r.CPU, "memory": r.Memory} {
+	for name, x := range map[string]Rule{"CPU": r.CPU, "memory": r.Memory, "temperature": r.Temp} {
 		if x.Minutes < 1 || x.Minutes > 120 {
 			return fmt.Errorf("%s: between 1 and 120 minutes", name)
 		}
@@ -67,6 +69,8 @@ func (r Rules) rule(id string) Rule {
 		return r.CPU
 	case "memory":
 		return r.Memory
+	case "temp":
+		return r.Temp
 	case "disk":
 		return r.Disk
 	case "drive":

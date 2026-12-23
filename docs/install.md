@@ -238,6 +238,9 @@ Desktop Ultra keeps watching the server when no one is signed in:
 In **Settings → Alerts**, an administrator chooses what counts as a problem:
 - CPU or memory above a threshold for some minutes (90% for 10 minutes by
   default), a disk more than 90% full;
+- a processor or graphics card that stays at 90 °C for 5 minutes. Virtual
+  machines usually have no sensor; NVIDIA cards need NVIDIA's `nvidia-smi`, or
+  the nouveau driver;
 - a drive that reports errors, wears out or is about to fail. This needs
   `smartmontools`; drives are read every hour, without waking the ones asleep;
 - a service that fails; a container that stops on an error, restarts over and

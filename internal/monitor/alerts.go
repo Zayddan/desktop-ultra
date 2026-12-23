@@ -65,6 +65,7 @@ type Watcher struct {
 	updatesKey string
 	updatesAt  time.Time
 	images     map[string]imageCheck
+	heat       heatWatch
 
 	// what the webhook was told, so a restart doesn't tell it again
 	sent sentState
@@ -81,7 +82,7 @@ type sentState struct {
 // put in messages ("" for none); CPU and memory alerts come from history.
 func NewWatcher(configPath, dataDir, link string, history *History, drives *DriveWatcher) *Watcher {
 	host, _ := os.Hostname()
-	w := &Watcher{kick: make(chan struct{}, 1), path: FilePath(configPath), statePath: filepath.Join(dataDir, "alerts-sent.json"), link: link, host: host, history: history, drives: drives, rules: DefaultRules()}
+	w := &Watcher{kick: make(chan struct{}, 1), path: FilePath(configPath), statePath: filepath.Join(dataDir, "alerts-sent.json"), link: link, host: host, history: history, drives: drives, heat: heatWatch{}, rules: DefaultRules()}
 	if b, err := os.ReadFile(w.statePath); err == nil {
 		json.Unmarshal(b, &w.sent)
 	}
@@ -192,6 +193,11 @@ func (w *Watcher) check(ctx context.Context) {
 		if a, ok := w.sustained("mem", "memory", "memory_high", "Memory %d%% used for %d minutes", rules.Memory, float64(sysmgr.ReadCounters().MemTotal), firing["memory"], now); ok {
 			next = append(next, a)
 		}
+	}
+	if rules.Temp.On {
+		next = append(next, w.heat.alerts(sysmgr.ReadTemps(ctx), rules.Temp, now)...)
+	} else {
+		clear(w.heat)
 	}
 	if rules.Disk.On {
 		if fss, err := sysmgr.Filesystems(); err == nil {

@@ -13,6 +13,8 @@ var texts = map[string]map[string]string{
 		"service_failed":         "Le service « {name} » a échoué",
 		"cpu_high":               "CPU à {pct} % depuis {minutes} minutes",
 		"memory_high":            "Mémoire utilisée à {pct} % depuis {minutes} minutes",
+		"cpu_hot":                "Le processeur chauffe trop : {temp} °C",
+		"gpu_hot":                "La carte graphique ({name}) chauffe trop : {temp} °C",
 		"disk_full":              "« {mount} » est plein à {pct} %",
 		"drive_failing":          "Le disque « {name} » est en train de lâcher : sauvegardez ses données maintenant",
 		"drive_errors":           "Le disque « {name} » a des erreurs",

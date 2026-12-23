@@ -86,6 +86,10 @@ func (h *handler) journal(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+func (h *handler) temps(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, sysmgr.ReadTemps(r.Context()))
+}
+
 func (h *handler) processes(w http.ResponseWriter, r *http.Request) {
 	snap, err := h.sampler.Sample()
 	if err != nil {

@@ -985,6 +985,7 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 .act-head button span { font-size: 10px; margin-left: 3px; }
 .act-charts[hidden] { display: none; }
 .act-span { display: flex; align-items: center; gap: 10px; padding: 12px 14px 0; font-size: 12px; flex: none; }
+.act-temps { margin-left: auto; display: flex; gap: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .act-hist { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .act-hist > .placeholder { grid-column: 1 / -1; min-height: 120px; }
 .act-value small { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--text-3); }

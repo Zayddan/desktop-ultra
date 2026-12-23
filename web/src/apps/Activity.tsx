@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { api, formatSize, type HistoryRange, type HistorySpan, type Process, type ProcSnapshot } from "../api";
+import { api, formatSize, type HistoryRange, type HistorySpan, type Process, type ProcSnapshot, type Temps } from "../api";
 import { withAdmin } from "../admin";
 import { session, uiPrefs } from "../state";
 import AreaChart, { type Point } from "../ui/chart";
@@ -48,6 +48,22 @@ export default function Activity(props: { win: WinState }) {
   const [hist, setHist] = createSignal<HistoryRange | null>(null);
   const [histError, setHistError] = createSignal("");
 
+  const [temps, setTemps] = createSignal<Temps | null>(null);
+  const chips = () => {
+    const x = temps();
+    if (!x) return [];
+    const out = x.gpus.map((g, i) => ({ label: x.gpus.length > 1 ? `GPU ${i + 1}` : "GPU", name: g.name, temp: g.temp }));
+    return x.cpu == null ? out : [{ label: "CPU", name: "", temp: x.cpu }, ...out];
+  };
+
+  async function loadTemps() {
+    try {
+      setTemps(await api.temps());
+    } catch {
+      setTemps(null);
+    }
+  }
+
   async function loadHistory(sp = span()) {
     if (sp === "live") return;
     try {
@@ -90,6 +106,10 @@ export default function Activity(props: { win: WinState }) {
 
   onSettled(() => {
     sample(all());
+    loadTemps();
+    const heat = setInterval(() => {
+      if (!props.win.minimized && span() === "live") loadTemps();
+    }, 5000);
     const t = setInterval(() => {
       if (!props.win.minimized) sample(all());
     }, PERIOD);
@@ -99,6 +119,7 @@ export default function Activity(props: { win: WinState }) {
     }, 60_000);
     return () => {
       clearInterval(t);
+      clearInterval(heat);
       clearInterval(h);
     };
   });
@@ -241,6 +262,17 @@ export default function Activity(props: { win: WinState }) {
         <span class="muted">
           <Show when={span() !== "live" && hist()?.since && hist()!.since > hist()!.from + hist()!.step}>{t("activity.keptSince", { time: sinceText(hist()!.since) })}</Show>
         </span>
+        <Show when={span() === "live" && chips().length}>
+          <span class="act-temps" role="group" aria-label={t("disks.temperature")}>
+            <For each={chips()} keyed={(c) => c.label}>
+              {(c) => (
+                <span title={c().name || undefined}>
+                  <span class="muted">{c().label}</span> <strong>{Math.round(c().temp)} °C</strong>
+                </span>
+              )}
+            </For>
+          </span>
+        </Show>
       </div>
       <Show when={span() !== "live"}>
         <HistoryCharts range={hist()} error={histError()} />

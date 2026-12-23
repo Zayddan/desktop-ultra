@@ -352,6 +352,12 @@ export interface ProcSnapshot {
   processes: Process[];
 }
 
+/** in °C; what the server has no sensor for is missing */
+export interface Temps {
+  cpu?: number;
+  gpus: { name: string; temp: number }[];
+}
+
 export interface AdminStatus {
   unlocked: boolean;
   root: boolean;
@@ -616,13 +622,13 @@ export interface ServerAlert {
 
 export interface AlertRule {
   on: boolean;
-  /** a percentage, for cpu, memory and disk */
+  /** a percentage for cpu, memory and disk, °C for temp */
   threshold?: number;
-  /** for cpu and memory */
+  /** for cpu, memory and temp */
   minutes?: number;
 }
 
-export type AlertRuleKey = "cpu" | "memory" | "disk" | "drives" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
+export type AlertRuleKey = "cpu" | "memory" | "temp" | "disk" | "drives" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
 export type AlertRules = Record<AlertRuleKey, AlertRule>;
 
 export interface AlertsState {
@@ -900,6 +906,7 @@ export const api = {
     }
     return json<JournalResult>("GET", `/api/sys/journal?${p}`);
   },
+  temps: () => json<Temps>("GET", "/api/sys/temps"),
   processes: (all: boolean) => json<ProcSnapshot>("GET", `/api/sys/processes${all ? "?all=1" : ""}`),
   signal: (pid: number, signal: string) => json("POST", `/api/sys/processes/${pid}/signal`, { signal }),
 
