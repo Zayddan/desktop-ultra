@@ -44,6 +44,7 @@ Linux accounts, and it uses about 25 MB of memory.
 - **Activity**, **Disks**, **Network**, **Users & Groups**, with desktop widgets for them.
 - See the **CPU and GPU temperature**, and get an alert when the server overheats.
 - See **what fills a disk**, folder by folder, and get an alert **before a drive fails**.
+- **Mount drives** and connect to **network shares** (SMB, NFS), at startup too.
 - Check your **RAID, ZFS and Btrfs** at a glance: failed drives, errors and rebuilds, with alerts.
 - Open or close ports in the **firewall** (ufw, firewalld).
 

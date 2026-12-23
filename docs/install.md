@@ -227,6 +227,19 @@ that way in the systemd unit shows as locked in the app.
 Running the installer again keeps the file (binary update only), unless
 `DU_RECONFIGURE=1` or other `DU_*` variables are set.
 
+## Drives and network shares
+
+In **Disks**, an administrator can mount a drive or connect to a network share
+(SMB, NFS), now and at every startup:
+- startup mounts are lines in `/etc/fstab`. Desktop Ultra only changes the ones
+  it added (they carry the `x-desktop-ultra` option), and keeps a copy of the
+  file from before its first change in `/etc/fstab.before-desktop-ultra`;
+- they always have `nofail`: a missing drive or server doesn't stop the server
+  from starting. **Mount** in Disks brings it back later;
+- SMB shares need `cifs-utils`, NFS ones `nfs-common` (Debian, Ubuntu) or
+  `nfs-utils` (Fedora). The password of an SMB share is kept in
+  `/etc/desktop-ultra/shares`, which only root can read.
+
 ## Alerts and history
 
 Desktop Ultra keeps watching the server when no one is signed in:

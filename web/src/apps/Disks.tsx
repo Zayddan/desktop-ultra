@@ -2,8 +2,11 @@
 // (disks, partitions, LVM, RAID…) behind them, the pools' and drives'
 // health, and what takes space on each.
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
-import { api, formatSize, type BlockDev, type Drive, type Filesystem, type Pool } from "../api";
-import { errText } from "../ui/form";
+import { api, formatSize, type BlockDev, type BootMount, type Drive, type Filesystem, type Pool } from "../api";
+import { withAdmin } from "../admin";
+import { errText, Switch } from "../ui/form";
+import { confirmAction, toast, toastError } from "../ui/overlays";
+import { MountSheet, ShareSheet, UnmountSheet } from "./DiskMounts";
 import { launch } from "./registry";
 import { Toolbar } from "../ui/frame";
 import { useMenus } from "../wm/menus";
@@ -29,12 +32,22 @@ function describe(d: BlockDev) {
   return bits.join(" · ");
 }
 
+// file systems that hold files; the rest is swap, parts of a RAID…
+const MOUNTABLE = new Set(["ext2", "ext3", "ext4", "xfs", "btrfs", "f2fs", "vfat", "exfat", "ntfs", "iso9660", "udf", "hfsplus", "bcachefs"]);
+const mountable = (d: BlockDev) => !d.mounts.length && !d.children?.length && MOUNTABLE.has(d.fstype ?? "");
+const allDevs = (list: BlockDev[]): BlockDev[] => list.flatMap((d) => [d, ...allDevs(d.children ?? [])]);
+
+type DiskSheet = { kind: "mount"; dev: BlockDev } | { kind: "unmount"; fs: Filesystem } | { kind: "share" };
+
 export default function Disks(props: { win: WinState }) {
   const [fs, setFs] = createSignal<Filesystem[]>([]);
   const [devs, setDevs] = createSignal<BlockDev[]>([]);
   const [drives, setDrives] = createSignal<Drive[]>([]);
   const [pools, setPools] = createSignal<Pool[]>([]);
   const [smart, setSmart] = createSignal(true);
+  const [boot, setBoot] = createSignal<BootMount[]>([]);
+  const [missing, setMissing] = createSignal({ smb: "", nfs: "" });
+  const [sheet, setSheet] = createSignal<DiskSheet | null>(null);
   const [error, setError] = createSignal("");
   const [loaded, setLoaded] = createSignal(false);
   const [usageOf, setUsageOf] = createSignal<string | null>(null);
@@ -52,6 +65,8 @@ export default function Disks(props: { win: WinState }) {
       const [d, h] = await Promise.all([api.disks(), api.drives()]);
       setFs(d.filesystems);
       setDevs(d.devices);
+      setBoot(d.boot);
+      setMissing(d.shares);
       setDrives(h.drives);
       setSmart(h.installed);
       setPools(h.pools);
@@ -63,6 +78,36 @@ export default function Disks(props: { win: WinState }) {
     }
   }
 
+  const bootOf = (mount: string) => boot().find((b) => b.mount === mount);
+  const away = () => boot().filter((b) => !b.mounted);
+  /** undefined when it isn't ours to change */
+  const atStartup = (f: Filesystem) => {
+    const b = bootOf(f.mount);
+    if (f.system || (b && !b.ours)) return undefined;
+    return b ? true : !f.network && f.device.startsWith("/dev/") ? false : undefined;
+  };
+
+  async function change(fn: () => Promise<void>, message: string) {
+    try {
+      if (await withAdmin(() => fn().then(() => true))) toast(message);
+    } catch (e) {
+      toastError(e);
+    }
+    load();
+  }
+  const setStartup = (mount: string, on: boolean) =>
+    change(() => api.mountAction("boot", { mount, boot: on }), t(on ? "disks.startupOn" : "disks.startupOff", { mount }));
+  const mountSaved = (mount: string) => change(() => api.mountAction("mount", { mount }), t("disks.mountedIn", { mount }));
+  async function forget(b: BootMount) {
+    if (await confirmAction(t("disks.forgetTitle", { mount: b.mount }), t("disks.forgetText", { source: b.source }), t("common.remove"), false))
+      change(() => api.mountAction("unmount", { mount: b.mount, forget: true }), t("disks.startupOff", { mount: b.mount }));
+  }
+  const closeSheet = () => setSheet(null);
+  const doneSheet = () => {
+    setSheet(null);
+    load();
+  };
+
   onSettled(() => {
     load();
     const t = setInterval(load, 10000);
@@ -71,6 +116,23 @@ export default function Disks(props: { win: WinState }) {
 
   useMenus(() => props.win, () => [
     { label: t("menus.view"), items: () => [{ label: t("files.refresh"), action: load }] },
+    {
+      label: t("about.disk"),
+      items: () => {
+        const free = allDevs(devs()).filter(mountable);
+        const used = fs().filter((f) => !f.system);
+        return [
+          { label: t("disks.connectShare"), action: () => setSheet({ kind: "share" }) },
+          "separator",
+          free.length
+            ? { label: t("disks.mount"), submenu: free.map((d) => ({ label: `${d.label || d.name}…`, hint: formatSize(d.size), action: () => setSheet({ kind: "mount", dev: d }) })) }
+            : { label: t("disks.mount"), disabled: true, action: () => {} },
+          used.length
+            ? { label: t("disks.unmount"), submenu: used.map((f) => ({ label: `${f.mount}…`, action: () => setSheet({ kind: "unmount", fs: f }) })) }
+            : { label: t("disks.unmount"), disabled: true, action: () => {} },
+        ];
+      },
+    },
     {
       label: t("menus.go"),
       items: () =>
@@ -82,7 +144,20 @@ export default function Disks(props: { win: WinState }) {
 
   return (
     <div class="disks-app">
-    <Toolbar app="disks" subtitle={loaded() ? `${t("disks.fsCount", { count: fs().length })} · ${t("disks.devCount", { count: devs().length })}` : t("common.loading")} />
+    <Toolbar app="disks" subtitle={loaded() ? `${t("disks.fsCount", { count: fs().length })} · ${t("disks.devCount", { count: devs().length })}` : t("common.loading")}>
+      <button class="btn btn-small" onClick={() => setSheet({ kind: "share" })}>{t("disks.connectShare")}</button>
+    </Toolbar>
+    <Show when={sheet()} keyed>
+      {(s) =>
+        s.kind === "mount" ? (
+          <MountSheet dev={s.dev} onClose={closeSheet} onDone={doneSheet} />
+        ) : s.kind === "unmount" ? (
+          <UnmountSheet fs={s.fs} boot={bootOf(s.fs.mount)} onClose={closeSheet} onDone={doneSheet} />
+        ) : (
+          <ShareSheet missing={missing()} onClose={closeSheet} onDone={doneSheet} />
+        )
+      }
+    </Show>
     <Show when={usageOf()} keyed>
       {(m) => <DiskUsage mount={m} onClose={() => setUsageOf(null)} />}
     </Show>
@@ -107,24 +182,61 @@ export default function Disks(props: { win: WinState }) {
                     <span class="badge">{t("disks.readOnly")}</span>
                   </Show>
                   <span class="toolbar-spacer" />
-                  <span class="disk-pct">{pct(f())}%</span>
+                  <Show when={!f().offline} fallback={<span class="disk-state"><span class="dot err" />{t("disks.offline")}</span>}>
+                    <span class="disk-pct">{pct(f())}%</span>
+                  </Show>
                 </header>
-                <div class="meter" role="meter" aria-valuenow={pct(f())} aria-valuemin={0} aria-valuemax={100} aria-label={t("disks.usedLabel", { mount: f().mount })}>
-                  <div class={["meter-fill", level(pct(f()))]} style={{ width: `${pct(f())}%` }} />
+                <Show when={!f().offline}>
+                  <div class="meter" role="meter" aria-valuenow={pct(f())} aria-valuemin={0} aria-valuemax={100} aria-label={t("disks.usedLabel", { mount: f().mount })}>
+                    <div class={["meter-fill", level(pct(f()))]} style={{ width: `${pct(f())}%` }} />
+                  </div>
+                  <footer>
+                    <span>
+                      {t("about.usedOf", { used: formatSize(f().size - f().avail), total: formatSize(f().size) })}
+                    </span>
+                    <span class="toolbar-spacer" />
+                    <span class="muted">{t("disks.free", { size: formatSize(f().avail) })}</span>
+                  </footer>
+                </Show>
+                <div class="disk-links">
+                  <Show when={!f().offline}>
+                    <button class="link-btn" onClick={() => setUsageOf(f().mount)}>
+                      {t("disks.whatUses")}
+                    </button>
+                  </Show>
+                  <Show when={!f().system}>
+                    <button class="link-btn" onClick={() => setSheet({ kind: "unmount", fs: f() })}>
+                      {t("disks.unmountDots")}
+                    </button>
+                  </Show>
                 </div>
-                <footer>
-                  <span>
-                    {t("about.usedOf", { used: formatSize(f().size - f().avail), total: formatSize(f().size) })}
-                  </span>
-                  <span class="toolbar-spacer" />
-                  <span class="muted">{t("disks.free", { size: formatSize(f().avail) })}</span>
-                </footer>
-                <button class="link-btn disk-usage-link" onClick={() => setUsageOf(f().mount)}>
-                  {t("disks.whatUses")}
-                </button>
+                <Show when={atStartup(f()) !== undefined}>
+                  <div class="disk-startup">
+                    <span>{t("disks.atStartup")}</span>
+                    <Switch on={!!atStartup(f())} onChange={(v) => setStartup(f().mount, v)} label={t("disks.atStartup")} />
+                  </div>
+                </Show>
                 <div class="net-meta muted">
                   {f().device} · {f().type}
                   {f().inodes ? " · " + t("disks.inodes", { pct: Math.round(((f().inodes - f().inodesFree) / f().inodes) * 100) }) : ""}
+                </div>
+              </article>
+            )}
+          </For>
+          <For each={away()} keyed={(b) => b.mount}>
+            {(b) => (
+              <article class="disk-card">
+                <header>
+                  <strong class="disk-drive-name" title={b().mount}>{b().mount}</strong>
+                  <span class="toolbar-spacer" />
+                  <span class="disk-state"><span class="dot" />{t("disks.notMounted")}</span>
+                </header>
+                <div class="net-meta muted" title={b().source}>{b().source}</div>
+                <div class="disk-links">
+                  <button class="link-btn" onClick={() => mountSaved(b().mount)}>{t("disks.mount")}</button>
+                  <Show when={b().ours}>
+                    <button class="link-btn" onClick={() => forget(b())}>{t("alerts.removeEllipsis")}</button>
+                  </Show>
                 </div>
               </article>
             )}
@@ -170,7 +282,7 @@ export default function Disks(props: { win: WinState }) {
         <Show when={devs().length} fallback={<p class="muted disk-none">{loaded() ? t("disks.noDevices") : t("common.loading")}</p>}>
           <div class="disk-tree">
             <For each={devs()} keyed={(d) => d.path || d.name}>
-              {(d) => <DevRow dev={d()} depth={0} />}
+              {(d) => <DevRow dev={d()} depth={0} onMount={(dev) => setSheet({ kind: "mount", dev })} />}
             </For>
           </div>
         </Show>
@@ -310,7 +422,7 @@ function PoolCard(props: { pool: Pool }) {
   );
 }
 
-function DevRow(props: { dev: BlockDev; depth: number }) {
+function DevRow(props: { dev: BlockDev; depth: number; onMount: (d: BlockDev) => void }) {
   return (
     <>
       <div class={["disk-dev", { top: props.depth === 0 }]} style={{ "padding-left": `${12 + props.depth * 20}px` }}>
@@ -325,11 +437,14 @@ function DevRow(props: { dev: BlockDev; depth: number }) {
           <For each={props.dev.mounts} keyed={(m) => m}>
             {(m) => <code>{m()}</code>}
           </For>
+          <Show when={mountable(props.dev)}>
+            <button class="link-btn" onClick={() => props.onMount(props.dev)}>{t("disks.mountDots")}</button>
+          </Show>
         </span>
         <span class="num">{formatSize(props.dev.size)}</span>
       </div>
       <For each={props.dev.children ?? []} keyed={(c) => c.path || c.name}>
-        {(c) => <DevRow dev={c()} depth={props.depth + 1} />}
+        {(c) => <DevRow dev={c()} depth={props.depth + 1} onMount={props.onMount} />}
       </For>
     </>
   );

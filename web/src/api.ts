@@ -487,6 +487,11 @@ export interface Filesystem {
   avail: number;
   inodes: number;
   inodesFree: number;
+  /** the server needs it: it can't be unmounted */
+  system?: boolean;
+  network?: boolean;
+  /** a network share whose server doesn't answer */
+  offline?: boolean;
 }
 
 export interface UsageItem {
@@ -658,6 +663,16 @@ export interface Drive {
     used?: number;
     badSectors?: number;
   };
+}
+
+/** what /etc/fstab mounts at startup */
+export interface BootMount {
+  source: string;
+  mount: string;
+  type: string;
+  /** added by Desktop Ultra: only these can be removed */
+  ours: boolean;
+  mounted: boolean;
 }
 
 /** several drives working as one: a RAID array, a ZFS pool or a Btrfs file system */
@@ -942,8 +957,11 @@ export const api = {
   serverClock: () => json<ServerClock>("GET", "/api/sys/clock"),
   timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),
   setTimeZone: (zone: string) => json<void>("POST", "/api/sys/timezone", { zone }),
+  mountDrive: (m: { device: string; mount: string; boot: boolean }) => json<void>("POST", "/api/sys/mounts/drive", m),
+  mountShare: (s: { kind: "smb" | "nfs"; server: string; path: string; user: string; password: string; mount: string; boot: boolean }) => json<void>("POST", "/api/sys/mounts/share", s),
+  mountAction: (action: "mount" | "unmount" | "boot", a: { mount: string; forget?: boolean; boot?: boolean }) => json<void>("POST", `/api/sys/mounts/${action}`, a),
   drives: () => json<{ drives: Drive[]; installed: boolean; pools: Pool[] }>("GET", "/api/du/drives"),
-  disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[] }>("GET", "/api/sys/disks"),
+  disks: () => json<{ filesystems: Filesystem[]; devices: BlockDev[]; boot: BootMount[]; shares: { smb: string; nfs: string } }>("GET", "/api/sys/disks"),
   usage: (path: string, signal?: AbortSignal) => json<DiskUsage>("GET", `/api/sys/usage?path=${q(path)}`, undefined, signal),
   history: (span: HistorySpan) => json<HistoryRange>("GET", `/api/du/history?range=${span}`),
   alertsState: () => json<AlertsState>("GET", "/api/du/alerts"),
