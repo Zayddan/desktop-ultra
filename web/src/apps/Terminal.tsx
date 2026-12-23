@@ -58,7 +58,7 @@ export default function Terminal(props: { win: WinState }) {
   createEffect(
     () => props.win.id,
     (id) => {
-    const { cwd, run } = untrack(() => props.win.props as { cwd?: string; run?: string });
+    const { cwd, run, container } = untrack(() => props.win.props as { cwd?: string; run?: string; container?: string });
     let key = untrack(() => props.win.props.term as string | undefined);
     if (!key) {
       key = newKey();
@@ -143,7 +143,7 @@ export default function Terminal(props: { win: WinState }) {
     };
 
     const connect = (first: boolean) => {
-      const sock = new WebSocket(api.terminalUrl({ cols: xt.cols, rows: xt.rows, cwd: (untrack(() => props.win.props.cwd) as string | undefined) ?? cwd, key }));
+      const sock = new WebSocket(api.terminalUrl({ cols: xt.cols, rows: xt.rows, cwd: (untrack(() => props.win.props.cwd) as string | undefined) ?? cwd, key, container }));
       ws = sock;
       sock.binaryType = "arraybuffer";
       sock.onopen = () => {

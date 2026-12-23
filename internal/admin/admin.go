@@ -237,6 +237,15 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		name := containerName(ctx, a.ID)
 		did(ctx, "container_update", A{"name": name}, "Updated container %s", name)
 		return docker.Update(ctx, a.ID)
+	case "container-shell":
+		var a struct{ ID, TTY string }
+		if err := json.Unmarshal(args, &a); err != nil || !docker.ValidContainerName(a.ID) {
+			return nil, errors.New("bad arguments")
+		}
+		owner, _ := strconv.ParseUint(os.Getenv("SUDO_UID"), 10, 32) // unset: already root
+		name := containerName(ctx, a.ID)
+		did(ctx, "container_shell", A{"name": name}, "Opened a shell in container %s", name)
+		return nil, docker.StartShell(a.ID, a.TTY, uint32(owner))
 	case "compose-job":
 		var a struct {
 			Project docker.ComposeProject

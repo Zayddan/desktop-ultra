@@ -1531,6 +1531,7 @@
     "container_stop": "Stopped container {name}",
     "container_restart": "Restarted container {name}",
     "container_update": "Updated container {name}",
+    "container_shell": "Opened a shell in container {name}",
     "container_kill": "Force stopped container {name}",
     "container_pause": "Paused container {name}",
     "container_unpause": "Resumed container {name}",

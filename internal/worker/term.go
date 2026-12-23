@@ -2,9 +2,11 @@ package worker
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -14,6 +16,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"desktop-ultra/internal/docker"
 )
 
 // Terminal protocol over WebSocket:
@@ -271,6 +275,11 @@ func (h *handler) term(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, badRequest("bad terminal key"))
 		return
 	}
+	container := q.Get("container")
+	if container != "" && !docker.ValidContainerName(container) {
+		writeErr(w, badRequest("invalid container"))
+		return
+	}
 	dir := h.env.Home
 	if c := q.Get("cwd"); c != "" {
 		if st, err := os.Stat(c); err == nil && st.IsDir() {
@@ -291,8 +300,19 @@ func (h *handler) term(w http.ResponseWriter, r *http.Request) {
 		s.p.Resize(cols, max(rows-1, 2))
 		s.p.Resize(cols, rows)
 	} else {
-		p, err := startPTY(h.env, dir, cols, rows)
+		var p ptySession
+		if container != "" {
+			p, err = h.containerShell(r.Context(), container, cols, rows)
+		} else {
+			p, err = startPTY(h.env, dir, cols, rows)
+		}
 		if err != nil {
+			// "exit", or the page would keep connecting again
+			defer c.end("exit")
+			var he httpError
+			if errors.As(err, &he) && he.code == errAdminRequired.code {
+				return // a window reopened after its shell ended
+			}
 			c.write(websocket.BinaryMessage, []byte("\r\n\x1b[31mCould not start the shell: "+err.Error()+"\x1b[0m\r\n"))
 			return
 		}
@@ -363,6 +383,43 @@ func (h *handler) term(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// containerShell opens a shell in a container, as root through the
+// administrative helper when this account can't use Docker itself.
+func (h *handler) containerShell(ctx context.Context, name string, cols, rows uint16) (ptySession, error) {
+	var p ptySession
+	var err error
+	if h.directDocker(ctx) {
+		p, err = startCmd(docker.ShellCmd(name), cols, rows)
+	} else {
+		p, err = rootPTY(cols, rows, func(tty string) error {
+			return h.adminCall(ctx, "container-shell", map[string]string{"id": name, "tty": tty}, nil)
+		})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &containerPTY{ptySession: p}, nil
+}
+
+type containerPTY struct {
+	ptySession
+	once sync.Once
+}
+
+// Close types Ctrl+C and Ctrl+D first: Docker leaves the shell running in
+// the container when only its client goes away.
+func (p *containerPTY) Close() error {
+	p.once.Do(func() {
+		if _, err := p.Write([]byte("\x03")); err == nil {
+			time.Sleep(100 * time.Millisecond)
+			p.Write([]byte("\x04"))
+			time.Sleep(200 * time.Millisecond)
+		}
+		p.ptySession.Close()
+	})
+	return nil
 }
 
 func parseDim(s string, def uint16) uint16 {

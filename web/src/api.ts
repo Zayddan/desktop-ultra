@@ -1084,11 +1084,12 @@ export const api = {
     });
   },
 
-  terminalUrl(opts: { cols: number; rows: number; cwd?: string; key?: string }) {
+  terminalUrl(opts: { cols: number; rows: number; cwd?: string; key?: string; container?: string }) {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const p = new URLSearchParams({ cols: String(opts.cols), rows: String(opts.rows) });
     if (opts.cwd) p.set("cwd", opts.cwd);
     if (opts.key) p.set("key", opts.key);
+    if (opts.container) p.set("container", opts.container);
     return `${proto}//${location.host}/api/term?${p}`;
   },
 };

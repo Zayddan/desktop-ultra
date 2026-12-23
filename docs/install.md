@@ -378,7 +378,11 @@ The user types their password again, and their worker runs
   administrative action (looking at the journal or the containers doesn't
   count; following a running update does), for this session only.
 - The root process only runs a fixed list of validated operations (systemctl
-  actions, reading the journal, signals…). No arbitrary command.
+  actions, reading the journal, signals…). No arbitrary command on the server;
+  "Open Shell" in Containers does give a shell inside the container.
+- The terminal stays apart: `sudo` typed there still asks for the password,
+  even with access unlocked.
+- Locking doesn't close the container shells already open.
 - Without administrative access, you can already look at the services, your
   own logs and your own processes.
 

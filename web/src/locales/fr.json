@@ -1537,6 +1537,7 @@
     "container_stop": "A arrêté le conteneur {name}",
     "container_restart": "A redémarré le conteneur {name}",
     "container_update": "A mis à jour le conteneur {name}",
+    "container_shell": "A ouvert un shell dans le conteneur {name}",
     "container_kill": "A forcé l'arrêt du conteneur {name}",
     "container_pause": "A mis en pause le conteneur {name}",
     "container_unpause": "A relancé le conteneur {name}",
