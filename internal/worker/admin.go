@@ -423,7 +423,7 @@ const adminIdle = 15 * time.Minute
 // job does, so it isn't locked halfway.
 func passiveOp(op string, raw json.RawMessage) bool {
 	switch op {
-	case "ping", "journal", "accounts-shadow", "firewall", "ports", "audit-log", "ssh-logins":
+	case "ping", "journal", "accounts-shadow", "firewall", "ports", "audit-log", "ssh-logins", "crontabs":
 		return true
 	case "docker":
 		var r struct{ Method string }

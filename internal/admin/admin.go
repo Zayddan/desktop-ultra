@@ -409,6 +409,48 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		did(ctx, map[bool]string{true: "mount_boot_on", false: "mount_boot_off"}[a.Boot], A{"mount": a.Mount}, "%s %s at startup", map[bool]string{true: "Mount", false: "Don't mount"}[a.Boot], a.Mount)
 		return nil, sysmgr.SetBoot(ctx, a.Mount, a.Boot, a.UID, a.GID)
+	case "crontabs":
+		return sysmgr.Crontabs(ctx), nil
+	case "cron-change":
+		var c sysmgr.CronChange
+		if err := json.Unmarshal(args, &c); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		if c.Delete {
+			did(ctx, "cron_deleted", A{"user": c.Account}, "Deleted a job from the crontab of %s", c.Account)
+		} else {
+			did(ctx, "cron_changed", A{"user": c.Account, "command": c.Command}, "Changed a job in the crontab of %s: %s", c.Account, c.Command)
+		}
+		return nil, sysmgr.ChangeCron(ctx, c, false)
+	case "task-save":
+		var d sysmgr.TaskDef
+		if err := json.Unmarshal(args, &d); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		code, verb := "task_created", "Created"
+		if d.ID != "" {
+			code, verb = "task_changed", "Changed"
+		}
+		did(ctx, code, A{"name": d.Name, "user": d.User}, "%s the task %s, run as %s", verb, d.Name, d.User)
+		return sysmgr.SaveTask(ctx, d)
+	case "task-delete", "task-run", "task-stop", "task-on", "task-off":
+		var a struct{ ID string }
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		act := map[string]struct {
+			code, verb string
+			do         func(context.Context, string) error
+		}{
+			"task-delete": {"task_deleted", "Deleted", sysmgr.DeleteTask},
+			"task-run":    {"task_run", "Ran", sysmgr.RunTimer},
+			"task-stop":   {"task_stopped", "Stopped", sysmgr.StopTimer},
+			"task-on":     {"task_on", "Turned on", func(ctx context.Context, id string) error { return sysmgr.ToggleTimer(ctx, id, true) }},
+			"task-off":    {"task_off", "Turned off", func(ctx context.Context, id string) error { return sysmgr.ToggleTimer(ctx, id, false) }},
+		}[op]
+		name := sysmgr.TimerName(ctx, a.ID)
+		did(ctx, act.code, A{"name": name}, "%s the task %s", act.verb, name)
+		return nil, act.do(ctx, a.ID)
 	case "usage":
 		var a struct{ Path string }
 		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) {

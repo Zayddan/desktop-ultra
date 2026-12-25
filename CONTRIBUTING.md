@@ -259,7 +259,7 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
   - [ ] A Terminal with the keys a phone keyboard lacks (Esc, Tab, Ctrl,
         arrows)
   - [ ] Add to the home screen, like an app
-- [ ] Scheduled Tasks, built in: cron jobs and systemd timers in one list, with
+- [x] Scheduled Tasks, built in: cron jobs and systemd timers in one list, with
       their last result, their log and an alert when one fails. Replaces the
       Cron Jobs app
 - [ ] Create and edit a systemd service, checked before it is saved

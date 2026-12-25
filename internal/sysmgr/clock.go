@@ -74,6 +74,9 @@ func currentZone(ctx context.Context) string {
 	return "UTC"
 }
 
+// ServerZone is the time zone the server runs by, such as Europe/Paris.
+func ServerZone(ctx context.Context) string { return currentZone(ctx) }
+
 func TimeZones(ctx context.Context) []string {
 	if hasTimedatectl() {
 		if b, err := exec.CommandContext(ctx, "timedatectl", "list-timezones").Output(); err == nil {

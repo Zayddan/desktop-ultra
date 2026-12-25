@@ -145,13 +145,13 @@ If you like the project, a star helps a lot.
 
 ## How AI Is Used
 
-AI wrote a large part of the code. The direction is mine: I decide what gets
-built and how it should work, and I make the main technical choices. I also try
-new versions on my own server, and sign every release myself.
+AI has been used extensively in writing the code for Desktop Ultra. The project direction, architecture, technical decisions, and feature requirements are mine. I decide what gets built and how it should work, review the generated code, and test new versions on my own server.
 
-Automated tests run before each release, but nobody outside the project has
-reviewed its security yet. That review is planned before 1.0 (see the
-[roadmap](CONTRIBUTING.md#roadmap)).
+I personally sign every release.
+
+Automated tests run before each release. However, Desktop Ultra has not yet undergone an independent security review.
+
+I believe transparency about AI-assisted development and the project's current limitations is important, especially for software that interacts directly with the host system.
 
 ## Help and Ideas
 

@@ -76,7 +76,8 @@ sudo /usr/local/share/desktop-ultra/uninstall.sh --purge
 Each user's own files stay in their home folder: preferences in
 `~/.config/desktop-ultra` and apps in `~/.local/share/desktop-ultra`. Delete
 them by hand if you no longer want them. Programs installed separately, such
-as code-server, are not touched.
+as code-server, are not touched. Scheduled tasks keep running: they are systemd
+timers named `desktop-ultra-task-…`, in `/etc/systemd/system`.
 
 ## Where to expose it
 

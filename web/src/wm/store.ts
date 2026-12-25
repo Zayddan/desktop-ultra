@@ -14,6 +14,7 @@ export type AppId =
   | "apps"
   | "preview"
   | "services"
+  | "tasks"
   | "activity"
   | "logs"
   | "users"

@@ -23,6 +23,7 @@ import Editor from "../apps/Editor";
 import Preview from "../apps/Preview";
 import About from "../apps/About";
 import Services from "../apps/Services";
+import Tasks from "../apps/Tasks";
 import Activity from "../apps/Activity";
 import Logs from "../apps/Logs";
 import Code from "../apps/Code";
@@ -204,6 +205,9 @@ export default function Window(props: { win: WinState }) {
           </Match>
           <Match when={props.win.app === "preview"}>
             <Preview win={props.win} />
+          </Match>
+          <Match when={props.win.app === "tasks"}>
+            <Tasks win={props.win} />
           </Match>
           <Match when={props.win.app === "services"}>
             <Services win={props.win} />

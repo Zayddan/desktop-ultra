@@ -909,6 +909,21 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 .svc-log-title { padding: 7px 12px 0; font-size: 11px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
 .unit-file { flex: 1; min-height: 0; margin: 0; padding: 14px 18px; overflow: auto; font: 12.5px/1.55 var(--mono); color: var(--text); user-select: text; white-space: pre; }
 
+/* ---------- Scheduled Tasks ---------- */
+.task-lines { white-space: pre-wrap !important; overflow-wrap: anywhere; max-height: 120px; overflow: auto !important; user-select: text; }
+dd.task-lines.mono { font-family: var(--mono); }
+.task-empty { flex-direction: column; gap: 12px; }
+.task-empty p { margin: 0; }
+.task-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.task-command { height: auto; padding: 7px 9px; resize: vertical; line-height: 1.45; }
+.task-wrong { color: var(--st-err); }
+.task-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.task-days button {
+  height: 28px; border: 0; border-radius: 7px; background: var(--control); color: var(--text-2);
+  font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+}
+.task-days button.on { background: var(--accent); color: #fff; }
+
 /* ---------- journal (Logs, Services) ---------- */
 .journal { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--window-bg); }
 .journal-bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; flex: none; flex-wrap: wrap; }

@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { activateApp, openWindow, setWindowProps, windowsOf, type AppId } from "../wm/store";
-import { AppsAppIcon, GenericAppIcon, CodeAppIcon, DisksAppIcon, NetworkAppIcon, SettingsAppIcon, UsersAppIcon, PreviewAppIcon, AboutAppIcon, ActivityAppIcon, EditorAppIcon, FilesAppIcon, LogsAppIcon, ServicesAppIcon, TerminalAppIcon, UpdatesAppIcon, PackagesAppIcon, ContainersAppIcon } from "../ui/icons";
+import { AppsAppIcon, GenericAppIcon, CodeAppIcon, DisksAppIcon, NetworkAppIcon, SettingsAppIcon, UsersAppIcon, PreviewAppIcon, AboutAppIcon, ActivityAppIcon, EditorAppIcon, FilesAppIcon, LogsAppIcon, ServicesAppIcon, TasksAppIcon, TerminalAppIcon, UpdatesAppIcon, PackagesAppIcon, ContainersAppIcon } from "../ui/icons";
 import { baseName } from "../api";
 import { t } from "../i18n";
 import { homeDir } from "../state";
@@ -93,6 +93,16 @@ export const apps: Record<AppId, AppDef> = {
     icon: ServicesAppIcon,
     size: { w: 1040, h: 640 },
     title: () => "Services",
+    chrome: "sidebar",
+    single: true,
+  },
+  tasks: {
+    name: t("apps.tasks.name"),
+    description: t("apps.tasks.description"),
+    uses: ["admin"],
+    icon: TasksAppIcon,
+    size: { w: 1000, h: 640 },
+    title: () => "Scheduled Tasks",
     chrome: "sidebar",
     single: true,
   },

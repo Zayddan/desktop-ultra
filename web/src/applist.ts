@@ -32,7 +32,7 @@ export interface AppItem {
 }
 
 /** Built-ins in their default order; the first ones form the default Dock. */
-const BUILTIN_ORDER: AppId[] = ["files", "terminal", "editor", "code", "services", "activity", "logs", "users", "network", "disks", "updates", "packages", "containers", "settings", "apps", "preview", "about"];
+const BUILTIN_ORDER: AppId[] = ["files", "terminal", "editor", "code", "services", "tasks", "activity", "logs", "users", "network", "disks", "updates", "packages", "containers", "settings", "apps", "preview", "about"];
 const DEFAULT_DOCK = ["files", "terminal", "editor", "code", "services", "activity", "logs", "users", "network", "disks", "updates", "settings", "apps"];
 const REQUIRED = new Set<string>(["files", "terminal", "editor", "preview", "settings", "apps", "about"]);
 

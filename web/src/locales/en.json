@@ -82,7 +82,17 @@
     "delete_root": "The whole disk (/) can't be deleted.",
     "broken_link": "{path} is a link that leads nowhere.",
     "path_not_absolute": "The path must be absolute.",
-    "bad_package_name": "Invalid package name."
+    "bad_package_name": "Invalid package name.",
+    "schedule_fields": "A schedule has 5 fields: minute, hour, day, month, weekday.",
+    "schedule_value": "“{value}” isn't valid in a schedule.",
+    "schedule_never": "This schedule never comes.",
+    "no_crontab": "crontab isn't installed on this server (the cron or cronie package).",
+    "cron_changed": "This crontab changed in the meantime. Try again.",
+    "cron_one_line": "A cron job is one line of text.",
+    "task_name": "A task needs a name.",
+    "task_bad_name": "This name can't be used.",
+    "task_command": "A task needs a command.",
+    "task_long": "This command is too long: put it in a script."
   },
   "login": {
     "username": "Username",
@@ -361,6 +371,10 @@
     "about": {
       "name": "About This Server",
       "description": "What this server is, and how busy."
+    },
+    "tasks": {
+      "name": "Scheduled Tasks",
+      "description": "Run commands on a schedule, as you or as root, and see how they went."
     }
   },
   "reload": {
@@ -627,7 +641,9 @@
       "critical": "true or false",
       "resolved": "true or false",
       "alerts": "The list of alerts: id, text, app, critical"
-    }
+    },
+    "task": "A scheduled task fails",
+    "taskHint": "The command of one of your tasks ends with an error."
   },
   "time": {
     "todayAt": "Today at {time}",
@@ -1536,7 +1552,16 @@
     "container_pause": "Paused container {name}",
     "container_unpause": "Resumed container {name}",
     "passkey_added": "Added passkey “{name}”",
-    "passkey_removed": "Removed passkey “{name}”"
+    "passkey_removed": "Removed passkey “{name}”",
+    "task_created": "Created the task “{name}”, run as {user}",
+    "task_changed": "Changed the task “{name}”, run as {user}",
+    "task_deleted": "Deleted the task “{name}”",
+    "task_run": "Ran the task “{name}”",
+    "task_stopped": "Stopped the task “{name}”",
+    "task_on": "Turned on the task “{name}”",
+    "task_off": "Turned off the task “{name}”",
+    "cron_changed": "Changed a job in the crontab of {user}: {command}",
+    "cron_deleted": "Deleted a job from the crontab of {user}"
   },
   "network": {
     "ethernet": "Ethernet",
@@ -2166,6 +2191,97 @@
     "container_oom": "Container “{name}” was killed (out of memory?)",
     "container_exited": "Container “{name}” stopped with error {code}",
     "container_unhealthy": "Container “{name}” is unhealthy",
-    "image_newer": "A newer “{ref}” image is available"
+    "image_newer": "A newer “{ref}” image is available",
+    "task_failed": "Task “{name}” failed"
+  },
+  "schedule": {
+    "now": "Now",
+    "inMinutes": "In {n} min",
+    "tomorrowAt": "Tomorrow at {time}",
+    "dayAt": "{day} at {time}",
+    "reboot": "When the server starts",
+    "everyMinute": "Every minute",
+    "everyMinutes": "Every {count} minutes",
+    "hourly": "Every hour",
+    "hourlyAt": "Every hour, at {minute} past",
+    "everyHours": "Every {count} hours, at {minute} past",
+    "daily": "Every day at {at}",
+    "weekdays": "Every weekday at {at}",
+    "weekends": "Every weekend at {at}",
+    "weekly": "Every {days} at {at}",
+    "monthly": "Every month on day {day} at {at}",
+    "yearly": "Every year on {month} {day} at {at}"
+  },
+  "tasks": {
+    "task": "Task",
+    "tasks": "Tasks",
+    "timers": "Timers",
+    "cronJobs": "Cron Jobs",
+    "mine": "My Tasks",
+    "system": "System",
+    "search": "Search tasks",
+    "noMatch": "No matching tasks",
+    "selectHint": "Select a task to see how it went.",
+    "empty": "No scheduled tasks yet.",
+    "showAll": "Show Every Account…",
+    "new": "New Task…",
+    "newTitle": "New Task",
+    "editTitle": "Edit Task",
+    "editCron": "Edit Cron Job",
+    "convertTitle": "Convert to Task",
+    "convert": "Convert to Task…",
+    "convertText": "Cron doesn't say how a job went. A task has a result, a log and an alert when it fails.",
+    "create": "Create",
+    "edit": "Edit…",
+    "delete": "Delete…",
+    "runNow": "Run Now",
+    "stop": "Stop",
+    "turnOn": "Turn On",
+    "turnOff": "Turn Off",
+    "on": "On",
+    "off": "Off",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "stopped": "Stopped",
+    "exitCode": "exit code {code}",
+    "failedWhy": "{result}",
+    "failedText": "The last run failed ({reason}). The log below usually says why.",
+    "underSecond": "under a second",
+    "schedule": "Schedule",
+    "next": "Next run",
+    "last": "Last run",
+    "where": "Where",
+    "crontabOf": "Crontab of {user}",
+    "command": "Command",
+    "commandHint": "Runs with /bin/sh, in the account's home folder.",
+    "percent": "In a crontab, % ends the command: write \\% for a plain %.",
+    "name": "Name",
+    "optional": "Optional",
+    "namePlaceholder": "Back up my photos",
+    "when": "When",
+    "interval": "Interval",
+    "minute": "Minute past the hour",
+    "time": "Time",
+    "monthDay": "Day of the month",
+    "expression": "Cron expression",
+    "nextRuns": "Next: {runs}",
+    "serverTime": "server time, {zone}",
+    "saved": "Saved “{name}”",
+    "onDone": "Turned on “{name}”",
+    "offDone": "Turned off “{name}”",
+    "stoppedDone": "Stopped “{name}”",
+    "deleted": "Deleted “{name}”",
+    "deleteTitle": "Delete “{name}”?",
+    "deleteText": "It stops running. Its past log stays in the journal.",
+    "deleteCronText": "It is removed from the crontab of {user}.",
+    "every": {
+      "minutes": "Every few minutes",
+      "hour": "Every hour",
+      "day": "Every day",
+      "week": "Every week",
+      "month": "Every month",
+      "reboot": "When the server starts",
+      "custom": "Custom"
+    }
   }
 }

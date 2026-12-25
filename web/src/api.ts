@@ -291,6 +291,56 @@ export interface Service {
   preset: string;
 }
 
+/** something the server runs on a schedule: a task made in Desktop Ultra,
+ *  another systemd timer, or a cron job */
+export interface Task {
+  id: string;
+  kind: "task" | "timer" | "cron";
+  name: string;
+  command: string;
+  user: string;
+  /** as cron writes it */
+  schedule?: string;
+  /** as systemd writes it */
+  timers?: string;
+  enabled: boolean;
+  canToggle: boolean;
+  next?: number;
+  last?: number;
+  finished?: number;
+  running?: boolean;
+  /** "success", "stopped", or systemd's word for the failure; none when unknown */
+  result?: string;
+  exitCode?: number;
+  unit?: string;
+  /** the account whose crontab it is in */
+  crontab?: string;
+  file?: string;
+  line?: number;
+  version?: string;
+  /** a cron job's command, to run it outside cron */
+  script?: string;
+}
+
+export interface TaskList {
+  tasks: Task[];
+  zone: string;
+  me: string;
+  allCrontabs: boolean;
+  systemd: boolean;
+}
+
+export interface CronChange {
+  account: string;
+  version: string;
+  line: number;
+  delete?: boolean;
+  name?: string;
+  schedule?: string;
+  command?: string;
+  enabled?: boolean;
+}
+
 /** `systemctl show` properties (plus UnitFile, the unit's text). */
 export type ServiceDetail = Record<string, string | number | undefined> & {
   Id: string;
@@ -633,7 +683,7 @@ export interface AlertRule {
   minutes?: number;
 }
 
-export type AlertRuleKey = "cpu" | "memory" | "temp" | "disk" | "drives" | "pools" | "services" | "containers" | "images" | "security" | "updates" | "reboot";
+export type AlertRuleKey = "cpu" | "memory" | "temp" | "disk" | "drives" | "pools" | "services" | "tasks" | "containers" | "images" | "security" | "updates" | "reboot";
 export type AlertRules = Record<AlertRuleKey, AlertRule>;
 
 export interface AlertsState {
@@ -928,6 +978,11 @@ export const api = {
   service: (name: string) => json<ServiceDetail>("GET", `/api/sys/services/${q(name)}`),
   serviceAction: (name: string, action: string) =>
     json<ServiceDetail>("POST", `/api/sys/services/${q(name)}/${q(action)}`, {}),
+  tasks: () => json<TaskList>("GET", "/api/sys/tasks"),
+  previewSchedule: (schedule: string) => json<{ next: number[] }>("GET", `/api/sys/tasks/preview?schedule=${q(schedule)}`),
+  saveTask: (d: { id: string; name: string; user: string; schedule: string; command: string; replaces?: CronChange }) => json<{ id: string }>("POST", "/api/sys/tasks", d),
+  taskAction: (id: string, action: "run" | "stop" | "on" | "off" | "delete") => json<void>("POST", `/api/sys/tasks/${q(id)}/${action}`, {}),
+  changeCron: (c: CronChange) => json<void>("POST", "/api/sys/tasks/cron", c),
   journal(query: JournalQuery) {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(query)) {
