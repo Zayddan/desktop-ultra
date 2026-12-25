@@ -207,7 +207,8 @@
       "restore": "Restore Default Dock",
       "windows": "Windows",
       "reopen": "Reopen Windows",
-      "reopenHint": "After a reload or on another computer, find your windows and their unsaved text again."
+      "reopenHint": "After a reload or on another computer, find your windows and their unsaved text again.",
+      "phoneNote": "The Dock on phones has its own four apps. Hold one to replace it."
     },
     "language": {
       "hero": "The language of Desktop Ultra and its apps, and how dates are shown. Saved with your account.",
@@ -438,7 +439,10 @@
     "showOnDesktop": "Show on Desktop",
     "hide": "Hide App",
     "showInApps": "Show in Apps",
-    "quit": "Quit"
+    "quit": "Quit",
+    "replaceWith": "Replace With",
+    "removeFromDock": "Remove from Dock",
+    "dockInstead": "Put in Dock Instead Of"
   },
   "file": {
     "showOriginal": "Show Original",
@@ -732,7 +736,8 @@
     "note": "Note",
     "noteText": "A note that stays on the desktop.",
     "title": "Widgets",
-    "hint": "Click a widget to add it, or drag it where you want it. Drag widgets on the desktop to move them."
+    "hint": "Click a widget to add it, or drag it where you want it. Drag widgets on the desktop to move them.",
+    "phoneHint": "Tap a widget to add it."
   },
   "glyphs": {
     "star": "Star",
@@ -2325,5 +2330,11 @@
       "reboot": "When the server starts",
       "custom": "Custom"
     }
+  },
+  "phone": {
+    "windows": "Open Windows",
+    "noWindows": "Nothing is open.",
+    "sidebar": "Show sidebar",
+    "keys": "Terminal keys"
   }
 }

@@ -253,12 +253,12 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
 
 ### 0.8: Everyday Care, and Smartphones
 
-- [ ] Smartphone compatibility:
-  - [ ] Apps fill the screen, with a simple way to switch between them
-  - [ ] Touch: larger targets, long press for the context menu
-  - [ ] A Terminal with the keys a phone keyboard lacks (Esc, Tab, Ctrl,
+- [x] Smartphone compatibility:
+  - [x] Apps fill the screen, with a simple way to switch between them
+  - [x] Touch: larger targets, long press for the context menu
+  - [x] A Terminal with the keys a phone keyboard lacks (Esc, Tab, Ctrl,
         arrows)
-  - [ ] Add to the home screen, like an app
+  - [x] Add to the home screen, like an app
 - [x] Scheduled Tasks, built in: cron jobs and systemd timers in one list, with
       their last result, their log and an alert when one fails. Replaces the
       Cron Jobs app

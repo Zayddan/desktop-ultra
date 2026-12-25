@@ -3,6 +3,7 @@
 // declared by an app) lives in shell/widgets/.
 import { createSignal } from "solid-js";
 import { api } from "./api";
+import { phone } from "./phone";
 import { DOCK_RESERVE, MENUBAR_H } from "./wm/store";
 import { t } from "./i18n";
 
@@ -72,8 +73,9 @@ export const setIconRects = setIconRectsSignal;
 const overlaps = (a: Rect, b: Rect, margin = GAP) =>
   a.x < b.x + b.w + margin && b.x < a.x + a.w + margin && a.y < b.y + b.h + margin && b.y < a.y + a.h + margin;
 
-/** the area widgets can use, in desktop coordinates */
-export const desktopArea = () => ({ w: window.innerWidth, h: window.innerHeight - MENUBAR_H - DOCK_RESERVE });
+/** the area widgets can use, in desktop coordinates; a phone lists them, and
+ *  places new ones for the next computer */
+export const desktopArea = () => phone() ? { w: 1280, h: 640 } : ({ w: window.innerWidth, h: window.innerHeight - MENUBAR_H - DOCK_RESERVE });
 
 const STEP = 8;
 const snap = (v: number) => Math.round(v / STEP) * STEP;

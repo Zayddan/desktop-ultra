@@ -13,6 +13,7 @@ import { onFsChange, trashDir, uiPrefs } from "../state";
 import { TrashIcon } from "../ui/icons";
 import { openMenu } from "../ui/overlays";
 import { activeId, windows } from "../wm/store";
+import { phone } from "../phone";
 import { t } from "../i18n";
 
 const MAX_SCALE = 1.55;
@@ -25,7 +26,7 @@ export default function Dock() {
   const [deskInsert, setDeskInsert] = createSignal<number | null>(null);
   const [dropOn, setDropOn] = createSignal<string | null>(null);
   let dockEl: HTMLDivElement | undefined;
-  const BASE = () => uiPrefs.dockSize || 50;
+  const BASE = () => (phone() ? 54 : uiPrefs.dockSize || 50);
 
   const refreshTrash = () => api.trashInfo().then((t) => setTrashFull(t.count > 0), () => {});
 
@@ -58,7 +59,7 @@ export default function Dock() {
 
   function magnify(e: PointerEvent) {
     if (appDrag()) return reset();
-    if (!uiPrefs.dockMagnify || !dockEl) return;
+    if (!uiPrefs.dockMagnify || !dockEl || e.pointerType === "touch") return;
     for (const el of dockEl.querySelectorAll<HTMLElement>(".dock-item")) {
       const r = el.getBoundingClientRect();
       const center = r.left + r.width / 2;
@@ -208,49 +209,52 @@ export default function Dock() {
         <For each={kept()} keyed={(a) => a.key}>
           {(a, i) => item(a, true, () => (gapAt() === i() ? "before" : gapAt() === kept().length && i() === kept().length - 1 ? "after" : null))}
         </For>
-        <Show when={runningOutsideDock().length}>
+        <Show when={phone() && findApp("apps")}>{(a) => item(a, false)}</Show>
+        <Show when={!phone() && runningOutsideDock().length}>
           <span class="dock-sep" />
           <For each={runningOutsideDock()} keyed={(a) => a.key}>
             {(a) => item(a, false)}
           </For>
         </Show>
-        <span class="dock-sep" />
-        <button
-          class={["dock-item", { droptarget: dropOn() === "trash" }]}
-          style={{ "--size": `${BASE()}px` }}
-          onClick={() => launch("files", { path: trashDir() })}
-          onContextMenu={(e) =>
-            openMenu(e, [
-              { label: t("common.open"), action: () => launch("files", { path: trashDir() }) },
-              "separator",
-              { label: t("dock.emptyTrash"), action: emptyTrash, disabled: !trashFull(), danger: true },
-            ])
-          }
-          onDragOver={(e) => {
-            if (isInternal(e) && !deskApps()) {
-              e.preventDefault();
-              e.dataTransfer!.dropEffect = "move";
-              setDropOn("trash");
+        <Show when={!phone()}>
+          <span class="dock-sep" />
+          <button
+            class={["dock-item", { droptarget: dropOn() === "trash" }]}
+            style={{ "--size": `${BASE()}px` }}
+            onClick={() => launch("files", { path: trashDir() })}
+            onContextMenu={(e) =>
+              openMenu(e, [
+                { label: t("common.open"), action: () => launch("files", { path: trashDir() }) },
+                "separator",
+                { label: t("dock.emptyTrash"), action: emptyTrash, disabled: !trashFull(), danger: true },
+              ])
             }
-          }}
-          onDragLeave={() => setDropOn(null)}
-          onDrop={(e) => {
-            setDropOn(null);
-            if (!isInternal(e) || deskApps()) return;
-            e.preventDefault();
-            endDrag();
-            moveToTrash(draggedPaths(e));
-          }}
-          aria-label={t("dock.trash")}
-        >
-          <span class="dock-tip">{t("dock.trash")}</span>
-          <span class="dock-icon">
-            <Show when={trashFull()} fallback={<TrashIcon size={100} class="dock-svg" />}>
-              <TrashIcon size={100} class="dock-svg" full />
-            </Show>
-          </span>
-          <span class="dock-dot" />
-        </button>
+            onDragOver={(e) => {
+              if (isInternal(e) && !deskApps()) {
+                e.preventDefault();
+                e.dataTransfer!.dropEffect = "move";
+                setDropOn("trash");
+              }
+            }}
+            onDragLeave={() => setDropOn(null)}
+            onDrop={(e) => {
+              setDropOn(null);
+              if (!isInternal(e) || deskApps()) return;
+              e.preventDefault();
+              endDrag();
+              moveToTrash(draggedPaths(e));
+            }}
+            aria-label={t("dock.trash")}
+          >
+            <span class="dock-tip">{t("dock.trash")}</span>
+            <span class="dock-icon">
+              <Show when={trashFull()} fallback={<TrashIcon size={100} class="dock-svg" />}>
+                <TrashIcon size={100} class="dock-svg" full />
+              </Show>
+            </span>
+            <span class="dock-dot" />
+          </button>
+        </Show>
       </div>
     </div>
   );

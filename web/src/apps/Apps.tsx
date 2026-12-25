@@ -209,7 +209,7 @@ export default function AppsApp(props: { win: WinState }) {
       <div class="apps-scroll">
         <Show when={tab() === "apps"}>
           <div class="apps-grid-wrap">
-            <p class="apps-hint muted">{t("appsapp.dragHint")}</p>
+            <p class="apps-hint drag-hint muted">{t("appsapp.dragHint")}</p>
             <div class="apps-grid">
               <For each={shown()} keyed={(a) => a.key}>
                 {(a) => tile(a, false)}

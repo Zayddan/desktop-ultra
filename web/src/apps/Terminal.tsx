@@ -1,4 +1,4 @@
-import { createEffect, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 import { Terminal as XTerm, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -10,6 +10,7 @@ import { activeId, closeWindow, onWindowClose, requestClose, setWindowProps, set
 import { newKey } from "../wm/session";
 import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
+import { touchScreen } from "../phone";
 import { t } from "../i18n";
 
 // keep in step with --term-bg in styles.css
@@ -41,6 +42,21 @@ const fontSize = () => Math.max(9, Math.min(28, uiPrefs.termFontSize || 13));
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
+/** keys a phone's keyboard lacks: what they send, the arrows' last letter */
+const KEYS: { label: string; name: string; send?: string; arrow?: string }[] = [
+  { label: "esc", name: "Esc", send: "\x1b" },
+  { label: "tab", name: "Tab", send: "\t" },
+  { label: "ctrl", name: "Ctrl" },
+  { label: "←", name: "Left", arrow: "D" },
+  { label: "↓", name: "Down", arrow: "B" },
+  { label: "↑", name: "Up", arrow: "A" },
+  { label: "→", name: "Right", arrow: "C" },
+  { label: "/", name: "/", send: "/" },
+  { label: "-", name: "-", send: "-" },
+  { label: "|", name: "|", send: "|" },
+  { label: "~", name: "~", send: "~" },
+];
+
 function copySelection(term: XTerm) {
   const text = term.getSelection();
   if (text) navigator.clipboard.writeText(text).catch(() => {});
@@ -51,6 +67,22 @@ export default function Terminal(props: { win: WinState }) {
   let host: HTMLDivElement | undefined;
   let term: XTerm | undefined;
   let fitNow: (() => void) | undefined;
+  // Ctrl pressed on the row of keys: it goes with the next key typed
+  const [ctrl, setCtrl] = createSignal(false);
+  let ctrlNext = false;
+  const holdCtrl = (on: boolean) => {
+    ctrlNext = on;
+    setCtrl(on);
+  };
+  const pressKey = (k: (typeof KEYS)[number]) => {
+    if (!term) return;
+    if (k.arrow) {
+      const mod = ctrlNext;
+      holdCtrl(false);
+      term.input(mod ? `\x1b[1;5${k.arrow}` : `\x1b${term.modes.applicationCursorKeysMode ? "O" : "["}${k.arrow}`);
+    } else if (k.send) term.input(k.send);
+    else holdCtrl(!ctrlNext);
+  };
 
   // Build the terminal once per window; the cleanup tears everything down.
   // The shell is named by a key kept in the window's props: after a reload
@@ -174,10 +206,40 @@ export default function Terminal(props: { win: WinState }) {
     const send = (data: string | Uint8Array<ArrayBuffer>) => {
       if (ws?.readyState === WebSocket.OPEN) ws.send(data);
     };
-    xt.onData((d) => (ended ? closeWindow(id) : send(enc.encode(d))));
+    xt.onData((d) => {
+      if (ended) return closeWindow(id);
+      if (ctrlNext && d.length === 1) {
+        holdCtrl(false);
+        if (/[@-_a-z ]/.test(d)) d = String.fromCharCode(d.toUpperCase().charCodeAt(0) & 0x1f);
+      }
+      send(enc.encode(d));
+    });
     xt.onBinary((d) => send(Uint8Array.from(d, (c) => c.charCodeAt(0))));
     xt.onResize(({ cols, rows }) => send(JSON.stringify({ type: "resize", cols, rows })));
     xt.onTitleChange((title) => setWindowTitle(id, title || t("apps.terminal.name")));
+
+    // xterm doesn't scroll with a finger; full-screen programs (less, vim)
+    // have no scrollback and get the arrows, as they do from a wheel
+    let touchY: number | null = null;
+    const onTouch = (e: TouchEvent) => {
+      const y = e.touches.length === 1 ? e.touches[0].clientY : null;
+      if (e.type !== "touchmove" || y === null || touchY === null) {
+        touchY = y;
+        return;
+      }
+      e.preventDefault();
+      const line = (host?.clientHeight ?? 0) / xt.rows || 16;
+      const lines = Math.trunc((touchY - y) / line);
+      if (!lines) return;
+      touchY -= lines * line;
+      if (xt.buffer.active.type === "normal") xt.scrollLines(lines);
+      else {
+        const arrow = `\x1b${xt.modes.applicationCursorKeysMode ? "O" : "["}${lines > 0 ? "B" : "A"}`;
+        send(enc.encode(arrow.repeat(Math.abs(lines))));
+      }
+    };
+    const inner = host!;
+    for (const type of ["touchstart", "touchmove", "touchend"] as const) inner.addEventListener(type, onTouch, { passive: false });
 
     const ro = new ResizeObserver(() => {
       if (host && host.offsetWidth > 0 && host.offsetHeight > 0) fitCentered();
@@ -192,6 +254,7 @@ export default function Terminal(props: { win: WinState }) {
       dropClose();
       clearTimeout(retryTimer);
       ro.disconnect();
+      for (const type of ["touchstart", "touchmove", "touchend"] as const) inner.removeEventListener(type, onTouch);
       ws?.close();
       xt.dispose();
       term = undefined;
@@ -277,6 +340,18 @@ export default function Terminal(props: { win: WinState }) {
   return (
     <div class="terminal-host">
       <div class="terminal-inner" ref={host} />
+      <Show when={touchScreen}>
+        {/* the pointer goes down without taking the focus: the keyboard stays */}
+        <div class="term-keys" role="toolbar" aria-label={t("phone.keys")} onMouseDown={(e) => e.preventDefault()}>
+          <For each={KEYS}>
+            {(k) => (
+              <button class={{ on: !k.send && !k.arrow && ctrl() }} aria-label={k.name} onClick={() => pressKey(k)}>
+                {k.label}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
     </div>
   );
 }

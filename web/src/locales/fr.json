@@ -207,7 +207,8 @@
       "restore": "Rétablir le Dock par défaut",
       "windows": "Fenêtres",
       "reopen": "Rouvrir les fenêtres",
-      "reopenHint": "Après un rechargement ou sur un autre ordinateur, retrouvez vos fenêtres et leur texte non enregistré."
+      "reopenHint": "Après un rechargement ou sur un autre ordinateur, retrouvez vos fenêtres et leur texte non enregistré.",
+      "phoneNote": "Sur téléphone, le Dock a ses quatre apps à lui. Appuyez longuement sur l'une d'elles pour la remplacer."
     },
     "language": {
       "hero": "La langue de Desktop Ultra et de ses apps, et l'affichage des dates. Enregistré avec votre compte.",
@@ -438,7 +439,10 @@
     "showOnDesktop": "Afficher sur le bureau",
     "hide": "Masquer l'app",
     "showInApps": "Afficher dans Apps",
-    "quit": "Quitter"
+    "quit": "Quitter",
+    "replaceWith": "Remplacer par",
+    "removeFromDock": "Retirer du Dock",
+    "dockInstead": "Mettre dans le Dock à la place de"
   },
   "file": {
     "untitledFolder": "dossier sans titre",
@@ -735,7 +739,8 @@
     "note": "Note",
     "noteText": "Une note qui reste sur le bureau.",
     "title": "Widgets",
-    "hint": "Cliquez sur un widget pour l'ajouter, ou faites-le glisser où vous voulez. Faites glisser les widgets du bureau pour les déplacer."
+    "hint": "Cliquez sur un widget pour l'ajouter, ou faites-le glisser où vous voulez. Faites glisser les widgets du bureau pour les déplacer.",
+    "phoneHint": "Touchez un widget pour l'ajouter."
   },
   "glyphs": {
     "star": "Étoile",
@@ -2331,5 +2336,11 @@
       "reboot": "Au démarrage du serveur",
       "custom": "Personnalisé"
     }
+  },
+  "phone": {
+    "windows": "Fenêtres ouvertes",
+    "noWindows": "Rien n'est ouvert.",
+    "sidebar": "Afficher la barre latérale",
+    "keys": "Touches du terminal"
   }
 }

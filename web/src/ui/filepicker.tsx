@@ -390,6 +390,7 @@ function Picker(props: { req: PickerReq }) {
                     <div
                       class={["picker-row", { selected: selected().has(e().path), disabled: !e().dir && !pickable(e()), dir: e().dir }]}
                       data-path={e().path}
+                      data-tap-opens={e().dir ? "" : undefined}
                       title={entryTitle(e())}
                       onClick={(ev) => click(e(), ev)}
                       onDblClick={() => activate(e())}

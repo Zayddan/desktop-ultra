@@ -18,6 +18,8 @@ import { appOfWindow } from "../applist";
 import { showAbout } from "../ui/aboutapp";
 import { goItems } from "./go";
 import { openSpotlight } from "./Spotlight";
+import { openSwitcher } from "./Switcher";
+import { phone } from "../phone";
 import { customId, wallpaperClass, wallpaperName, wallpaperStyle, WALLPAPERS } from "./wallpapers";
 import { locale, t } from "../i18n";
 
@@ -204,7 +206,7 @@ export default function MenuBar() {
     {
       label: t("menus.view"),
       items: () => [
-        { label: fullscreen() ? t("menubar.exitFullScreen") : t("menubar.enterFullScreen"), action: toggleFullscreen },
+        { label: fullscreen() ? t("menubar.exitFullScreen") : t("menubar.enterFullScreen"), disabled: !document.fullscreenEnabled, action: toggleFullscreen },
         "separator",
         {
           label: t("settings.panes.appearance"),
@@ -260,7 +262,7 @@ export default function MenuBar() {
     // apps not translated yet still name their menus in English
     const named = (m: AppMenu, key: "file" | "edit" | "view") => m.label === t(`menus.${key}`) || m.label === { file: "File", edit: "Edit", view: "View" }[key];
     const has = (m: AppMenu, label: string) => m.items().some((it) => typeof it === "object" && "label" in it && it.label === label);
-    const fs = (): MenuItem => ({ label: fullscreen() ? t("menubar.exitFullScreen") : t("menubar.enterFullScreen"), action: toggleFullscreen });
+    const fs = (): MenuItem => ({ label: fullscreen() ? t("menubar.exitFullScreen") : t("menubar.enterFullScreen"), disabled: !document.fullscreenEnabled, action: toggleFullscreen });
     const close: MenuItem = { label: t("menubar.closeWindow"), action: () => requestClose(w.id) };
     const out = own.map((m) =>
       named(m, "view") && !has(m, t("menubar.enterFullScreen")) && !has(m, t("menubar.exitFullScreen"))
@@ -291,6 +293,13 @@ export default function MenuBar() {
       { ...windowMenu(), key: "Window" },
       { ...helpMenu, key: "Help" },
     ];
+  };
+
+  /** Phones have room for one menu: the app's, with the others inside. */
+  const phoneItems = (): MenuItem[] => {
+    const [app, ...rest] = menus();
+    const own = rest.filter((m) => m.key !== "Window" && m.key !== "Help");
+    return [...own.map((m) => ({ label: m.label, submenu: m.items() })), "separator", ...app.items()];
   };
 
   const logoItems = (): MenuItem[] => [
@@ -343,7 +352,7 @@ export default function MenuBar() {
         >
           <LogoMark size={15} />
         </button>
-        <For each={menus()} keyed={(m) => m.key}>
+        <For each={phone() ? menus().slice(0, 1).map((m) => ({ ...m, items: phoneItems })) : menus()} keyed={(m) => m.key}>
           {(m) => (
             <button
               class={["mb-item", { bold: !!m().bold }]}
@@ -401,6 +410,11 @@ export default function MenuBar() {
         <button class="mb-item mb-icon" onClick={openSpotlight} aria-label={t("menubar.searchLabel")}>
           <IconSearch size={14} />
         </button>
+        <Show when={phone() && windows.length}>
+          <button class="mb-item mb-icon mb-windows" onClick={openSwitcher} aria-label={t("phone.windows")}>
+            <span>{windows.length}</span>
+          </button>
+        </Show>
         <button class={["mb-item mb-icon mb-cc", { open: cc() }]} onClick={() => setCc((v) => !v)} aria-label={t("menubar.quickSettings")} title={t("menubar.quickSettings")}>
           <IconSliders size={15} />
         </button>
