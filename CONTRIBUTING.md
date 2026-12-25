@@ -264,8 +264,6 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
       Cron Jobs app
 - [x] Create and edit a systemd service, checked before it is saved
 - [x] Go back to the previous image when a container update goes wrong
-- [ ] Backups, as an app: folders and Docker volumes, to a drive or another
-      server, with restore
 
 ### 0.9: Ready for Everyone
 
