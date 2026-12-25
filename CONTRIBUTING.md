@@ -262,7 +262,7 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
 - [x] Scheduled Tasks, built in: cron jobs and systemd timers in one list, with
       their last result, their log and an alert when one fails. Replaces the
       Cron Jobs app
-- [ ] Create and edit a systemd service, checked before it is saved
+- [x] Create and edit a systemd service, checked before it is saved
 - [ ] Go back to the previous image when a container update goes wrong
 - [ ] Backups, as an app: folders and Docker volumes, to a drive or another
       server, with restore

@@ -182,6 +182,13 @@ func ServiceDetail(ctx context.Context, name string) (map[string]any, error) {
 			props["UnitFile"] = string(b)
 		}
 	}
+	load, _ := props["LoadState"].(string)
+	fragment, _ := props["FragmentPath"].(string)
+	if mode := unitEditing(name, fragment, load); mode != "" {
+		if text, err := editedText(name, mode, fragment); err == nil {
+			props["Editing"], props["EditText"], props["EditVersion"] = mode, text, cronVersion(text)
+		}
+	}
 	return props, nil
 }
 

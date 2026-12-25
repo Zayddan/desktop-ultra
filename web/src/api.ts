@@ -348,6 +348,10 @@ export type ServiceDetail = Record<string, string | number | undefined> & {
   SubState: string;
   UnitFileState?: string;
   UnitFile?: string;
+  /** how it is changed: its own file, or an override beside a package's */
+  Editing?: "file" | "override";
+  EditText?: string;
+  EditVersion?: string;
 };
 
 export interface JournalEntry {
@@ -978,6 +982,9 @@ export const api = {
   service: (name: string) => json<ServiceDetail>("GET", `/api/sys/services/${q(name)}`),
   serviceAction: (name: string, action: string) =>
     json<ServiceDetail>("POST", `/api/sys/services/${q(name)}/${q(action)}`, {}),
+  saveUnit: ({ name, ...e }: { name: string; text: string; new?: boolean; version?: string; force?: boolean; start?: boolean }) =>
+    json<{ problems: string[] | null }>("PUT", `/api/sys/services/${q(name)}/file`, e),
+  deleteUnit: (name: string) => json<void>("DELETE", `/api/sys/services/${q(name)}`),
   tasks: () => json<TaskList>("GET", "/api/sys/tasks"),
   previewSchedule: (schedule: string) => json<{ next: number[] }>("GET", `/api/sys/tasks/preview?schedule=${q(schedule)}`),
   saveTask: (d: { id: string; name: string; user: string; schedule: string; command: string; replaces?: CronChange }) => json<{ id: string }>("POST", "/api/sys/tasks", d),

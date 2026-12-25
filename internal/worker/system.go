@@ -54,6 +54,33 @@ func (h *handler) serviceAction(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, d)
 }
 
+// unitSave answers with what the check found, when that kept it from saving.
+func (h *handler) unitSave(w http.ResponseWriter, r *http.Request) {
+	var e sysmgr.UnitEdit
+	if !decode(w, r, &e) {
+		return
+	}
+	e.Name = r.PathValue("name")
+	problems := []string{}
+	err := e.Validate()
+	if err == nil {
+		err = h.adminCall(r.Context(), "unit-save", e, &problems)
+	}
+	if err != nil {
+		codedErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"problems": problems})
+}
+
+func (h *handler) unitDelete(w http.ResponseWriter, r *http.Request) {
+	if err := h.adminCall(r.Context(), "unit-delete", map[string]string{"unit": r.PathValue("name")}, nil); err != nil {
+		sysErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // journal: read as the user; with administrative access, read as root so
 // the whole system journal is visible.
 func (h *handler) journal(w http.ResponseWriter, r *http.Request) {

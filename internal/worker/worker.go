@@ -119,6 +119,8 @@ func newHandler(env Env) *handler {
 	h.mux.HandleFunc("GET /api/sys/services", h.services)
 	h.mux.HandleFunc("GET /api/sys/services/{name}", h.service)
 	h.mux.HandleFunc("POST /api/sys/services/{name}/{action}", h.serviceAction)
+	h.mux.HandleFunc("PUT /api/sys/services/{name}/file", h.unitSave)
+	h.mux.HandleFunc("DELETE /api/sys/services/{name}", h.unitDelete)
 	h.mux.HandleFunc("GET /api/sys/journal", h.journal)
 	h.mux.HandleFunc("GET /api/sys/processes", h.processes)
 	h.mux.HandleFunc("GET /api/sys/temps", h.temps)

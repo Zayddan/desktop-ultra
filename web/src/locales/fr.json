@@ -92,7 +92,10 @@
     "task_name": "Une tâche a besoin d'un nom.",
     "task_bad_name": "Ce nom ne peut pas être utilisé.",
     "task_command": "Une tâche a besoin d'une commande.",
-    "task_long": "Cette commande est trop longue : mettez-la dans un script."
+    "task_long": "Cette commande est trop longue : mettez-la dans un script.",
+    "unit_exists": "Un service porte déjà ce nom.",
+    "unit_changed": "Ce fichier a changé entre-temps. Fermez cette fenêtre et rouvrez-la.",
+    "unit_name": "Le nom d'un service se compose de lettres, de chiffres, de - et de _."
   },
   "login": {
     "username": "Nom d'utilisateur",
@@ -1567,7 +1570,10 @@
     "task_on": "A activé la tâche « {name} »",
     "task_off": "A désactivé la tâche « {name} »",
     "cron_changed": "A modifié une tâche dans la crontab de {user} : {command}",
-    "cron_deleted": "A supprimé une tâche de la crontab de {user}"
+    "cron_deleted": "A supprimé une tâche de la crontab de {user}",
+    "unit_created": "A créé {unit}",
+    "unit_edited": "A modifié {unit}",
+    "unit_deleted": "A supprimé {unit}"
   },
   "network": {
     "linkLocal": "lien local",
@@ -1671,7 +1677,33 @@
     "adminNote": "Démarrer, arrêter ou changer le lancement au démarrage demande l'accès administrateur.",
     "status": "État",
     "atBootRow": "Au démarrage",
-    "log": "Journal"
+    "log": "Journal",
+    "new": "Nouveau service…",
+    "newTitle": "Nouveau service",
+    "form": "Formulaire",
+    "description": "Description",
+    "folder": "Dossier de travail",
+    "commandHint": "Un programme et ses options. Pour des pipes ou plusieurs commandes, passez par un script.",
+    "restartFailed": "Le relancer s'il plante",
+    "startNow": "Démarrer maintenant et à chaque démarrage",
+    "created": "{name} créé",
+    "saved": "{name} enregistré",
+    "editTitle": "Modifier {name}",
+    "overrideText": "Ce service vient d'un paquet. Vos changements sont gardés à part, pour que les mises à jour ne les effacent pas. Laissez vide pour revenir à l'original.",
+    "problems": "systemd a trouvé un problème",
+    "saveAnyway": "Enregistrer quand même",
+    "createAnyway": "Créer quand même",
+    "discardTitle": "Abandonner vos changements ?",
+    "discard": "Abandonner",
+    "backTitle": "Revenir au formulaire ?",
+    "backText": "Le fichier est réécrit à partir du formulaire, sans ce que vous avez changé à la main.",
+    "backConfirm": "Revenir",
+    "applyTitle": "Redémarrer {name} maintenant ?",
+    "applyText": "Vos changements s'appliquent une fois le service redémarré.",
+    "deleteText": "Il est arrêté, et son fichier d'unité est supprimé.",
+    "yourChanges": "Vos changements",
+    "runningCount": "{count} en cours",
+    "failedCount": "{count} en échec"
   },
   "firewall": {
     "opened": "Le port {port} est ouvert.",

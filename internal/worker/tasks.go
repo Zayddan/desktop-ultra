@@ -17,7 +17,7 @@ func codedErr(w http.ResponseWriter, err error) {
 	case errors.As(err, &ce):
 		err = codedError(http.StatusBadRequest, ce.Code, ce.Msg, ce.Args)
 	case errors.As(err, &he):
-		for _, known := range []error{sysmgr.ErrCronChanged} {
+		for _, known := range []error{sysmgr.ErrCronChanged, sysmgr.ErrUnitExists, sysmgr.ErrUnitChanged} {
 			if he.msg == known.Error() && errors.As(known, &ce) {
 				err = badCode(ce.Code, he.msg)
 			}

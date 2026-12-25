@@ -409,6 +409,28 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		did(ctx, map[bool]string{true: "mount_boot_on", false: "mount_boot_off"}[a.Boot], A{"mount": a.Mount}, "%s %s at startup", map[bool]string{true: "Mount", false: "Don't mount"}[a.Boot], a.Mount)
 		return nil, sysmgr.SetBoot(ctx, a.Mount, a.Boot, a.UID, a.GID)
+	case "unit-save":
+		var e sysmgr.UnitEdit
+		if err := json.Unmarshal(args, &e); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		found, err := sysmgr.SaveUnit(ctx, e)
+		if len(found) > 0 {
+			return found, nil // nothing was saved
+		}
+		if e.New {
+			did(ctx, "unit_created", A{"unit": e.Name}, "Created %s", e.Name)
+		} else {
+			did(ctx, "unit_edited", A{"unit": e.Name}, "Edited %s", e.Name)
+		}
+		return nil, err
+	case "unit-delete":
+		var a struct{ Unit string }
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		did(ctx, "unit_deleted", A{"unit": a.Unit}, "Deleted %s", a.Unit)
+		return nil, sysmgr.DeleteUnit(ctx, a.Unit)
 	case "crontabs":
 		return sysmgr.Crontabs(ctx), nil
 	case "cron-change":

@@ -911,6 +911,10 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 
 /* ---------- Scheduled Tasks ---------- */
 .task-lines { white-space: pre-wrap !important; overflow-wrap: anywhere; max-height: 120px; overflow: auto !important; user-select: text; }
+.unit-text { white-space: pre; overflow: auto; }
+.sheet .unit-problems { margin: 0; align-items: flex-start; }
+.unit-problems > div { flex: 1; min-width: 0; }
+.unit-problems p { margin: 3px 0 0; font: 11.5px/1.45 var(--mono); overflow-wrap: anywhere; user-select: text; }
 dd.task-lines.mono { font-family: var(--mono); }
 .task-empty { flex-direction: column; gap: 12px; }
 .task-empty p { margin: 0; }

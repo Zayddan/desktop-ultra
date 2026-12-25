@@ -92,7 +92,10 @@
     "task_name": "A task needs a name.",
     "task_bad_name": "This name can't be used.",
     "task_command": "A task needs a command.",
-    "task_long": "This command is too long: put it in a script."
+    "task_long": "This command is too long: put it in a script.",
+    "unit_exists": "A service with this name already exists.",
+    "unit_changed": "This file changed in the meantime. Close this window and open it again.",
+    "unit_name": "A service's name is made of letters, digits, - and _."
   },
   "login": {
     "username": "Username",
@@ -1561,7 +1564,10 @@
     "task_on": "Turned on the task “{name}”",
     "task_off": "Turned off the task “{name}”",
     "cron_changed": "Changed a job in the crontab of {user}: {command}",
-    "cron_deleted": "Deleted a job from the crontab of {user}"
+    "cron_deleted": "Deleted a job from the crontab of {user}",
+    "unit_created": "Created {unit}",
+    "unit_edited": "Edited {unit}",
+    "unit_deleted": "Deleted {unit}"
   },
   "network": {
     "ethernet": "Ethernet",
@@ -1665,7 +1671,33 @@
     "unitState": "Unit file state: {state}",
     "failedText": "This service failed. Its log below usually says why.",
     "failedWhy": "This service failed ({result}). Its log below usually says why.",
-    "since": "since {ago}"
+    "since": "since {ago}",
+    "new": "New Service…",
+    "newTitle": "New Service",
+    "form": "Form",
+    "description": "Description",
+    "folder": "Working folder",
+    "commandHint": "A program and its options. For pipes or several commands, use a script.",
+    "restartFailed": "Start it again when it crashes",
+    "startNow": "Start now and at every boot",
+    "created": "Created {name}",
+    "saved": "Saved {name}",
+    "editTitle": "Edit {name}",
+    "overrideText": "This service comes with a package. Your changes are kept apart, so that updates don't erase them. Leave empty to go back to the original.",
+    "problems": "systemd found a problem",
+    "saveAnyway": "Save Anyway",
+    "createAnyway": "Create Anyway",
+    "discardTitle": "Discard your changes?",
+    "discard": "Discard",
+    "backTitle": "Go back to the form?",
+    "backText": "The file is written from the form again, without what you changed by hand.",
+    "backConfirm": "Go Back",
+    "applyTitle": "Restart {name} now?",
+    "applyText": "Your changes apply once it restarts.",
+    "deleteText": "It is stopped, and its unit file is deleted.",
+    "yourChanges": "Your changes",
+    "runningCount": "{count} running",
+    "failedCount": "{count} failed"
   },
   "firewall": {
     "allow": "Allow",
