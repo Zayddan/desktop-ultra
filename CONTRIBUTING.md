@@ -253,19 +253,17 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
 
 ### 0.8: Everyday Care, and Smartphones
 
-- [ ] Smartphone compatibility:
-  - [ ] Apps fill the screen, with a simple way to switch between them
-  - [ ] Touch: larger targets, long press for the context menu
-  - [ ] A Terminal with the keys a phone keyboard lacks (Esc, Tab, Ctrl,
+- [x] Smartphone compatibility:
+  - [x] Apps fill the screen, with a simple way to switch between them
+  - [x] Touch: larger targets, long press for the context menu
+  - [x] A Terminal with the keys a phone keyboard lacks (Esc, Tab, Ctrl,
         arrows)
-  - [ ] Add to the home screen, like an app
-- [ ] Scheduled Tasks, built in: cron jobs and systemd timers in one list, with
+  - [x] Add to the home screen, like an app
+- [x] Scheduled Tasks, built in: cron jobs and systemd timers in one list, with
       their last result, their log and an alert when one fails. Replaces the
       Cron Jobs app
-- [ ] Create and edit a systemd service, checked before it is saved
-- [ ] Go back to the previous image when a container update goes wrong
-- [ ] Backups, as an app: folders and Docker volumes, to a drive or another
-      server, with restore
+- [x] Create and edit a systemd service, checked before it is saved
+- [x] Go back to the previous image when a container update goes wrong
 
 ### 0.9: Ready for Everyone
 

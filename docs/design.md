@@ -47,6 +47,21 @@ buttons float at its right end. Use the parts in `ui/frame.tsx`:
 
 A `toolbar` window starts with `<Toolbar app="myapp">…</Toolbar>`.
 
+## Phones
+
+Under 700 px wide (or on a phone held sideways), `<html>` has `data-phone` and
+the shared parts adapt: a window fills the screen, the sidebar slides over the
+content, the toolbar puts its tools under the title, menus open from the bottom
+and a tap opens what a double click opens (`data-tap-opens` on the item).
+
+- Build with `Sidebar`, `Toolbar` and `.sheet`, and most of it is done. Put
+  what is left under `[data-phone]` in `styles.css`; use `phone()` from
+  `phone.ts` only when the content itself differs.
+- Rows and buttons are at least 32 px high, 44 px in lists.
+- Everything a right click offers is also in a menu a finger can reach: a long
+  press opens the context menu.
+- Try the app at 390 px wide: nothing should scroll sideways but wide tables.
+
 ## Navigation and controls
 
 - **Sections go in the sidebar.** Don't use tabs to move between the parts of an

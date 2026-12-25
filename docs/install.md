@@ -76,7 +76,8 @@ sudo /usr/local/share/desktop-ultra/uninstall.sh --purge
 Each user's own files stay in their home folder: preferences in
 `~/.config/desktop-ultra` and apps in `~/.local/share/desktop-ultra`. Delete
 them by hand if you no longer want them. Programs installed separately, such
-as code-server, are not touched.
+as code-server, are not touched. Scheduled tasks keep running: they are systemd
+timers named `desktop-ultra-task-…`, in `/etc/systemd/system`.
 
 ## Where to expose it
 
@@ -258,7 +259,7 @@ In **Settings → Alerts**, an administrator chooses what counts as a problem:
   `smartmontools`; drives are read every hour, without waking the ones asleep;
 - a RAID array (mdadm), ZFS pool or Btrfs file system that loses a drive or
   finds errors;
-- a service that fails; a container that stops on an error, restarts over and
+- a service or a scheduled task that fails; a container that stops on an error, restarts over and
   over or turns unhealthy (one you stop is left alone); a newer image for a
   running container (off by default: the registry is asked every 6 hours);
 - security updates, any update (off by default), a restart needed after an

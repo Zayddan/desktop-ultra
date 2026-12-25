@@ -4,8 +4,11 @@ import { api, onUnauthorized } from "./api";
 import { session, setLinkToken, setSession } from "./state";
 import { closeAllWindows } from "./wm/store";
 import { reloadIfOutdated } from "./ui/reload";
+import { watchPhone } from "./phone";
 import Login from "./Login";
 import Desktop from "./Desktop";
+
+watchPhone();
 
 function App() {
   onSettled(() => {

@@ -11,6 +11,7 @@ import (
 var texts = map[string]map[string]string{
 	"fr": {
 		"service_failed":         "Le service « {name} » a échoué",
+		"task_failed":            "La tâche « {name} » a échoué",
 		"cpu_high":               "CPU à {pct} % depuis {minutes} minutes",
 		"memory_high":            "Mémoire utilisée à {pct} % depuis {minutes} minutes",
 		"cpu_hot":                "Le processeur chauffe trop : {temp} °C",

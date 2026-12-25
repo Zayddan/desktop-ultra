@@ -1,7 +1,7 @@
 // Installed apps as the desktop sees them: list, per-user on/off,
 // launching, and their "Open With" entries in context menus.
 import { createSignal } from "solid-js";
-import { isHidden, keepInDock, appKey, setHidden } from "./applist";
+import { addToDock, isHidden, appKey, setHidden } from "./applist";
 import { api, extOf, type Entry, type AppInfo } from "./api";
 import { openWindow, windows, focusWindow } from "./wm/store";
 import { toast, type MenuItem } from "./ui/overlays";
@@ -45,7 +45,7 @@ export function setAppEnabled(id: string, on: boolean) {
 
 /** After installing: into the Dock, unless its manifest says otherwise. */
 export function appInstalled(p: AppInfo) {
-  if (p.app && p.app.dock !== false) keepInDock(appKey(p.id), true);
+  if (p.app && p.app.dock !== false) addToDock(appKey(p.id));
 }
 
 export const appWindows = (id: string) => windows.filter((w) => w.app === "app" && w.props.appId === id);

@@ -212,11 +212,11 @@ func (w *Watcher) check(ctx context.Context) {
 	if rules.Pools.On && w.pools != nil {
 		next = append(next, poolAlerts(w.pools.Current())...)
 	}
-	if rules.Services.On {
+	if rules.Services.On || rules.Tasks.On {
 		if svcs, err := sysmgr.ListServices(ctx); err == nil {
-			for _, s := range svcs {
-				if s.Active == "failed" {
-					next = append(next, Alert{ID: "service:" + s.Name, Text: "Service “" + strings.TrimSuffix(s.Name, ".service") + "” failed", App: "services", Props: map[string]any{"unit": s.Name}, Critical: true, Code: "service_failed", Args: map[string]any{"name": strings.TrimSuffix(s.Name, ".service")}})
+			for _, a := range serviceAlerts(svcs) {
+				if rules.rule(a.ID).On {
+					next = append(next, a)
 				}
 			}
 		}
@@ -270,6 +270,24 @@ func (w *Watcher) sustained(metric, id, code, text string, r Rule, total float64
 		Code:     code,
 		Args:     map[string]any{"pct": int(pct), "minutes": r.Minutes},
 	}, true
+}
+
+// serviceAlerts: the failed services; one that belongs to a scheduled task is
+// the task's failure, not a service's.
+func serviceAlerts(svcs []sysmgr.Service) []Alert {
+	var out []Alert
+	for _, s := range svcs {
+		if s.Active != "failed" {
+			continue
+		}
+		name := strings.TrimSuffix(s.Name, ".service")
+		a := Alert{ID: "service:" + s.Name, Text: "Service “" + name + "” failed", App: "services", Props: map[string]any{"unit": s.Name}, Critical: true, Code: "service_failed", Args: map[string]any{"name": name}}
+		if strings.HasPrefix(name, sysmgr.TaskPrefix) {
+			a = Alert{ID: "task:" + name, Text: "Task “" + s.Description + "” failed", App: "tasks", Props: map[string]any{"task": name + ".timer"}, Critical: true, Code: "task_failed", Args: map[string]any{"name": s.Description}}
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 func diskAlerts(fss []sysmgr.Filesystem, threshold int) []Alert {

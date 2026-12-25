@@ -4,6 +4,7 @@ import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid
 import type { JSX } from "@solidjs/web";
 import { api, isImage } from "../api";
 import { resetDock } from "../applist";
+import { phone } from "../phone";
 import { upload } from "../fileops";
 import { ColorPicker } from "../ui/colorpicker";
 import { ACCENTS, accentHex, accentName, homeDir, regionWeekStart, setLanguage, setTheme, setUiPref, setWallpaper, uiPrefs, type Theme, type WeekStart } from "../state";
@@ -300,7 +301,7 @@ function DockPane() {
           <Switch on={uiPrefs.restoreWindows} onChange={(v) => setUiPref("restoreWindows", v)} label={t("settings.dock.reopen")} />
         </Row>
       </Group>
-      <Group title={t("settings.dock.apps")} note={t("settings.dock.appsNote")}>
+      <Group title={t("settings.dock.apps")} note={phone() ? t("settings.dock.phoneNote") : t("settings.dock.appsNote")}>
         <Row label={t("settings.dock.choose")} hint={t("settings.dock.chooseHint")} icon={G.grid}>
           <button class="btn btn-small" onClick={() => launch("apps")}>
             {t("settings.dock.openApps")}

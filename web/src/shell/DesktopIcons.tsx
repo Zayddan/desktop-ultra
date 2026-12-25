@@ -22,6 +22,7 @@ import { openMenu, toastError, type MenuItem } from "../ui/overlays";
 import { activeId, blurWindows, DOCK_RESERVE, MENUBAR_H, type AppId } from "../wm/store";
 import { setEditingWidgets, setIconRects, widgetRects } from "../widgets";
 import { customId, useAsWallpaper, wallpaperName, WALLPAPERS } from "./wallpapers";
+import { phone } from "../phone";
 import { t } from "../i18n";
 
 const CELL_W = 96;
@@ -154,6 +155,7 @@ export default function DesktopIcons() {
   }
 
   function placeKeys(keys: string[], at: { x: number; y: number }[]) {
+    if (phone()) return; // a list there: the places are the computer's
     const moving = new Set(keys);
     const taken = new Set<string>();
     for (const [k, p] of Object.entries(layout())) if (!moving.has(k)) taken.add(cellKey(cellOf(p)));
@@ -214,10 +216,10 @@ export default function DesktopIcons() {
     const old = layout()[entry.name];
     const e = await rename(entry, name);
     if (e && entry.dir) folderMoved(entry.path, e.path);
-    if (e && old) {
+    if (e && old && (!phone() || desktopPrefs.positions[entry.name])) {
       setDesktopPrefs((d) => {
+        d.positions[e.name] = phone() ? d.positions[entry.name] : old;
         delete d.positions[entry.name];
-        d.positions[e.name] = old;
       });
       saveDesktopPrefs();
     }
@@ -227,7 +229,7 @@ export default function DesktopIcons() {
   function addApp(key: string, at: { x: number; y: number }) {
     setDesktopPrefs((d) => {
       if (!d.apps.includes(key)) d.apps.push(key);
-      d.positions[`app:${key}`] = at;
+      if (!phone()) d.positions[`app:${key}`] = at;
     });
     saveDesktopPrefs();
   }
@@ -462,6 +464,7 @@ export default function DesktopIcons() {
             class={["desk-item", { selected: selected().has(it().key), droptarget: dropTarget() === it().key, cut: isCut(it()) }]}
             style={{ left: `${layout()[it().key]?.x ?? 0}px`, top: `${layout()[it().key]?.y ?? 0}px` }}
             data-key={it().key}
+            data-tap-opens
             draggable="true"
             onClick={(e) => click(e, it())}
             onDblClick={() => open(it())}

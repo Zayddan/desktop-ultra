@@ -4,6 +4,7 @@
 // read right after a write still sees the previous value. Helpers below
 // therefore compute from what they know instead of re-reading the store.
 import { createSignal, createStore } from "solid-js";
+import { phone } from "../phone";
 
 export type AppId =
   | "files"
@@ -14,6 +15,7 @@ export type AppId =
   | "apps"
   | "preview"
   | "services"
+  | "tasks"
   | "activity"
   | "logs"
   | "users"
@@ -65,14 +67,15 @@ const find = (id: number) => windows.find((w) => w.id === id);
 export function openWindow(app: AppId, title: string, props: Record<string, any>, size: { w: number; h: number }) {
   const vw = window.innerWidth;
   const vh = window.innerHeight - MENUBAR_H - DOCK_RESERVE;
-  const w = Math.min(size.w, vw - 24);
-  const h = Math.min(size.h, vh - 16);
+  // a phone doesn't use the size: keep the app's own for the next computer
+  const w = phone() ? size.w : Math.min(size.w, vw - 24);
+  const h = phone() ? size.h : Math.min(size.h, vh - 16);
   const off = (cascade++ % 8) * 26;
   const x = Math.max(12, Math.round((vw - w) / 2) - 90 + off);
   const y = MENUBAR_H + Math.max(10, Math.round((vh - h) / 2) - 50 + off);
   const id = nextId++;
   const win: WinState = {
-    id, app, title, props, x, y, w, h, z: ++topZ, minimized: false, maximized: vw < 700, anim: null,
+    id, app, title, props, x, y, w, h, z: ++topZ, minimized: false, maximized: false, anim: null,
   };
   setWindows((ws) => {
     ws.push(win);
@@ -162,6 +165,12 @@ export function minimizeWindow(id: number) {
       }),
     260
   );
+}
+
+/** Phones: back to the desktop, everything stays open. */
+export function goHome() {
+  for (const w of windows) if (!w.minimized && !w.anim) minimizeWindow(w.id);
+  setActiveId(null);
 }
 
 export function toggleMaximize(id: number) {
@@ -289,13 +298,11 @@ export function restoreWindows(saved: SavedWindow[], active: boolean) {
   const list: WinState[] = saved.map((s) => {
     const w = Math.min(s.w, vw - 24);
     const h = Math.min(s.h, vh - MENUBAR_H - 16);
+    const place = phone() ? {} : { w, h, x: Math.max(0, Math.min(s.x, vw - w)), y: Math.max(MENUBAR_H, Math.min(s.y, vh - h)) };
     return {
       ...s,
+      ...place,
       id: nextId++,
-      w,
-      h,
-      x: Math.max(0, Math.min(s.x, vw - w)),
-      y: Math.max(MENUBAR_H, Math.min(s.y, vh - h)),
       z: ++topZ,
       anim: null,
     };

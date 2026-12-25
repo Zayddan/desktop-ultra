@@ -79,7 +79,8 @@ function settleDock() {
 
 /** Call from pointerdown on an app icon. The drag starts once the pointer moves. */
 export function startAppDrag(e: PointerEvent, key: string, source: DragSource, iconEl: HTMLElement, opts: { onDesktopDrop?: (x: number, y: number) => void } = {}) {
-  if (e.button !== 0) return;
+  // a finger scrolls the icons: the app's menu keeps, adds and removes them
+  if (e.button !== 0 || e.pointerType === "touch") return;
   const sx = e.clientX;
   const sy = e.clientY;
   const r = iconEl.getBoundingClientRect();

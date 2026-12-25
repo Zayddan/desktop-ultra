@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -299,6 +300,12 @@ func (h *handler) container(w http.ResponseWriter, r *http.Request) {
 	if c.State.Health != nil {
 		out["health"] = c.State.Health.Status
 	}
+	var kept []docker.Image
+	if h.dockerJSON(r.Context(), "/images/json", docker.PreviousQuery(), &kept) == nil {
+		if p := docker.FindPrevious(kept, strings.TrimPrefix(c.Name, "/"), c.Config.Image, c.Image); p != nil {
+			out["previous"] = p
+		}
+	}
 	mounts := []mount{}
 	for _, m := range c.Mounts {
 		mounts = append(mounts, mount{m.Type, m.Name, m.Source, m.Destination, !m.RW})
@@ -360,6 +367,16 @@ func (h *handler) containerActionHandler(w http.ResponseWriter, r *http.Request)
 // updateContainer: POST /api/docker/containers/{id}/update -> pulls its image
 // and makes it again with the same settings (not for Compose containers).
 func (h *handler) updateContainer(w http.ResponseWriter, r *http.Request) {
+	h.remakeContainer(w, r, "docker-update", docker.Update)
+}
+
+// rollbackContainer: POST /api/docker/containers/{id}/rollback -> makes it
+// again from the image it ran before its update (Compose containers too).
+func (h *handler) rollbackContainer(w http.ResponseWriter, r *http.Request) {
+	h.remakeContainer(w, r, "docker-rollback", docker.Rollback)
+}
+
+func (h *handler) remakeContainer(w http.ResponseWriter, r *http.Request, op string, do func(context.Context, string) (docker.UpdateResult, error)) {
 	id, err := containerRef(r)
 	if err != nil {
 		writeErr(w, err)
@@ -370,11 +387,14 @@ func (h *handler) updateContainer(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var res docker.UpdateResult
 	if h.directDocker(ctx) {
-		res, err = docker.Update(ctx, id)
+		res, err = do(ctx, id)
 	} else {
-		err = h.adminCall(ctx, "docker-update", map[string]string{"id": id}, &res)
+		err = h.adminCall(ctx, op, map[string]string{"id": id}, &res)
 	}
 	if err != nil {
+		if names, ok := strings.CutPrefix(err.Error(), docker.SharedNetwork); ok {
+			err = badCode("shared_network", err.Error(), "names", names)
+		}
 		dockerErr(w, err)
 		return
 	}
@@ -690,6 +710,8 @@ type imageItem struct {
 	Size       int64    `json:"size"`
 	Created    int64    `json:"created"` // Unix ms
 	Containers int      `json:"containers"`
+	// KeptFor: the containers that can go back to it
+	KeptFor []string `json:"keptFor,omitempty"`
 }
 
 func (h *handler) images(w http.ResponseWriter, r *http.Request) {
@@ -710,23 +732,33 @@ func (h *handler) images(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	used := map[string]int{}
+	runs := map[string]string{} // container -> image
 	for _, c := range cs {
 		used[c.ImageID]++
+		runs[c.Name] = c.ImageID
 	}
 	list := make([]imageItem, 0, len(raw))
 	for _, im := range raw {
 		tags := []string{}
+		var keptFor []string
 		for _, t := range im.RepoTags {
-			if t != "<none>:<none>" {
+			if name, ok := docker.PreviousOf(t); ok {
+				if runs[name] != im.ID && !slices.Contains(keptFor, name) {
+					keptFor = append(keptFor, name)
+				}
+			} else if t != "<none>:<none>" {
 				tags = append(tags, t)
 			}
 		}
 		if len(tags) == 0 && len(im.RepoDigests) > 0 {
-			if name, _, ok := strings.Cut(im.RepoDigests[0], "@"); ok {
-				tags = append(tags, name+":<none>")
+			for _, d := range im.RepoDigests {
+				if name, _, ok := strings.Cut(d, "@"); ok && name != docker.PreviousRepo {
+					tags = append(tags, name+":<none>")
+					break
+				}
 			}
 		}
-		list = append(list, imageItem{ID: im.ID, Tags: tags, Size: im.Size, Created: im.Created * 1000, Containers: used[im.ID]})
+		list = append(list, imageItem{ID: im.ID, Tags: tags, Size: im.Size, Created: im.Created * 1000, Containers: used[im.ID], KeptFor: keptFor})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Created > list[j].Created })
 	writeJSON(w, http.StatusOK, map[string]any{"images": list})

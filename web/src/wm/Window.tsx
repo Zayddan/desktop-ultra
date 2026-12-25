@@ -1,7 +1,8 @@
-import { For, Match, Show, Switch } from "solid-js";
+import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import {
   activeId,
   focusWindow,
+  goHome,
   minimizeWindow,
   requestClose,
   setWindowRect,
@@ -23,6 +24,7 @@ import Editor from "../apps/Editor";
 import Preview from "../apps/Preview";
 import About from "../apps/About";
 import Services from "../apps/Services";
+import Tasks from "../apps/Tasks";
 import Activity from "../apps/Activity";
 import Logs from "../apps/Logs";
 import Code from "../apps/Code";
@@ -33,6 +35,7 @@ import Updates from "../apps/Updates";
 import Packages from "../apps/Packages";
 import Containers from "../apps/Containers";
 import Settings from "../apps/SettingsApp";
+import { phone } from "../phone";
 import { t } from "../i18n";
 
 const MIN_W = 360;
@@ -44,14 +47,23 @@ const DIRS: Dir[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
 export function WindowControls(props: { win: WinState }) {
   return (
     <div class="win-controls" data-no-drag>
-      <button class="wc wc-min" aria-label={t("menubar.minimize")} title={t("menubar.minimize")} onClick={() => minimizeWindow(props.win.id)}>
-        <svg viewBox="0 0 12 12"><path d="M2.5 6h7" /></svg>
-      </button>
-      <button class="wc wc-max" aria-label={props.win.maximized ? t("window.restore") : t("menubar.zoom")} title={props.win.maximized ? t("window.restore") : t("menubar.zoom")} onClick={() => toggleMaximize(props.win.id)}>
-        <Show when={props.win.maximized} fallback={<svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.6" /></svg>}>
-          <svg viewBox="0 0 12 12"><rect x="2" y="4" width="6" height="6" rx="1.4" /><path d="M4.5 2.2h4a1.3 1.3 0 0 1 1.3 1.3v4" /></svg>
-        </Show>
-      </button>
+      <Show
+        when={!phone()}
+        fallback={
+          <button class="wc" aria-label={t("menubar.desktop")} onClick={goHome}>
+            <svg viewBox="0 0 12 12"><path d="M1.8 5.8L6 2.2l4.2 3.6M3 5v4.8h6V5" /></svg>
+          </button>
+        }
+      >
+        <button class="wc wc-min" aria-label={t("menubar.minimize")} title={t("menubar.minimize")} onClick={() => minimizeWindow(props.win.id)}>
+          <svg viewBox="0 0 12 12"><path d="M2.5 6h7" /></svg>
+        </button>
+        <button class="wc wc-max" aria-label={props.win.maximized ? t("window.restore") : t("menubar.zoom")} title={props.win.maximized ? t("window.restore") : t("menubar.zoom")} onClick={() => toggleMaximize(props.win.id)}>
+          <Show when={props.win.maximized} fallback={<svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.6" /></svg>}>
+            <svg viewBox="0 0 12 12"><rect x="2" y="4" width="6" height="6" rx="1.4" /><path d="M4.5 2.2h4a1.3 1.3 0 0 1 1.3 1.3v4" /></svg>
+          </Show>
+        </button>
+      </Show>
       <button class="wc wc-close" aria-label={t("common.close")} title={t("common.close")} onClick={() => requestClose(props.win.id)}>
         <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6" /></svg>
       </button>
@@ -59,8 +71,13 @@ export function WindowControls(props: { win: WinState }) {
   );
 }
 
+/** apps that start on their list on a phone: nothing to see before picking */
+const LIST_FIRST = new Set(["services", "tasks", "settings"]);
+
 export default function Window(props: { win: WinState }) {
   const app = () => apps[props.win.app];
+  // phones: the sidebar slides over the content
+  const [side, setSide] = createSignal(untrack(() => LIST_FIRST.has(props.win.app) && !Object.keys(props.win.props).length));
 
   /** Track a pointer drag, calling onMove with the delta. */
   function drag(e: PointerEvent, el: HTMLElement, onMove: (dx: number, dy: number, ev: PointerEvent) => void) {
@@ -84,7 +101,7 @@ export default function Window(props: { win: WinState }) {
   /** Any element marked data-drag-region moves the window (title bars, toolbars). */
   function onPointerDown(e: PointerEvent) {
     focusWindow(props.win.id);
-    if (e.button !== 0) return;
+    if (e.button !== 0 || phone()) return;
     const t = e.target as HTMLElement;
     if (!t.closest("[data-drag-region]") || t.closest("button, input, textarea, select, a, [data-no-drag]")) return;
     const id = props.win.id;
@@ -112,6 +129,7 @@ export default function Window(props: { win: WinState }) {
   }
 
   function onDblClick(e: MouseEvent) {
+    if (phone()) return;
     const t = e.target as HTMLElement;
     if (t.closest("[data-drag-region]") && !t.closest("button, input, textarea, [data-no-drag]")) toggleMaximize(props.win.id);
   }
@@ -138,7 +156,9 @@ export default function Window(props: { win: WinState }) {
   }
 
   const style = () =>
-    props.win.maximized
+    phone()
+      ? { "z-index": String(props.win.z) }
+      : props.win.maximized
       ? {
           left: "0px",
           top: `${MENUBAR_H}px`,
@@ -164,6 +184,7 @@ export default function Window(props: { win: WinState }) {
           active: activeId() === props.win.id,
           maximized: props.win.maximized,
           minimized: props.win.minimized,
+          "side-open": side(),
           closing: props.win.anim === "closing",
           minimizing: props.win.anim === "minimizing",
         },
@@ -190,8 +211,17 @@ export default function Window(props: { win: WinState }) {
         <div class="floating-controls">
           <WindowControls win={props.win} />
         </div>
+        <Show when={phone() && app().chrome === "sidebar"}>
+          <button class="side-toggle" aria-label={t("phone.sidebar")} aria-expanded={side() ? "true" : "false"} onClick={() => setSide(true)}>
+            <svg viewBox="0 0 18 18"><rect x="2" y="3" width="14" height="12" rx="2.5" /><path d="M7 3v12" /></svg>
+          </button>
+          <div class="side-scrim" onClick={() => setSide(false)} />
+        </Show>
       </Show>
-      <div class="window-body">
+      <div
+        class="window-body"
+        onClick={(e) => (e.target as HTMLElement).closest(".sidebar") && (e.target as HTMLElement).closest(".side-item, .svc-row, .sidebar-foot .btn") && setSide(false)}
+      >
         <Switch>
           <Match when={props.win.app === "files"}>
             <Files win={props.win} />
@@ -204,6 +234,9 @@ export default function Window(props: { win: WinState }) {
           </Match>
           <Match when={props.win.app === "preview"}>
             <Preview win={props.win} />
+          </Match>
+          <Match when={props.win.app === "tasks"}>
+            <Tasks win={props.win} />
           </Match>
           <Match when={props.win.app === "services"}>
             <Services win={props.win} />
@@ -249,7 +282,7 @@ export default function Window(props: { win: WinState }) {
           </Match>
         </Switch>
       </div>
-      <Show when={!props.win.maximized}>
+      <Show when={!props.win.maximized && !phone()}>
         <For each={DIRS}>{(d) => <div class={["resize", `resize-${d}`]} onPointerDown={(e) => startResize(e, d)} />}</For>
       </Show>
     </div>

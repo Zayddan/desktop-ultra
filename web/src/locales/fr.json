@@ -82,7 +82,21 @@
     "delete_root": "Le disque entier (/) ne peut pas être supprimé.",
     "broken_link": "{path} est un lien qui ne mène nulle part.",
     "path_not_absolute": "Le chemin doit être absolu.",
-    "bad_package_name": "Nom de paquet invalide."
+    "bad_package_name": "Nom de paquet invalide.",
+    "schedule_fields": "Un horaire a 5 champs : minute, heure, jour, mois, jour de la semaine.",
+    "schedule_value": "« {value} » n'est pas valable dans un horaire.",
+    "schedule_never": "Cet horaire n'arrive jamais.",
+    "no_crontab": "crontab n'est pas installé sur ce serveur (paquet cron ou cronie).",
+    "cron_changed": "Cette crontab a changé entre-temps. Réessayez.",
+    "cron_one_line": "Une tâche cron tient sur une seule ligne.",
+    "task_name": "Une tâche a besoin d'un nom.",
+    "task_bad_name": "Ce nom ne peut pas être utilisé.",
+    "task_command": "Une tâche a besoin d'une commande.",
+    "task_long": "Cette commande est trop longue : mettez-la dans un script.",
+    "unit_exists": "Un service porte déjà ce nom.",
+    "unit_changed": "Ce fichier a changé entre-temps. Fermez cette fenêtre et rouvrez-la.",
+    "unit_name": "Le nom d'un service se compose de lettres, de chiffres, de - et de _.",
+    "shared_network": "D'autres conteneurs utilisent son réseau : {names}. Supprimez-les d'abord."
   },
   "login": {
     "username": "Nom d'utilisateur",
@@ -193,7 +207,8 @@
       "restore": "Rétablir le Dock par défaut",
       "windows": "Fenêtres",
       "reopen": "Rouvrir les fenêtres",
-      "reopenHint": "Après un rechargement ou sur un autre ordinateur, retrouvez vos fenêtres et leur texte non enregistré."
+      "reopenHint": "Après un rechargement ou sur un autre ordinateur, retrouvez vos fenêtres et leur texte non enregistré.",
+      "phoneNote": "Sur téléphone, le Dock a ses quatre apps à lui. Appuyez longuement sur l'une d'elles pour la remplacer."
     },
     "language": {
       "hero": "La langue de Desktop Ultra et de ses apps, et l'affichage des dates. Enregistré avec votre compte.",
@@ -361,6 +376,10 @@
     "about": {
       "name": "À propos de ce serveur",
       "description": "Ce serveur en bref, et sa charge du moment."
+    },
+    "tasks": {
+      "name": "Tâches planifiées",
+      "description": "Lancer des commandes à heure fixe, sous votre compte ou en root, et voir comment elles se sont passées."
     }
   },
   "reload": {
@@ -420,7 +439,10 @@
     "showOnDesktop": "Afficher sur le bureau",
     "hide": "Masquer l'app",
     "showInApps": "Afficher dans Apps",
-    "quit": "Quitter"
+    "quit": "Quitter",
+    "replaceWith": "Remplacer par",
+    "removeFromDock": "Retirer du Dock",
+    "dockInstead": "Mettre dans le Dock à la place de"
   },
   "file": {
     "untitledFolder": "dossier sans titre",
@@ -627,7 +649,9 @@
     "resolved": "Prévenir aussi quand un problème est résolu",
     "removeEllipsis": "Supprimer…",
     "sending": "Envoi…",
-    "sendTest": "Envoyer un test"
+    "sendTest": "Envoyer un test",
+    "task": "Une tâche planifiée échoue",
+    "taskHint": "La commande d'une de vos tâches se termine par une erreur."
   },
   "time": {
     "todayAt": "Aujourd'hui à {time}",
@@ -715,7 +739,8 @@
     "note": "Note",
     "noteText": "Une note qui reste sur le bureau.",
     "title": "Widgets",
-    "hint": "Cliquez sur un widget pour l'ajouter, ou faites-le glisser où vous voulez. Faites glisser les widgets du bureau pour les déplacer."
+    "hint": "Cliquez sur un widget pour l'ajouter, ou faites-le glisser où vous voulez. Faites glisser les widgets du bureau pour les déplacer.",
+    "phoneHint": "Touchez un widget pour l'ajouter."
   },
   "glyphs": {
     "star": "Étoile",
@@ -1542,7 +1567,20 @@
     "container_pause": "A mis en pause le conteneur {name}",
     "container_unpause": "A relancé le conteneur {name}",
     "passkey_added": "A ajouté la clé d'accès « {name} »",
-    "passkey_removed": "A supprimé la clé d'accès « {name} »"
+    "passkey_removed": "A supprimé la clé d'accès « {name} »",
+    "task_created": "A créé la tâche « {name} », exécutée en tant que {user}",
+    "task_changed": "A modifié la tâche « {name} », exécutée en tant que {user}",
+    "task_deleted": "A supprimé la tâche « {name} »",
+    "task_run": "A lancé la tâche « {name} »",
+    "task_stopped": "A arrêté la tâche « {name} »",
+    "task_on": "A activé la tâche « {name} »",
+    "task_off": "A désactivé la tâche « {name} »",
+    "cron_changed": "A modifié une tâche dans la crontab de {user} : {command}",
+    "cron_deleted": "A supprimé une tâche de la crontab de {user}",
+    "unit_created": "A créé {unit}",
+    "unit_edited": "A modifié {unit}",
+    "unit_deleted": "A supprimé {unit}",
+    "container_rollback": "A remis le conteneur {name} à sa version précédente"
   },
   "network": {
     "linkLocal": "lien local",
@@ -1646,7 +1684,33 @@
     "adminNote": "Démarrer, arrêter ou changer le lancement au démarrage demande l'accès administrateur.",
     "status": "État",
     "atBootRow": "Au démarrage",
-    "log": "Journal"
+    "log": "Journal",
+    "new": "Nouveau service…",
+    "newTitle": "Nouveau service",
+    "form": "Formulaire",
+    "description": "Description",
+    "folder": "Dossier de travail",
+    "commandHint": "Un programme et ses options. Pour des pipes ou plusieurs commandes, passez par un script.",
+    "restartFailed": "Le relancer s'il plante",
+    "startNow": "Démarrer maintenant et à chaque démarrage",
+    "created": "{name} créé",
+    "saved": "{name} enregistré",
+    "editTitle": "Modifier {name}",
+    "overrideText": "Ce service vient d'un paquet. Vos changements sont gardés à part, pour que les mises à jour ne les effacent pas. Laissez vide pour revenir à l'original.",
+    "problems": "systemd a trouvé un problème",
+    "saveAnyway": "Enregistrer quand même",
+    "createAnyway": "Créer quand même",
+    "discardTitle": "Abandonner vos changements ?",
+    "discard": "Abandonner",
+    "backTitle": "Revenir au formulaire ?",
+    "backText": "Le fichier est réécrit à partir du formulaire, sans ce que vous avez changé à la main.",
+    "backConfirm": "Revenir",
+    "applyTitle": "Redémarrer {name} maintenant ?",
+    "applyText": "Vos changements s'appliquent une fois le service redémarré.",
+    "deleteText": "Il est arrêté, et son fichier d'unité est supprimé.",
+    "yourChanges": "Vos changements",
+    "runningCount": "{count} en cours",
+    "failedCount": "{count} en échec"
   },
   "firewall": {
     "opened": "Le port {port} est ouvert.",
@@ -2100,7 +2164,7 @@
     "pullHint": "Depuis Docker Hub ou un autre registre : nginx, nginx:alpine, ghcr.io/owner/app:tag…",
     "pull": "Télécharger",
     "pruneImagesTitle": "Supprimer les images inutilisées ?",
-    "pruneImagesText": "Toute image qu'aucun conteneur n'utilise (en cours ou arrêté) est supprimée. Elles pourront être téléchargées de nouveau.",
+    "pruneImagesText": "Toutes les images qu'aucun conteneur n'utilise (démarré ou arrêté) sont supprimées, y compris les versions précédentes de vos conteneurs. Elles pourront être téléchargées à nouveau.",
     "removeUnused": "Supprimer ce qui est inutilisé…",
     "runEllipsis": "Lancer un conteneur…",
     "searchImages": "Chercher des images",
@@ -2142,7 +2206,15 @@
     "updateAllFailed": "Impossible de mettre à jour {names}.",
     "containerUpdated": "{name} mis à jour.",
     "updatedWarning": "{name} mis à jour : {warning}",
-    "project": "Projet"
+    "project": "Projet",
+    "previousVersion": "Version précédente…",
+    "versionOf": "la version du {date}",
+    "versionNumber": "la version {version} ({date})",
+    "rollbackTitle": "Remettre {name} à {version} ?",
+    "rollbackText": "Le conteneur est recréé avec l'image qu'il utilisait avant la mise à jour, avec les mêmes réglages. Ses données restent telles qu'elles sont : si la nouvelle version a changé leur format, l'ancienne risque de ne plus pouvoir les lire.",
+    "rollback": "Revenir",
+    "rolledBack": "{name} est revenu à sa version précédente.",
+    "keptFor": "version précédente de {names}"
   },
   "alertText": {
     "service_failed": "Le service « {name} » a échoué",
@@ -2172,6 +2244,103 @@
     "container_oom": "Le conteneur « {name} » a été arrêté de force (mémoire épuisée ?)",
     "container_exited": "Le conteneur « {name} » s'est arrêté avec l'erreur {code}",
     "container_unhealthy": "Le conteneur « {name} » est défaillant",
-    "image_newer": "Une image « {ref} » plus récente est disponible"
+    "image_newer": "Une image « {ref} » plus récente est disponible",
+    "task_failed": "La tâche « {name} » a échoué"
+  },
+  "schedule": {
+    "now": "Maintenant",
+    "inMinutes": "Dans {n} min",
+    "tomorrowAt": "Demain à {time}",
+    "dayAt": "{day} à {time}",
+    "reboot": "Au démarrage du serveur",
+    "everyMinute": "Toutes les minutes",
+    "everyMinutes": "Toutes les {count} minutes",
+    "hourly": "Toutes les heures",
+    "hourlyAt": "Toutes les heures, à la minute {minute}",
+    "everyHours": "Toutes les {count} heures, à la minute {minute}",
+    "daily": "Tous les jours à {at}",
+    "weekdays": "Du lundi au vendredi à {at}",
+    "weekends": "Le week-end à {at}",
+    "weekly": "Chaque {days} à {at}",
+    "monthly": "Tous les mois le {day} à {at}",
+    "yearly": "Chaque année le {day} {month} à {at}"
+  },
+  "tasks": {
+    "task": "Tâche",
+    "tasks": "Tâches",
+    "timers": "Timers",
+    "cronJobs": "Tâches cron",
+    "mine": "Mes tâches",
+    "system": "Système",
+    "search": "Chercher des tâches",
+    "noMatch": "Aucune tâche correspondante",
+    "selectHint": "Sélectionnez une tâche pour voir comment elle s'est passée.",
+    "empty": "Aucune tâche planifiée pour l'instant.",
+    "showAll": "Voir tous les comptes…",
+    "new": "Nouvelle tâche…",
+    "newTitle": "Nouvelle tâche",
+    "editTitle": "Modifier la tâche",
+    "editCron": "Modifier la tâche cron",
+    "convertTitle": "Convertir en tâche",
+    "convert": "Convertir en tâche…",
+    "convertText": "Cron ne dit pas comment une commande s'est passée. Une tâche a un résultat, un journal et une alerte en cas d'échec.",
+    "create": "Créer",
+    "edit": "Modifier…",
+    "delete": "Supprimer…",
+    "runNow": "Lancer maintenant",
+    "stop": "Arrêter",
+    "turnOn": "Activer",
+    "turnOff": "Désactiver",
+    "on": "Activée",
+    "off": "Désactivée",
+    "running": "En cours",
+    "succeeded": "Réussie",
+    "stopped": "Arrêtée",
+    "exitCode": "code de sortie {code}",
+    "failedWhy": "{result}",
+    "failedText": "La dernière exécution a échoué ({reason}). Le journal ci-dessous indique généralement pourquoi.",
+    "underSecond": "moins d'une seconde",
+    "schedule": "Horaire",
+    "next": "Prochaine exécution",
+    "last": "Dernière exécution",
+    "where": "Emplacement",
+    "crontabOf": "Crontab de {user}",
+    "command": "Commande",
+    "commandHint": "S'exécute avec /bin/sh, dans le dossier personnel du compte.",
+    "percent": "Dans une crontab, % termine la commande : écrivez \\% pour un simple %.",
+    "name": "Nom",
+    "optional": "Facultatif",
+    "namePlaceholder": "Sauvegarder mes photos",
+    "when": "Quand",
+    "interval": "Intervalle",
+    "minute": "Minute après l'heure",
+    "time": "Heure",
+    "monthDay": "Jour du mois",
+    "expression": "Expression cron",
+    "nextRuns": "Prochaines : {runs}",
+    "serverTime": "heure du serveur, {zone}",
+    "saved": "« {name} » enregistrée",
+    "onDone": "« {name} » activée",
+    "offDone": "« {name} » désactivée",
+    "stoppedDone": "« {name} » arrêtée",
+    "deleted": "« {name} » supprimée",
+    "deleteTitle": "Supprimer « {name} » ?",
+    "deleteText": "Elle ne s'exécutera plus. Son ancien journal reste dans le journal système.",
+    "deleteCronText": "Elle sera retirée de la crontab de {user}.",
+    "every": {
+      "minutes": "Toutes les quelques minutes",
+      "hour": "Toutes les heures",
+      "day": "Tous les jours",
+      "week": "Toutes les semaines",
+      "month": "Tous les mois",
+      "reboot": "Au démarrage du serveur",
+      "custom": "Personnalisé"
+    }
+  },
+  "phone": {
+    "windows": "Fenêtres ouvertes",
+    "noWindows": "Rien n'est ouvert.",
+    "sidebar": "Afficher la barre latérale",
+    "keys": "Touches du terminal"
   }
 }

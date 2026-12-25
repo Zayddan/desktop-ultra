@@ -19,6 +19,7 @@ import {
 } from "../../widgets";
 import { MENUBAR_H } from "../../wm/store";
 import { BUILTIN_WIDGETS, NOTE_COLORS, type BuiltinWidget } from "./builtin";
+import { phone } from "../../phone";
 import { t } from "../../i18n";
 
 interface Source {
@@ -150,6 +151,21 @@ const [drag, setDrag] = createSignal<Drag | null>(null);
 
 const THRESHOLD = 4;
 
+/** Phones scroll the widgets: only a short press without moving counts. */
+function onTap(e: PointerEvent, tap: () => void) {
+  const from = performance.now();
+  const off = () => {
+    window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", off);
+  };
+  const up = (u: PointerEvent) => {
+    off();
+    if (Math.hypot(u.clientX - e.clientX, u.clientY - e.clientY) < 10 && performance.now() - from < 400) tap();
+  };
+  window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", off);
+}
+
 function startDrag(
   e: PointerEvent,
   what: { id?: string; kind: string; size: WidgetSize },
@@ -159,6 +175,7 @@ function startDrag(
   if (e.button !== 0) return;
   const sx = e.clientX;
   const sy = e.clientY;
+  if (phone()) return onTap(e, () => done(false, { x: from.left, y: from.top }, false));
   const ox = sx - from.left;
   const oy = sy - from.top;
   let moved = false;
@@ -349,7 +366,11 @@ function WidgetGallery() {
                       const left = e.clientX - (e.clientX - r.left) / PREVIEW_SCALE;
                       const top = e.clientY - (e.clientY - r.top) / PREVIEW_SCALE;
                       startDrag(e, { kind: k().kind, size: size() }, { left, top }, (moved, at, overGallery) => {
-                        if (!moved) addWidget(k().kind, size());
+                        if (!moved) {
+                          const { id } = addWidget(k().kind, size());
+                          // the gallery covers half of a phone: bring the new one above it
+                          if (phone()) setTimeout(() => document.querySelector(`[data-widget="${id}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
+                        }
                         else if (!overGallery) addWidget(k().kind, size(), at);
                       });
                     }}
@@ -385,7 +406,7 @@ function WidgetGallery() {
           </For>
         </div>
         <div class="wgal-foot">
-          <span class="wgal-hint">{t("widgets.hint")}</span>
+          <span class="wgal-hint">{phone() ? t("widgets.phoneHint") : t("widgets.hint")}</span>
           <button class="btn btn-primary" onClick={() => setEditingWidgets(false)}>
             {t("common.done")}
           </button>

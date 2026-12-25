@@ -1,7 +1,6 @@
 package sysmgr
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -59,14 +58,12 @@ func ValidName(s string) bool { return nameRE.MatchString(s) }
 
 // loginDefs reads UID_MIN (first regular user id), 1000 by default.
 func uidMin() int {
-	f, err := os.Open("/etc/login.defs")
+	b, err := os.ReadFile("/etc/login.defs")
 	if err != nil {
 		return 1000
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		fs := strings.Fields(sc.Text())
+	for line := range strings.SplitSeq(string(b), "\n") {
+		fs := strings.Fields(line)
 		if len(fs) == 2 && fs[0] == "UID_MIN" {
 			if n, err := strconv.Atoi(fs[1]); err == nil {
 				return n

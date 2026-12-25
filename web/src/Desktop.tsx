@@ -12,6 +12,7 @@ import { FilePickerHost } from "./ui/filepicker";
 import DesktopIcons from "./shell/DesktopIcons";
 import MenuBar from "./shell/MenuBar";
 import Dock from "./shell/Dock";
+import { SwitcherHost } from "./shell/Switcher";
 import Spotlight, { toggleSpotlight } from "./shell/Spotlight";
 import { AdminDialogHost, refreshAdmin } from "./admin";
 import { PasskeyHost } from "./passkeys";
@@ -65,14 +66,17 @@ export default function Desktop() {
   });
 
   return (
-    <div class={["shell", wallpaperClass(uiPrefs.wallpaper)]}>
+    <div class={["shell", wallpaperClass(uiPrefs.wallpaper), { "in-app": windows.some((w) => !w.minimized && !w.anim) }]}>
       <div class="wallpaper" style={wallpaperStyle(uiPrefs.wallpaper)} />
-      <Show when={prefsLoaded()}>
-        <DesktopIcons />
-      </Show>
-      <Show when={widgetsLoaded()}>
-        <WidgetLayer />
-      </Show>
+      {/* one scrolling page on phones */}
+      <div class="home">
+        <Show when={prefsLoaded()}>
+          <DesktopIcons />
+        </Show>
+        <Show when={widgetsLoaded()}>
+          <WidgetLayer />
+        </Show>
+      </div>
       <div class="window-layer">
         <For each={windows} keyed={(w) => w.id}>
           {(w) => <Window win={w()} />}
@@ -90,6 +94,7 @@ export default function Desktop() {
       <AboutAppHost />
       <DialogHost />
       <AdminDialogHost />
+      <SwitcherHost />
       <MenuHost />
       <ToastHost />
       <ReloadPrompt />

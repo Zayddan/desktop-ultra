@@ -102,10 +102,10 @@ export default function JournalView(props: {
 
   async function poll() {
     const f = current;
-    if (!f || !cursor || loading()) return;
+    if (!f || loading()) return;
     const mine = seq;
     try {
-      const r = await api.journal({ ...query(f), cursor });
+      const r = await api.journal(cursor ? { ...query(f), cursor } : query(f));
       if (mine !== seq || !r.entries.length) {
         if (mine === seq) cursor = r.cursor || cursor;
         return;

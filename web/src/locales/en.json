@@ -82,7 +82,21 @@
     "delete_root": "The whole disk (/) can't be deleted.",
     "broken_link": "{path} is a link that leads nowhere.",
     "path_not_absolute": "The path must be absolute.",
-    "bad_package_name": "Invalid package name."
+    "bad_package_name": "Invalid package name.",
+    "schedule_fields": "A schedule has 5 fields: minute, hour, day, month, weekday.",
+    "schedule_value": "“{value}” isn't valid in a schedule.",
+    "schedule_never": "This schedule never comes.",
+    "no_crontab": "crontab isn't installed on this server (the cron or cronie package).",
+    "cron_changed": "This crontab changed in the meantime. Try again.",
+    "cron_one_line": "A cron job is one line of text.",
+    "task_name": "A task needs a name.",
+    "task_bad_name": "This name can't be used.",
+    "task_command": "A task needs a command.",
+    "task_long": "This command is too long: put it in a script.",
+    "unit_exists": "A service with this name already exists.",
+    "unit_changed": "This file changed in the meantime. Close this window and open it again.",
+    "unit_name": "A service's name is made of letters, digits, - and _.",
+    "shared_network": "Other containers use its network: {names}. Remove them first."
   },
   "login": {
     "username": "Username",
@@ -193,7 +207,8 @@
       "restore": "Restore Default Dock",
       "windows": "Windows",
       "reopen": "Reopen Windows",
-      "reopenHint": "After a reload or on another computer, find your windows and their unsaved text again."
+      "reopenHint": "After a reload or on another computer, find your windows and their unsaved text again.",
+      "phoneNote": "The Dock on phones has its own four apps. Hold one to replace it."
     },
     "language": {
       "hero": "The language of Desktop Ultra and its apps, and how dates are shown. Saved with your account.",
@@ -361,6 +376,10 @@
     "about": {
       "name": "About This Server",
       "description": "What this server is, and how busy."
+    },
+    "tasks": {
+      "name": "Scheduled Tasks",
+      "description": "Run commands on a schedule, as you or as root, and see how they went."
     }
   },
   "reload": {
@@ -420,7 +439,10 @@
     "showOnDesktop": "Show on Desktop",
     "hide": "Hide App",
     "showInApps": "Show in Apps",
-    "quit": "Quit"
+    "quit": "Quit",
+    "replaceWith": "Replace With",
+    "removeFromDock": "Remove from Dock",
+    "dockInstead": "Put in Dock Instead Of"
   },
   "file": {
     "showOriginal": "Show Original",
@@ -627,7 +649,9 @@
       "critical": "true or false",
       "resolved": "true or false",
       "alerts": "The list of alerts: id, text, app, critical"
-    }
+    },
+    "task": "A scheduled task fails",
+    "taskHint": "The command of one of your tasks ends with an error."
   },
   "time": {
     "todayAt": "Today at {time}",
@@ -712,7 +736,8 @@
     "note": "Note",
     "noteText": "A note that stays on the desktop.",
     "title": "Widgets",
-    "hint": "Click a widget to add it, or drag it where you want it. Drag widgets on the desktop to move them."
+    "hint": "Click a widget to add it, or drag it where you want it. Drag widgets on the desktop to move them.",
+    "phoneHint": "Tap a widget to add it."
   },
   "glyphs": {
     "star": "Star",
@@ -1536,7 +1561,20 @@
     "container_pause": "Paused container {name}",
     "container_unpause": "Resumed container {name}",
     "passkey_added": "Added passkey “{name}”",
-    "passkey_removed": "Removed passkey “{name}”"
+    "passkey_removed": "Removed passkey “{name}”",
+    "task_created": "Created the task “{name}”, run as {user}",
+    "task_changed": "Changed the task “{name}”, run as {user}",
+    "task_deleted": "Deleted the task “{name}”",
+    "task_run": "Ran the task “{name}”",
+    "task_stopped": "Stopped the task “{name}”",
+    "task_on": "Turned on the task “{name}”",
+    "task_off": "Turned off the task “{name}”",
+    "cron_changed": "Changed a job in the crontab of {user}: {command}",
+    "cron_deleted": "Deleted a job from the crontab of {user}",
+    "unit_created": "Created {unit}",
+    "unit_edited": "Edited {unit}",
+    "unit_deleted": "Deleted {unit}",
+    "container_rollback": "Put container {name} back to its previous version"
   },
   "network": {
     "ethernet": "Ethernet",
@@ -1640,7 +1678,33 @@
     "unitState": "Unit file state: {state}",
     "failedText": "This service failed. Its log below usually says why.",
     "failedWhy": "This service failed ({result}). Its log below usually says why.",
-    "since": "since {ago}"
+    "since": "since {ago}",
+    "new": "New Service…",
+    "newTitle": "New Service",
+    "form": "Form",
+    "description": "Description",
+    "folder": "Working folder",
+    "commandHint": "A program and its options. For pipes or several commands, use a script.",
+    "restartFailed": "Start it again when it crashes",
+    "startNow": "Start now and at every boot",
+    "created": "Created {name}",
+    "saved": "Saved {name}",
+    "editTitle": "Edit {name}",
+    "overrideText": "This service comes with a package. Your changes are kept apart, so that updates don't erase them. Leave empty to go back to the original.",
+    "problems": "systemd found a problem",
+    "saveAnyway": "Save Anyway",
+    "createAnyway": "Create Anyway",
+    "discardTitle": "Discard your changes?",
+    "discard": "Discard",
+    "backTitle": "Go back to the form?",
+    "backText": "The file is written from the form again, without what you changed by hand.",
+    "backConfirm": "Go Back",
+    "applyTitle": "Restart {name} now?",
+    "applyText": "Your changes apply once it restarts.",
+    "deleteText": "It is stopped, and its unit file is deleted.",
+    "yourChanges": "Your changes",
+    "runningCount": "{count} running",
+    "failedCount": "{count} failed"
   },
   "firewall": {
     "allow": "Allow",
@@ -2020,7 +2084,7 @@
     "pullHint": "From Docker Hub or another registry: nginx, nginx:alpine, ghcr.io/owner/app:tag…",
     "pull": "Pull",
     "pruneImagesTitle": "Remove unused images?",
-    "pruneImagesText": "Every image no container uses (running or stopped) is removed. They can be pulled again later.",
+    "pruneImagesText": "Every image no container uses (running or stopped) is removed, the previous versions of your containers included. They can be pulled again later.",
     "removeUnused": "Remove Unused…",
     "runEllipsis": "Run Container…",
     "searchImages": "Search images",
@@ -2136,7 +2200,15 @@
     "updateAllFailed": "Couldn't update {names}.",
     "containerUpdated": "{name} updated.",
     "updatedWarning": "{name} updated: {warning}",
-    "project": "Project"
+    "project": "Project",
+    "previousVersion": "Previous Version…",
+    "versionOf": "the version of {date}",
+    "versionNumber": "version {version} ({date})",
+    "rollbackTitle": "Put {name} back to {version}?",
+    "rollbackText": "The container is made again from the image it ran before the update, with the same settings. Its data stays as it is now: if the newer version changed its format, the older one may not be able to read it.",
+    "rollback": "Go Back",
+    "rolledBack": "{name} is back to its previous version.",
+    "keptFor": "previous version of {names}"
   },
   "alertText": {
     "service_failed": "Service “{name}” failed",
@@ -2166,6 +2238,103 @@
     "container_oom": "Container “{name}” was killed (out of memory?)",
     "container_exited": "Container “{name}” stopped with error {code}",
     "container_unhealthy": "Container “{name}” is unhealthy",
-    "image_newer": "A newer “{ref}” image is available"
+    "image_newer": "A newer “{ref}” image is available",
+    "task_failed": "Task “{name}” failed"
+  },
+  "schedule": {
+    "now": "Now",
+    "inMinutes": "In {n} min",
+    "tomorrowAt": "Tomorrow at {time}",
+    "dayAt": "{day} at {time}",
+    "reboot": "When the server starts",
+    "everyMinute": "Every minute",
+    "everyMinutes": "Every {count} minutes",
+    "hourly": "Every hour",
+    "hourlyAt": "Every hour, at {minute} past",
+    "everyHours": "Every {count} hours, at {minute} past",
+    "daily": "Every day at {at}",
+    "weekdays": "Every weekday at {at}",
+    "weekends": "Every weekend at {at}",
+    "weekly": "Every {days} at {at}",
+    "monthly": "Every month on day {day} at {at}",
+    "yearly": "Every year on {month} {day} at {at}"
+  },
+  "tasks": {
+    "task": "Task",
+    "tasks": "Tasks",
+    "timers": "Timers",
+    "cronJobs": "Cron Jobs",
+    "mine": "My Tasks",
+    "system": "System",
+    "search": "Search tasks",
+    "noMatch": "No matching tasks",
+    "selectHint": "Select a task to see how it went.",
+    "empty": "No scheduled tasks yet.",
+    "showAll": "Show Every Account…",
+    "new": "New Task…",
+    "newTitle": "New Task",
+    "editTitle": "Edit Task",
+    "editCron": "Edit Cron Job",
+    "convertTitle": "Convert to Task",
+    "convert": "Convert to Task…",
+    "convertText": "Cron doesn't say how a job went. A task has a result, a log and an alert when it fails.",
+    "create": "Create",
+    "edit": "Edit…",
+    "delete": "Delete…",
+    "runNow": "Run Now",
+    "stop": "Stop",
+    "turnOn": "Turn On",
+    "turnOff": "Turn Off",
+    "on": "On",
+    "off": "Off",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "stopped": "Stopped",
+    "exitCode": "exit code {code}",
+    "failedWhy": "{result}",
+    "failedText": "The last run failed ({reason}). The log below usually says why.",
+    "underSecond": "under a second",
+    "schedule": "Schedule",
+    "next": "Next run",
+    "last": "Last run",
+    "where": "Where",
+    "crontabOf": "Crontab of {user}",
+    "command": "Command",
+    "commandHint": "Runs with /bin/sh, in the account's home folder.",
+    "percent": "In a crontab, % ends the command: write \\% for a plain %.",
+    "name": "Name",
+    "optional": "Optional",
+    "namePlaceholder": "Back up my photos",
+    "when": "When",
+    "interval": "Interval",
+    "minute": "Minute past the hour",
+    "time": "Time",
+    "monthDay": "Day of the month",
+    "expression": "Cron expression",
+    "nextRuns": "Next: {runs}",
+    "serverTime": "server time, {zone}",
+    "saved": "Saved “{name}”",
+    "onDone": "Turned on “{name}”",
+    "offDone": "Turned off “{name}”",
+    "stoppedDone": "Stopped “{name}”",
+    "deleted": "Deleted “{name}”",
+    "deleteTitle": "Delete “{name}”?",
+    "deleteText": "It stops running. Its past log stays in the journal.",
+    "deleteCronText": "It is removed from the crontab of {user}.",
+    "every": {
+      "minutes": "Every few minutes",
+      "hour": "Every hour",
+      "day": "Every day",
+      "week": "Every week",
+      "month": "Every month",
+      "reboot": "When the server starts",
+      "custom": "Custom"
+    }
+  },
+  "phone": {
+    "windows": "Open Windows",
+    "noWindows": "Nothing is open.",
+    "sidebar": "Show sidebar",
+    "keys": "Terminal keys"
   }
 }

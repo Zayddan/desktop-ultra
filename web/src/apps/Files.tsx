@@ -705,6 +705,7 @@ export default function Files(props: { win: WinState }) {
 
   const itemProps = (entry: () => Entry) => ({
     "data-key": entry().path,
+    "data-tap-opens": "",
     draggable: "true" as const,
     onClick: (e: MouseEvent) => clickEntry(e, entry()),
     onDblClick: () => open(entry()),

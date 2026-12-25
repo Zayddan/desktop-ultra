@@ -11,6 +11,7 @@ import { desktopPrefs, homeDir, saveDesktopPrefs, setDesktopPrefs } from "./stat
 import type { MenuItem } from "./ui/overlays";
 import { InstalledAppIcon } from "./ui/appicon";
 import { activeId, focusWindow, requestClose, windows, windowsOf, type AppId, type WinState } from "./wm/store";
+import { phone } from "./phone";
 import { t } from "./i18n";
 
 export interface AppItem {
@@ -32,8 +33,10 @@ export interface AppItem {
 }
 
 /** Built-ins in their default order; the first ones form the default Dock. */
-const BUILTIN_ORDER: AppId[] = ["files", "terminal", "editor", "code", "services", "activity", "logs", "users", "network", "disks", "updates", "packages", "containers", "settings", "apps", "preview", "about"];
+const BUILTIN_ORDER: AppId[] = ["files", "terminal", "editor", "code", "services", "tasks", "activity", "logs", "users", "network", "disks", "updates", "packages", "containers", "settings", "apps", "preview", "about"];
 const DEFAULT_DOCK = ["files", "terminal", "editor", "code", "services", "activity", "logs", "users", "network", "disks", "updates", "settings", "apps"];
+/** a phone's Dock is its own: a few apps, then Apps, without scrolling */
+const PHONE_DOCK = ["files", "terminal", "activity", "containers"];
 const REQUIRED = new Set<string>(["files", "terminal", "editor", "preview", "settings", "apps", "about"]);
 
 export const appKey = (id: string) => `installed:${id}`;
@@ -70,15 +73,18 @@ interface AppPrefs {
   hidden: string[];
   /** keys in the Dock, in order; null: the default Dock */
   dock: string[] | null;
+  /** the same on phones, Apps left out: it is always there */
+  phoneDock: string[] | null;
 }
 
-const [prefs, setPrefs] = createSignal<AppPrefs>({ hidden: [], dock: null });
+const [prefs, setPrefs] = createSignal<AppPrefs>({ hidden: [], dock: null, phoneDock: null });
 
 export async function loadAppPrefs() {
   const p = await api.getPref<Partial<AppPrefs>>("apps").catch(() => ({}) as Partial<AppPrefs>);
   setPrefs({
     hidden: Array.isArray(p.hidden) ? p.hidden : [],
     dock: Array.isArray(p.dock) ? p.dock : null,
+    phoneDock: Array.isArray(p.phoneDock) ? p.phoneDock : null,
   });
 }
 
@@ -94,8 +100,8 @@ export const isHidden = (key: string) => prefs().hidden.includes(key);
 export function setHidden(key: string, hidden: boolean) {
   if (hidden && REQUIRED.has(key)) return;
   update((p) => ({
+    ...p,
     hidden: hidden ? [...new Set([...p.hidden, key])] : p.hidden.filter((k) => k !== key),
-    dock: p.dock,
   }));
 }
 
@@ -131,6 +137,7 @@ function defaultDock(): string[] {
 /** Keys kept in the Dock, in order (hidden or uninstalled apps left out). */
 export function dockKeys(): string[] {
   const all = new Set(visibleApps().map((a) => a.key));
+  if (phone()) return (prefs().phoneDock ?? PHONE_DOCK).filter((k) => all.has(k)).slice(0, PHONE_DOCK.length);
   return (prefs().dock ?? defaultDock()).filter((k) => all.has(k));
 }
 
@@ -138,13 +145,19 @@ export const inDock = (key: string) => dockKeys().includes(key);
 
 /** Put the Dock in this order (keys from dockKeys). */
 export function setDock(keys: string[]) {
-  update((p) => ({ hidden: p.hidden, dock: [...new Set(keys)] }));
+  const dock = [...new Set(keys)];
+  update((p) => (phone() ? { ...p, phoneDock: dock } : { ...p, dock }));
 }
 
 export function keepInDock(key: string, keep: boolean, at?: number) {
-  const cur = (prefs().dock ?? defaultDock()).filter((k) => k !== key);
+  const cur = (phone() ? dockKeys() : (prefs().dock ?? defaultDock())).filter((k) => k !== key);
   if (keep) cur.splice(at ?? cur.length, 0, key);
   setDock(cur);
+}
+
+/** A new app joins the computer's Dock, whatever it was installed from. */
+export function addToDock(key: string) {
+  update((p) => ({ ...p, dock: [...new Set([...(p.dock ?? defaultDock()), key])] }));
 }
 
 /** Open apps that are not kept in the Dock: shown after the kept ones, like on a Mac. */
@@ -162,7 +175,7 @@ export function runningOutsideDock(): AppItem[] {
   return out;
 }
 
-export const resetDock = () => update((p) => ({ hidden: p.hidden, dock: null }));
+export const resetDock = () => update((p) => (phone() ? { ...p, phoneDock: null } : { ...p, dock: null }));
 
 export const onDesktop = (key: string) => desktopPrefs.apps.includes(key);
 
@@ -180,6 +193,20 @@ export function setOnDesktop(key: string, on: boolean, at?: { x: number; y: numb
   saveDesktopPrefs();
 }
 
+/** Phones: the Dock is full with four apps, so one takes another's place. */
+function phoneDockItems(a: AppItem): MenuItem[] {
+  const kept = dockKeys();
+  const swap = (from: string, to: string) => setDock(kept.map((k) => (k === from ? to : k)));
+  const choice = (x: AppItem, action: () => void): MenuItem => ({ label: x.name, action });
+  if (kept.includes(a.key))
+    return [
+      { label: t("applist.replaceWith"), submenu: visibleApps().filter((x) => x.key !== "apps" && !kept.includes(x.key)).map((x) => choice(x, () => swap(a.key, x.key))) },
+      { label: t("applist.removeFromDock"), action: () => keepInDock(a.key, false) },
+    ];
+  if (kept.length < PHONE_DOCK.length) return [{ label: t("applist.keepInDock"), action: () => keepInDock(a.key, true) }];
+  return [{ label: t("applist.dockInstead"), submenu: kept.flatMap((k) => findApp(k) ?? []).map((x) => choice(x, () => swap(x.key, a.key))) }];
+}
+
 export function appMenuItems(a: AppItem, opts: { from: "dock" | "apps" | "desktop" }): MenuItem[] {
   const ws = a.windows();
   const items: MenuItem[] = [];
@@ -189,10 +216,11 @@ export function appMenuItems(a: AppItem, opts: { from: "dock" | "apps" | "deskto
   }
   items.push({ label: t("common.open"), action: a.open });
   if (a.newWindow) items.push({ label: t("applist.newWindow"), action: a.newWindow });
+  if (phone() && a.key !== "apps") items.push("separator", ...phoneDockItems(a));
   items.push("separator", {
     label: t("applist.options"),
     submenu: [
-      { label: t("applist.keepInDock"), checked: inDock(a.key), action: () => keepInDock(a.key, !inDock(a.key)) },
+      ...(phone() ? [] : [{ label: t("applist.keepInDock"), checked: inDock(a.key), action: () => keepInDock(a.key, !inDock(a.key)) }]),
       { label: t("applist.showOnDesktop"), checked: onDesktop(a.key), action: () => setOnDesktop(a.key, !onDesktop(a.key)) },
       ...(a.required ? [] : (["separator", { label: t("applist.hide"), action: () => hideApp(a) }] as MenuItem[])),
     ],

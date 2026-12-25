@@ -195,7 +195,7 @@ func Run(ctx context.Context, dataDir, user, op string, args json.RawMessage) (a
 // Dispatch runs one operation.
 func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error) {
 	timeout := 2 * time.Minute
-	if op == "docker-pull" {
+	if op == "docker-pull" || op == "docker-update" {
 		timeout = 30 * time.Minute // a big image on a slow link
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -237,6 +237,14 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		name := containerName(ctx, a.ID)
 		did(ctx, "container_update", A{"name": name}, "Updated container %s", name)
 		return docker.Update(ctx, a.ID)
+	case "docker-rollback":
+		var a struct{ ID string }
+		if err := json.Unmarshal(args, &a); err != nil || !docker.ValidContainerName(a.ID) {
+			return nil, errors.New("bad arguments")
+		}
+		name := containerName(ctx, a.ID)
+		did(ctx, "container_rollback", A{"name": name}, "Put container %s back to its previous image", name)
+		return docker.Rollback(ctx, a.ID)
 	case "container-shell":
 		var a struct{ ID, TTY string }
 		if err := json.Unmarshal(args, &a); err != nil || !docker.ValidContainerName(a.ID) {
@@ -263,6 +271,9 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 			return nil, err
 		}
 		did(ctx, "compose_"+a.Action, A{"project": p.Name}, "Compose project %s: %s", p.Name, a.Action)
+		if docker.ComposeChanges[a.Action] {
+			docker.KeepProject(ctx, p.Name)
+		}
 		return nil, sysmgr.StartUnitJob(ctx, docker.ComposeUnit(p.Name), "Desktop Ultra: compose "+a.Action+" "+p.Name,
 			[]string{"LC_ALL=C"}, docker.ComposeArgv(p, p.File, act...))
 	case "compose-job-status":
@@ -409,6 +420,70 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		did(ctx, map[bool]string{true: "mount_boot_on", false: "mount_boot_off"}[a.Boot], A{"mount": a.Mount}, "%s %s at startup", map[bool]string{true: "Mount", false: "Don't mount"}[a.Boot], a.Mount)
 		return nil, sysmgr.SetBoot(ctx, a.Mount, a.Boot, a.UID, a.GID)
+	case "unit-save":
+		var e sysmgr.UnitEdit
+		if err := json.Unmarshal(args, &e); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		found, err := sysmgr.SaveUnit(ctx, e)
+		if len(found) > 0 {
+			return found, nil // nothing was saved
+		}
+		if e.New {
+			did(ctx, "unit_created", A{"unit": e.Name}, "Created %s", e.Name)
+		} else {
+			did(ctx, "unit_edited", A{"unit": e.Name}, "Edited %s", e.Name)
+		}
+		return nil, err
+	case "unit-delete":
+		var a struct{ Unit string }
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		did(ctx, "unit_deleted", A{"unit": a.Unit}, "Deleted %s", a.Unit)
+		return nil, sysmgr.DeleteUnit(ctx, a.Unit)
+	case "crontabs":
+		return sysmgr.Crontabs(ctx), nil
+	case "cron-change":
+		var c sysmgr.CronChange
+		if err := json.Unmarshal(args, &c); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		if c.Delete {
+			did(ctx, "cron_deleted", A{"user": c.Account}, "Deleted a job from the crontab of %s", c.Account)
+		} else {
+			did(ctx, "cron_changed", A{"user": c.Account, "command": c.Command}, "Changed a job in the crontab of %s: %s", c.Account, c.Command)
+		}
+		return nil, sysmgr.ChangeCron(ctx, c, false)
+	case "task-save":
+		var d sysmgr.TaskDef
+		if err := json.Unmarshal(args, &d); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		code, verb := "task_created", "Created"
+		if d.ID != "" {
+			code, verb = "task_changed", "Changed"
+		}
+		did(ctx, code, A{"name": d.Name, "user": d.User}, "%s the task %s, run as %s", verb, d.Name, d.User)
+		return sysmgr.SaveTask(ctx, d)
+	case "task-delete", "task-run", "task-stop", "task-on", "task-off":
+		var a struct{ ID string }
+		if err := json.Unmarshal(args, &a); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		act := map[string]struct {
+			code, verb string
+			do         func(context.Context, string) error
+		}{
+			"task-delete": {"task_deleted", "Deleted", sysmgr.DeleteTask},
+			"task-run":    {"task_run", "Ran", sysmgr.RunTimer},
+			"task-stop":   {"task_stopped", "Stopped", sysmgr.StopTimer},
+			"task-on":     {"task_on", "Turned on", func(ctx context.Context, id string) error { return sysmgr.ToggleTimer(ctx, id, true) }},
+			"task-off":    {"task_off", "Turned off", func(ctx context.Context, id string) error { return sysmgr.ToggleTimer(ctx, id, false) }},
+		}[op]
+		name := sysmgr.TimerName(ctx, a.ID)
+		did(ctx, act.code, A{"name": name}, "%s the task %s", act.verb, name)
+		return nil, act.do(ctx, a.ID)
 	case "usage":
 		var a struct{ Path string }
 		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) {

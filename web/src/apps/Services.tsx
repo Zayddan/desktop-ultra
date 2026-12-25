@@ -2,11 +2,13 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 import { api, ApiError, formatSize, type Service, type ServiceDetail } from "../api";
 import { adminUnlocked, withAdmin } from "../admin";
 import JournalView from "../ui/journal";
-import { IconPlay, IconRefresh, IconSearch, IconStop, IconWarning } from "../ui/icons";
+import { IconPlay, IconPlus, IconRefresh, IconSearch, IconStop, IconWarning } from "../ui/icons";
 import { confirmAction, openMenu, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Sidebar, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
+import { EditUnitSheet, NewUnitSheet } from "./UnitSheet";
+import { session } from "../state";
 import { t } from "../i18n";
 
 type Filter = "active" | "all" | "failed";
@@ -65,6 +67,7 @@ export default function Services(props: { win: WinState }) {
   const [detail, setDetail] = createSignal<ServiceDetail | null>(null);
   const [busy, setBusy] = createSignal<string | null>(null);
   const [tab, setTab] = createSignal<"overview" | "file">("overview");
+  const [sheet, setSheet] = createSignal<"new" | "edit" | null>(null);
   let listEl: HTMLDivElement | undefined;
 
   async function loadList() {
@@ -164,6 +167,33 @@ export default function Services(props: { win: WinState }) {
     }
   }
 
+  async function saved() {
+    const name = selected();
+    setSheet(null);
+    if (!name) return;
+    const running = isActive();
+    await loadDetail(name);
+    if (running && (await confirmAction(t("services.applyTitle", { name: short(name) }), t("services.applyText"), t("updates.restart")))) act("restart");
+  }
+
+  async function remove() {
+    const name = selected();
+    if (!name || !(await confirmAction(t("tasks.deleteTitle", { name: short(name) }), t("services.deleteText"), t("common.delete"), true))) return;
+    setBusy("delete");
+    try {
+      if (await withAdmin(() => api.deleteUnit(name).then(() => true))) {
+        toast(t("tasks.deleted", { name: short(name) }));
+        setSelected(null);
+        setDetail(null);
+      }
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setBusy(null);
+      loadList();
+    }
+  }
+
   function onListKey(e: KeyboardEvent) {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
@@ -198,6 +228,7 @@ export default function Services(props: { win: WinState }) {
   useMenus(() => props.win, () => {
     const none = !detail() || !!busy();
     return [
+      { label: t("menus.file"), items: () => [{ label: t("services.new"), action: () => setSheet("new") }] },
       editMenu(() => search?.focus()),
       {
         label: t("menus.view"),
@@ -218,6 +249,10 @@ export default function Services(props: { win: WinState }) {
           { label: t("services.start"), disabled: none || isActive() || enabledState() === "masked", action: () => act("start") },
           { label: t("services.stop"), disabled: none || !isActive(), action: () => act("stop") },
           { label: t("updates.restart"), disabled: none, action: () => act("restart") },
+          "separator",
+          { label: t("tasks.edit"), disabled: none || !detail()?.Editing, action: () => setSheet("edit") },
+          { label: t("tasks.delete"), danger: true, disabled: none || detail()?.Editing !== "file", action: remove },
+          "separator",
           { label: t("services.reload"), disabled: none || !isActive() || detail()?.CanReload !== "yes", action: () => act("reload") },
           "separator",
           enabledState() === "enabled"
@@ -271,12 +306,15 @@ export default function Services(props: { win: WinState }) {
         }
         foot={
           <>
-            <span>{counts().running} running</span>
+            <span>{t("services.runningCount", { count: counts().running })}</span>
             <Show when={counts().failed}>
               <button class="link-danger" onClick={() => setFilter("failed")}>
-                {counts().failed} failed
+                {t("services.failedCount", { count: counts().failed })}
               </button>
             </Show>
+            <button class="btn btn-small" onClick={() => setSheet("new")}>
+              <IconPlus size={12} /> {t("services.new")}
+            </button>
           </>
         }
       >
@@ -356,6 +394,12 @@ export default function Services(props: { win: WinState }) {
                   <button class={{ on: tab() === "overview" }} onClick={() => setTab("overview")}>{t("services.overview")}</button>
                   <button class={{ on: tab() === "file" }} onClick={() => setTab("file")} disabled={!detail()?.UnitFile}>{t("services.unitFile")}</button>
                 </div>
+                <Show when={detail()?.Editing}>
+                  <button class="btn btn-small" disabled={!!busy()} onClick={() => setSheet("edit")}>{t("tasks.edit")}</button>
+                </Show>
+                <Show when={detail()?.Editing === "file"}>
+                  <button class="btn btn-small" disabled={!!busy()} onClick={remove}>{t("tasks.delete")}</button>
+                </Show>
                 <span class="toolbar-spacer" />
                 <Show
                   when={enabledState() !== "masked"}
@@ -395,7 +439,7 @@ export default function Services(props: { win: WinState }) {
 
               <Show
                 when={tab() === "overview"}
-                fallback={<pre class="unit-file">{String(detail()?.UnitFile ?? "")}</pre>}
+                fallback={<pre class="unit-file">{String(detail()?.UnitFile ?? "") + (detail()?.Editing === "override" && detail()?.EditText ? `\n# ${t("services.yourChanges")}\n${detail()!.EditText}` : "")}</pre>}
               >
                 <div class="svc-overview">
                   <dl class="kv">
@@ -427,6 +471,22 @@ export default function Services(props: { win: WinState }) {
           )}
         </Show>
       </section>
+
+      <Show when={sheet() === "edit" && detail()}>
+        {(d) => <EditUnitSheet detail={d()} onClose={() => setSheet(null)} onSaved={saved} />}
+      </Show>
+      <Show when={sheet() === "new"}>
+        <NewUnitSheet
+          me={session()?.user?.name ?? "root"}
+          onClose={() => setSheet(null)}
+          onSaved={(name) => {
+            setSheet(null);
+            setFilter("all");
+            loadList();
+            select(name);
+          }}
+        />
+      </Show>
     </div>
   );
 }

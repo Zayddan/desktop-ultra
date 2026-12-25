@@ -273,6 +273,16 @@ export function ServicesAppIcon(p: P) {
   );
 }
 
+export function TasksAppIcon(p: P) {
+  return (
+    <Tile {...p} from={accentShades().back[0]} to={accentShades().back[1]} stroke="#fff">
+      <circle cx="50" cy="52" r="27" fill="#fff" />
+      <path d="M50 36v17l11 7" fill="none" stroke={accentShades().back[1]} stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M27 24l-8 8M73 24l8 8" stroke="#fff" stroke-width="7" stroke-linecap="round" />
+    </Tile>
+  );
+}
+
 export function ActivityAppIcon(p: P) {
   return (
     <Tile {...p} from="#33364a" to="#13141c" stroke="#fff">

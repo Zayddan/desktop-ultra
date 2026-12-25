@@ -66,6 +66,7 @@ const SECTIONS: { title: string; rules: RuleInfo[] }[] = [
     title: t("alerts.servicesContainers"),
     rules: [
       { key: "services", title: t("alerts.service"), hint: t("alerts.serviceHint") },
+      { key: "tasks", title: t("alerts.task"), hint: t("alerts.taskHint") },
       { key: "containers", title: t("alerts.container"), hint: t("alerts.containerHint") },
       { key: "images", title: t("alerts.image"), hint: t("alerts.imageHint") },
     ],
@@ -84,7 +85,7 @@ const SECTIONS: { title: string; rules: RuleInfo[] }[] = [
 function ruleOf(id: string): AlertRuleKey {
   if (id === "updates:security") return "security";
   if (id === "updates:reboot") return "reboot";
-  const map: Record<string, AlertRuleKey> = { cpu: "cpu", memory: "memory", temp: "temp", disk: "disk", drive: "drives", pool: "pools", service: "services", container: "containers", image: "images", updates: "updates" };
+  const map: Record<string, AlertRuleKey> = { cpu: "cpu", memory: "memory", temp: "temp", disk: "disk", drive: "drives", pool: "pools", service: "services", task: "tasks", container: "containers", image: "images", updates: "updates" };
   return map[id.split(":")[0]] ?? "services";
 }
 

@@ -2,6 +2,7 @@
 // driven by a small imperative API so apps can `await askText(...)`.
 import { createSignal, For, Show, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import { phone } from "../phone";
 import { t } from "../i18n";
 
 interface DialogReq {
@@ -174,9 +175,12 @@ function Menu(props: { req: MenuReq }) {
   });
 
   return (
-    <div ref={el} class="ctx-menu" role="menu" style={{ left: `${pos().x}px`, top: `${pos().y}px` }} onContextMenu={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
-      <MenuItems items={props.req.items} />
-    </div>
+    <>
+      <div class="ctx-scrim" />
+      <div ref={el} class="ctx-menu" role="menu" style={{ left: `${pos().x}px`, top: `${pos().y}px` }} onContextMenu={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
+        <MenuItems items={props.req.items} />
+      </div>
+    </>
   );
 }
 
@@ -222,14 +226,17 @@ function SubMenu(props: { item: Extract<MenuItem, { submenu: MenuItem[] }> }) {
   // a short delay so that passing over the item on the way elsewhere
   // doesn't flash the submenu
   const show = () => {
+    if (phone()) return;
     clearTimeout(timer);
     if (!props.item.disabled && !open()) timer = setTimeout(() => setOpen(true), SUBMENU_DELAY);
   };
   const showNow = () => {
     clearTimeout(timer);
-    if (!props.item.disabled) setOpen(true);
+    if (phone()) setOpen(!open());
+    else if (!props.item.disabled) setOpen(true);
   };
   const hide = () => {
+    if (phone()) return;
     clearTimeout(timer);
     timer = setTimeout(() => setOpen(false), 180);
   };
