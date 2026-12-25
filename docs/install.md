@@ -259,7 +259,7 @@ In **Settings → Alerts**, an administrator chooses what counts as a problem:
   `smartmontools`; drives are read every hour, without waking the ones asleep;
 - a RAID array (mdadm), ZFS pool or Btrfs file system that loses a drive or
   finds errors;
-- a service that fails; a container that stops on an error, restarts over and
+- a service or a scheduled task that fails; a container that stops on an error, restarts over and
   over or turns unhealthy (one you stop is left alone); a newer image for a
   running container (off by default: the registry is asked every 6 hours);
 - security updates, any update (off by default), a restart needed after an

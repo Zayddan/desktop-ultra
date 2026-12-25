@@ -39,7 +39,8 @@ Linux accounts, and it uses about 25 MB of memory.
 
 **Run your server**
 
-- **Services** and **Logs**: start and stop systemd services, and watch their logs live.
+- **Services** and **Logs**: start, stop, create and edit systemd services, and watch their logs live.
+- **Scheduled Tasks**: run a command every night, every week or when you want. See its result and its log, and get an alert when it fails. Your cron jobs are listed too.
 - **Software Update** and **Packages**: install updates and software with apt or dnf, no command to type.
 - **Activity**, **Disks**, **Network**, **Users & Groups**, with desktop widgets for them.
 - See the **CPU and GPU temperature**, and get an alert when the server overheats.
@@ -54,15 +55,17 @@ Linux accounts, and it uses about 25 MB of memory.
 - Edit `compose.yaml` and `.env`, with mistakes shown as you type.
 - Read the logs of a whole stack, or one service at a time.
 - See when newer images are out, and update one stack, or everything, in one click.
+- An update went wrong? **Go back** to the previous version.
 
 **Stay informed**
 
 - A week of **activity history**.
-- **Alerts** you choose (CPU, temperature, disks, services, containers, updates), sent to Slack, Discord, ntfy or any webhook, even when no one is signed in.
+- **Alerts** you choose (CPU, temperature, disks, services, tasks, containers, updates), sent to Slack, Discord, ntfy or any webhook, even when no one is signed in.
 - A record of **who signed in** (SSH too) and **what was done** with admin rights.
 
 **Make it yours**
 
+- Use it **on your phone** too: apps fill the screen, and the Terminal has the keys your phone's keyboard lacks.
 - Sign in with a **passkey**, a one-time link from SSH, or your password (if SSH accepts passwords).
 - Light and dark themes, your own accent color and wallpapers.
 - In **English** and **French**.
