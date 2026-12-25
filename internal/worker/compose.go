@@ -166,6 +166,9 @@ func (h *handler) composeAction(w http.ResponseWriter, r *http.Request) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Minute)
 		defer cancel()
+		if docker.ComposeChanges[action] {
+			docker.KeepProject(ctx, p.Name)
+		}
 		argv := docker.ComposeArgv(p, p.File, args...)
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 		cmd.Dir = p.Dir

@@ -207,6 +207,8 @@ export interface ContainerDetails {
   health?: string;
   mounts: { type: string; name?: string; source: string; destination: string; readOnly: boolean }[];
   networks: { name: string; ip?: string }[];
+  /** the image it ran before its update, when it's still there */
+  previous?: { id: string; created: number; version?: string };
 }
 
 export interface ContainerStats {
@@ -244,6 +246,8 @@ export interface DockerImage {
   size: number;
   created: number;
   containers: number;
+  /** the containers that can go back to it */
+  keptFor?: string[];
 }
 
 export interface ImagePull {
@@ -1066,6 +1070,7 @@ export const api = {
   removeVolume: (name: string) => json<void>("DELETE", `/api/docker/volumes/${q(name)}`),
   dockerPrune: (kind: "containers" | "images" | "volumes", all = false) =>
     json<{ removed: number; space: number }>("POST", `/api/docker/prune/${kind}${all ? "?all=1" : ""}`, {}),
+  rollbackContainer: (id: string) => json<{ id: string; warning?: string }>("POST", `/api/docker/containers/${q(id)}/rollback`, {}),
   updateContainer: (id: string) => json<{ id: string; warning?: string }>("POST", `/api/docker/containers/${q(id)}/update`, {}),
   runContainer: (spec: RunSpec) => json<{ id: string; warning?: string }>("POST", "/api/docker/run", spec),
   composeValidate: (project: ComposeProject, content?: string) =>

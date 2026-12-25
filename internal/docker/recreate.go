@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path"
 	"reflect"
 	"strconv"
 	"strings"
@@ -60,58 +61,125 @@ type UpdateResult struct {
 	Warning string `json:"warning,omitempty"`
 }
 
-// Update pulls the image of a container that isn't part of a Compose
-// project, then makes it again with the same settings: name, ports, volumes,
-// networks, restart policy. What came from the old image (its environment,
-// command...) is left to the new one. When something fails, the old
-// container is put back.
-func Update(ctx context.Context, id string) (UpdateResult, error) {
-	var old struct {
-		ID     string `json:"Id"`
-		Name   string
-		Image  string // the image's id
-		Config map[string]any
-		State  struct{ Running bool }
-		// raw: given back to Docker as it is
-		HostConfig      json.RawMessage
-		NetworkSettings struct {
-			Networks map[string]map[string]any
-		}
+type inspected struct {
+	ID     string `json:"Id"`
+	Name   string
+	Image  string // the image's id
+	Config map[string]any
+	State  struct{ Running bool }
+	// raw: given back to Docker as it is
+	HostConfig      json.RawMessage
+	NetworkSettings struct {
+		Networks map[string]map[string]any
 	}
+	Mounts []mountPoint
+}
+
+type mountPoint struct {
+	Type, Name, Destination string
+	RW                      bool
+}
+
+func (c *inspected) name() string { return strings.TrimPrefix(c.Name, "/") }
+
+func (c *inspected) ref() string {
+	ref, _ := c.Config["Image"].(string)
+	return ref
+}
+
+// named is one image as Docker tells it: not the shape its list has.
+type named struct {
+	ID       string `json:"Id"`
+	RepoTags []string
+}
+
+func inspect(ctx context.Context, id string) (*inspected, error) {
 	res, err := do(ctx, "GET", "/containers/"+id+"/json", nil, nil)
 	if err != nil {
-		return UpdateResult{}, err
+		return nil, err
 	}
-	if err := json.Unmarshal(res.Body, &old); err != nil {
+	var c inspected
+	if err := json.Unmarshal(res.Body, &c); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// Update pulls the image of a container that isn't part of a Compose
+// project, then makes it again with the same settings. The image it ran is
+// kept, to go back to.
+func Update(ctx context.Context, id string) (UpdateResult, error) {
+	old, err := inspect(ctx, id)
+	if err != nil {
 		return UpdateResult{}, err
 	}
 	labels, _ := old.Config["Labels"].(map[string]any)
 	if labels["com.docker.compose.project"] != nil {
 		return UpdateResult{}, errors.New("this container belongs to a Compose project: update the project")
 	}
-	ref, _ := old.Config["Image"].(string)
+	ref := old.ref()
 	if !ValidImageRef(ref) {
 		return UpdateResult{}, errors.New("this container wasn't made from an image name")
 	}
-	name := strings.TrimPrefix(old.Name, "/")
-
-	if res, err = do(ctx, "POST", "/images/create", PullQuery(ref), nil); err != nil {
+	keep(ctx, old.name(), ref, old.Image)
+	res, err := do(ctx, "POST", "/images/create", PullQuery(ref), nil)
+	if err == nil {
+		if msg := PullError(res.Body); msg != "" {
+			err = errors.New(msg)
+		}
+	}
+	var pulled named
+	if err == nil {
+		if res, err = do(ctx, "GET", "/images/"+ref+"/json", nil, nil); err == nil {
+			err = json.Unmarshal(res.Body, &pulled)
+		}
+	}
+	var out UpdateResult
+	if err == nil {
+		out, err = remake(ctx, old, ref, pulled.ID, old.State.Running)
+	}
+	if err != nil {
+		trimKept(context.WithoutCancel(ctx), old.name(), ref, old.Image)
 		return UpdateResult{}, err
 	}
-	if msg := PullError(res.Body); msg != "" {
-		return UpdateResult{}, errors.New(msg)
-	}
+	trimKept(ctx, old.name(), ref, pulled.ID)
+	forgetGone(ctx)
+	dropUnnamed(ctx, old.Image)
+	return out, nil
+}
 
+// dropUnnamed deletes an image once it has no name left: Docker refuses
+// while a container uses it.
+func dropUnnamed(ctx context.Context, id string) {
+	var left named
+	if res, err := do(ctx, "GET", "/images/"+id+"/json", nil, nil); err == nil && json.Unmarshal(res.Body, &left) == nil && len(left.RepoTags) == 0 {
+		do(ctx, "DELETE", "/images/"+id, nil, nil)
+	}
+}
+
+// remake makes a container again from the image ref names now, with the same
+// settings: name, ports, volumes, networks, restart policy. What came from
+// the old image (its environment, command...) is left to the new one. When
+// something fails, the old container is put back.
+func remake(ctx context.Context, old *inspected, ref, image string, start bool) (UpdateResult, error) {
 	var oldImage struct{ Config map[string]any }
 	if res, err := do(ctx, "GET", "/images/"+old.Image+"/json", nil, nil); err == nil {
 		json.Unmarshal(res.Body, &oldImage)
 	}
 	config := ownConfig(old.Config, oldImage.Config, old.ID)
 	config["Image"] = ref
+	// what Compose compares, to tell whether a container is out of date
+	if labels, _ := config["Labels"].(map[string]any); labels["com.docker.compose.image"] != nil {
+		labels["com.docker.compose.image"] = image
+	}
 	var host map[string]any
 	if err := json.Unmarshal(old.HostConfig, &host); err != nil {
 		return UpdateResult{}, err
 	}
+	if host["AutoRemove"] == true {
+		return UpdateResult{}, errors.New("this container is removed when it stops (--rm): run it again instead")
+	}
+	keepVolumes(host, old.Mounts)
 	config["HostConfig"] = host
 	mode, _ := host["NetworkMode"].(string)
 	first, rest := splitNetworks(mode, old.NetworkSettings.Networks, old.ID)
@@ -125,12 +193,13 @@ func Update(ctx context.Context, id string) (UpdateResult, error) {
 			return UpdateResult{}, err
 		}
 	}
+	name := old.name()
 	aside := name + "-old-" + strconv.FormatInt(time.Now().Unix(), 10)
 	if _, err := do(ctx, "POST", "/containers/"+old.ID+"/rename", url.Values{"name": {aside}}, nil); err != nil {
 		putBack(ctx, old.ID, "", old.State.Running)
 		return UpdateResult{}, err
 	}
-	res, err = do(ctx, "POST", "/containers/create", url.Values{"name": {name}}, config)
+	res, err := do(ctx, "POST", "/containers/create", url.Values{"name": {name}}, config)
 	if err != nil {
 		putBack(ctx, old.ID, name, old.State.Running)
 		return UpdateResult{}, err
@@ -152,7 +221,7 @@ func Update(ctx context.Context, id string) (UpdateResult, error) {
 			return fail(fmt.Errorf("network %s: %w", net, err))
 		}
 	}
-	if old.State.Running {
+	if start {
 		if _, err := do(ctx, "POST", "/containers/"+made.ID+"/start", nil, nil); err != nil {
 			return fail(err)
 		}
@@ -161,12 +230,51 @@ func Update(ctx context.Context, id string) (UpdateResult, error) {
 	if _, err := do(ctx, "DELETE", "/containers/"+old.ID, url.Values{"force": {"1"}}, nil); err != nil {
 		out.Warning = "the old container " + aside + " is still there: " + err.Error()
 	}
-	// the old image, once it has no name left: Docker refuses while a container uses it
-	var left struct{ RepoTags []string }
-	if res, err := do(ctx, "GET", "/images/"+old.Image+"/json", nil, nil); err == nil && json.Unmarshal(res.Body, &left) == nil && len(left.RepoTags) == 0 {
-		do(ctx, "DELETE", "/images/"+old.Image, nil, nil)
-	}
 	return out, nil
+}
+
+// keepVolumes gives the new container the volumes Docker made for the old
+// one on its own (the image asks for one, no name was given): their data
+// would stay behind.
+func keepVolumes(host map[string]any, mounts []mountPoint) {
+	if from, _ := host["VolumesFrom"].([]any); len(from) > 0 {
+		return
+	}
+	known := map[string]bool{}
+	binds, _ := host["Binds"].([]any)
+	for _, b := range binds {
+		if p := strings.Split(fmt.Sprint(b), ":"); len(p) > 1 {
+			known[path.Clean(p[1])] = true
+		}
+	}
+	asked, _ := host["Mounts"].([]any)
+	for i, m := range asked {
+		if m, ok := m.(map[string]any); ok {
+			target := path.Clean(fmt.Sprint(m["Target"]))
+			known[target] = true
+			if src, _ := m["Source"].(string); m["Type"] == "volume" && src == "" {
+				for _, v := range mounts {
+					if v.Type == "volume" && v.Destination == target {
+						m["Source"] = v.Name
+						asked[i] = m
+					}
+				}
+			}
+		}
+	}
+	for _, v := range mounts {
+		if v.Type != "volume" || v.Name == "" || known[v.Destination] {
+			continue
+		}
+		bind := v.Name + ":" + v.Destination
+		if !v.RW {
+			bind += ":ro"
+		}
+		binds = append(binds, bind)
+	}
+	if len(binds) > 0 {
+		host["Binds"] = binds
+	}
 }
 
 // putBack gives the old container its name and state again.

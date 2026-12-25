@@ -89,6 +89,8 @@ interface Ctx {
   hasUpdate: (id: string) => boolean;
   /** a container outside Compose: pull its image and make it again */
   update: (c: Container) => void;
+  /** make it again from the image it ran before; its new id, once done */
+  rollback: (c: Container, previous: NonNullable<ContainerDetails["previous"]>) => Promise<string | undefined>;
 }
 
 export default function Containers(props: { win: WinState }) {
@@ -262,6 +264,26 @@ export default function Containers(props: { win: WinState }) {
     }
   }
 
+  async function rollback(c: Container, previous: NonNullable<ContainerDetails["previous"]>) {
+    const date = formatDate(previous.created);
+    const version = previous.version ? t("ctr.versionNumber", { version: previous.version, date }) : t("ctr.versionOf", { date });
+    if (!(await confirmAction(t("ctr.rollbackTitle", { name: c.name, version }), t("ctr.rollbackText"), t("ctr.rollback")))) return;
+    mark(c.id, true);
+    try {
+      const r = await withAdmin(() => api.rollbackContainer(c.id));
+      if (!r) return;
+      if (r.warning) toast(r.warning, "error");
+      else toast(t("ctr.rolledBack", { name: c.name }));
+      await loadList();
+      checkUpdates(true);
+      return r.id;
+    } catch (e) {
+      toastError(e);
+    } finally {
+      mark(c.id, false);
+    }
+  }
+
   /** every project, then every other container, one after the other */
   async function updateAll() {
     const ups = (list() ?? []).filter((c) => hasUpdate(c.id));
@@ -400,6 +422,7 @@ export default function Containers(props: { win: WinState }) {
     openProject: (name) => setView({ kind: "project", name }),
     hasUpdate,
     update,
+    rollback,
   };
 
   async function openExisting() {
@@ -940,6 +963,10 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
             onAct={(a) => props.ctx.act(c(), a)}
             onRemove={() => props.ctx.remove(c())}
             onShell={() => props.ctx.shell(c())}
+            onRollback={async (p) => {
+              const id = await props.ctx.rollback(c(), p);
+              if (id) setSelected(id);
+            }}
             onClose={() => setSelected(null)}
           />
         )}
@@ -955,9 +982,23 @@ function ContainerPane(props: {
   onAct: (a: "start" | "stop" | "restart") => void;
   onRemove: () => void;
   onShell: () => void;
+  onRollback: (previous: NonNullable<ContainerDetails["previous"]>) => void;
   onClose: () => void;
 }) {
   const [view, setView] = createSignal<"logs" | "details">("logs");
+  const [previous, setPrevious] = createSignal<ContainerDetails["previous"]>(undefined);
+  createEffect(
+    () => props.container.id,
+    (id) => {
+      let left = false;
+      setPrevious(undefined);
+      api.container(id).then(
+        (d) => left || setPrevious(d.previous),
+        () => {}
+      );
+      return () => (left = true);
+    }
+  );
   const [width, setWidth] = createSignal(Number(localStorage.getItem("ctr.paneWidth")) || 0);
   const resize = (e: PointerEvent) => {
     const pane = (e.currentTarget as HTMLElement).parentElement!;
@@ -1008,6 +1049,13 @@ function ContainerPane(props: {
         <button class="btn btn-small" disabled={props.container.state !== "running"} onClick={props.onShell}>
           {t("ctr.openShell")}
         </button>
+        <Show when={previous()}>
+          {(p) => (
+            <button class="btn btn-small" disabled={props.busy} onClick={() => props.onRollback(p())}>
+              {t("ctr.previousVersion")}
+            </button>
+          )}
+        </Show>
         <button class="btn btn-small ctr-remove" disabled={props.busy} onClick={props.onRemove}>
           {t("alerts.removeEllipsis")}
         </button>
@@ -2365,7 +2413,7 @@ function ImagesView(props: { onError: (e: unknown) => void; onRun: () => void })
     );
     if (!ok) return;
     try {
-      await withAdmin(() => api.removeImage(im.id, im.tags.length > 1));
+      await withAdmin(() => api.removeImage(im.id, im.tags.length + (im.keptFor?.length ?? 0) > 1));
       load();
     } catch (e) {
       toastError(e);
@@ -2425,6 +2473,7 @@ function ImagesView(props: { onError: (e: unknown) => void; onRun: () => void })
                       <strong>{im().tags[0] ?? "<untagged>"}</strong>
                       <span class="muted ctr-image">
                         {shortId(im().id)}
+                        {im().keptFor ? ` · ${t("ctr.keptFor", { names: im().keptFor!.join(", ") })}` : ""}
                         {im().tags.length > 1 ? ` · ${t("ctr.alsoTags", { tags: im().tags.slice(1).join(", ") })}` : ""}
                       </span>
                     </span>

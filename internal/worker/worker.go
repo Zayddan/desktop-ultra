@@ -171,6 +171,7 @@ func newHandler(env Env) *handler {
 	h.mux.HandleFunc("GET /api/docker/containers/{id}/logs", h.containerLogs)
 	h.mux.HandleFunc("POST /api/docker/containers/{id}/{action}", h.containerActionHandler)
 	h.mux.HandleFunc("POST /api/docker/containers/{id}/update", h.updateContainer)
+	h.mux.HandleFunc("POST /api/docker/containers/{id}/rollback", h.rollbackContainer)
 	h.mux.HandleFunc("DELETE /api/docker/containers/{id}", h.removeContainer)
 	h.mux.HandleFunc("POST /api/docker/projects/{name}/{action}", h.projectAction)
 	h.mux.HandleFunc("GET /api/docker/projects/{name}/logs", h.projectLogs)

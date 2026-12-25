@@ -195,7 +195,7 @@ func Run(ctx context.Context, dataDir, user, op string, args json.RawMessage) (a
 // Dispatch runs one operation.
 func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error) {
 	timeout := 2 * time.Minute
-	if op == "docker-pull" {
+	if op == "docker-pull" || op == "docker-update" {
 		timeout = 30 * time.Minute // a big image on a slow link
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -237,6 +237,14 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		name := containerName(ctx, a.ID)
 		did(ctx, "container_update", A{"name": name}, "Updated container %s", name)
 		return docker.Update(ctx, a.ID)
+	case "docker-rollback":
+		var a struct{ ID string }
+		if err := json.Unmarshal(args, &a); err != nil || !docker.ValidContainerName(a.ID) {
+			return nil, errors.New("bad arguments")
+		}
+		name := containerName(ctx, a.ID)
+		did(ctx, "container_rollback", A{"name": name}, "Put container %s back to its previous image", name)
+		return docker.Rollback(ctx, a.ID)
 	case "container-shell":
 		var a struct{ ID, TTY string }
 		if err := json.Unmarshal(args, &a); err != nil || !docker.ValidContainerName(a.ID) {
@@ -263,6 +271,9 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 			return nil, err
 		}
 		did(ctx, "compose_"+a.Action, A{"project": p.Name}, "Compose project %s: %s", p.Name, a.Action)
+		if docker.ComposeChanges[a.Action] {
+			docker.KeepProject(ctx, p.Name)
+		}
 		return nil, sysmgr.StartUnitJob(ctx, docker.ComposeUnit(p.Name), "Desktop Ultra: compose "+a.Action+" "+p.Name,
 			[]string{"LC_ALL=C"}, docker.ComposeArgv(p, p.File, act...))
 	case "compose-job-status":

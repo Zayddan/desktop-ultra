@@ -95,7 +95,8 @@
     "task_long": "This command is too long: put it in a script.",
     "unit_exists": "A service with this name already exists.",
     "unit_changed": "This file changed in the meantime. Close this window and open it again.",
-    "unit_name": "A service's name is made of letters, digits, - and _."
+    "unit_name": "A service's name is made of letters, digits, - and _.",
+    "shared_network": "Other containers use its network: {names}. Remove them first."
   },
   "login": {
     "username": "Username",
@@ -1567,7 +1568,8 @@
     "cron_deleted": "Deleted a job from the crontab of {user}",
     "unit_created": "Created {unit}",
     "unit_edited": "Edited {unit}",
-    "unit_deleted": "Deleted {unit}"
+    "unit_deleted": "Deleted {unit}",
+    "container_rollback": "Put container {name} back to its previous version"
   },
   "network": {
     "ethernet": "Ethernet",
@@ -2077,7 +2079,7 @@
     "pullHint": "From Docker Hub or another registry: nginx, nginx:alpine, ghcr.io/owner/app:tag…",
     "pull": "Pull",
     "pruneImagesTitle": "Remove unused images?",
-    "pruneImagesText": "Every image no container uses (running or stopped) is removed. They can be pulled again later.",
+    "pruneImagesText": "Every image no container uses (running or stopped) is removed, the previous versions of your containers included. They can be pulled again later.",
     "removeUnused": "Remove Unused…",
     "runEllipsis": "Run Container…",
     "searchImages": "Search images",
@@ -2193,7 +2195,15 @@
     "updateAllFailed": "Couldn't update {names}.",
     "containerUpdated": "{name} updated.",
     "updatedWarning": "{name} updated: {warning}",
-    "project": "Project"
+    "project": "Project",
+    "previousVersion": "Previous Version…",
+    "versionOf": "the version of {date}",
+    "versionNumber": "version {version} ({date})",
+    "rollbackTitle": "Put {name} back to {version}?",
+    "rollbackText": "The container is made again from the image it ran before the update, with the same settings. Its data stays as it is now: if the newer version changed its format, the older one may not be able to read it.",
+    "rollback": "Go Back",
+    "rolledBack": "{name} is back to its previous version.",
+    "keptFor": "previous version of {names}"
   },
   "alertText": {
     "service_failed": "Service “{name}” failed",

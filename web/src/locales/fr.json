@@ -95,7 +95,8 @@
     "task_long": "Cette commande est trop longue : mettez-la dans un script.",
     "unit_exists": "Un service porte déjà ce nom.",
     "unit_changed": "Ce fichier a changé entre-temps. Fermez cette fenêtre et rouvrez-la.",
-    "unit_name": "Le nom d'un service se compose de lettres, de chiffres, de - et de _."
+    "unit_name": "Le nom d'un service se compose de lettres, de chiffres, de - et de _.",
+    "shared_network": "D'autres conteneurs utilisent son réseau : {names}. Supprimez-les d'abord."
   },
   "login": {
     "username": "Nom d'utilisateur",
@@ -1573,7 +1574,8 @@
     "cron_deleted": "A supprimé une tâche de la crontab de {user}",
     "unit_created": "A créé {unit}",
     "unit_edited": "A modifié {unit}",
-    "unit_deleted": "A supprimé {unit}"
+    "unit_deleted": "A supprimé {unit}",
+    "container_rollback": "A remis le conteneur {name} à sa version précédente"
   },
   "network": {
     "linkLocal": "lien local",
@@ -2157,7 +2159,7 @@
     "pullHint": "Depuis Docker Hub ou un autre registre : nginx, nginx:alpine, ghcr.io/owner/app:tag…",
     "pull": "Télécharger",
     "pruneImagesTitle": "Supprimer les images inutilisées ?",
-    "pruneImagesText": "Toute image qu'aucun conteneur n'utilise (en cours ou arrêté) est supprimée. Elles pourront être téléchargées de nouveau.",
+    "pruneImagesText": "Toutes les images qu'aucun conteneur n'utilise (démarré ou arrêté) sont supprimées, y compris les versions précédentes de vos conteneurs. Elles pourront être téléchargées à nouveau.",
     "removeUnused": "Supprimer ce qui est inutilisé…",
     "runEllipsis": "Lancer un conteneur…",
     "searchImages": "Chercher des images",
@@ -2199,7 +2201,15 @@
     "updateAllFailed": "Impossible de mettre à jour {names}.",
     "containerUpdated": "{name} mis à jour.",
     "updatedWarning": "{name} mis à jour : {warning}",
-    "project": "Projet"
+    "project": "Projet",
+    "previousVersion": "Version précédente…",
+    "versionOf": "la version du {date}",
+    "versionNumber": "la version {version} ({date})",
+    "rollbackTitle": "Remettre {name} à {version} ?",
+    "rollbackText": "Le conteneur est recréé avec l'image qu'il utilisait avant la mise à jour, avec les mêmes réglages. Ses données restent telles qu'elles sont : si la nouvelle version a changé leur format, l'ancienne risque de ne plus pouvoir les lire.",
+    "rollback": "Revenir",
+    "rolledBack": "{name} est revenu à sa version précédente.",
+    "keptFor": "version précédente de {names}"
   },
   "alertText": {
     "service_failed": "Le service « {name} » a échoué",
