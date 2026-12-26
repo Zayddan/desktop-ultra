@@ -36,6 +36,7 @@ import { editMenu, useMenus } from "../wm/menus";
 import { CodeArea } from "../ui/codearea";
 import { cleanError, errorLine, highlightEnv, highlightYaml } from "../ui/yaml";
 import { launch } from "./registry";
+import { closeJob, DONE_FOR, jobClosed } from "../closedjobs";
 import { composeFile, envFile, forgetFiles } from "./projectfiles";
 import { provideState, type WinState } from "../wm/store";
 import { locale, t, tAround } from "../i18n";
@@ -1335,6 +1336,11 @@ function ProjectView(props: {
   const [jobLines, setJobLines] = createSignal<string[]>([]);
   const [showOutput, setShowOutput] = createSignal(false);
   const [dismissed, setDismissed] = createSignal(false);
+  const jobId = (j: ComposeJob) => `compose:${props.name}:${j.started}`;
+  function dismissJob(j: ComposeJob) {
+    closeJob(jobId(j));
+    setDismissed(true);
+  }
 
   const spec = (): ComposeProject | null => (props.project?.dir ? { name: props.name, dir: props.project.dir, file: props.project.file } : null);
   const fileName = () => (props.project?.file ? baseName(props.project.file) : "compose.yaml");
@@ -1372,6 +1378,8 @@ function ProjectView(props: {
     since = j.since + j.lines.length;
     setJobLines(acc);
     setJob(j);
+    // on opening: only a failure that wasn't closed is still worth showing
+    if (!j.running && !wasRunning && (j.success || jobClosed(jobId(j)))) setDismissed(true);
     if (j.running) {
       wasRunning = true;
       timer = setTimeout(poll, 1000);
@@ -1380,6 +1388,11 @@ function ProjectView(props: {
       const titles = JOB_TITLES[j.action] ?? ["", t("ctr.done"), t("ctr.failed")];
       if (j.success) {
         toast(`${props.name}: ${titles[1]}.`);
+        const id = jobId(j);
+        setTimeout(() => {
+          const now = job();
+          if (alive && now && !now.running && jobId(now) === id && !showOutput()) dismissJob(now);
+        }, DONE_FOR);
         if (j.action === "update") api.dockerPrune("images").catch(() => undefined);
         if (["up", "update", "redeploy", "pull"].includes(j.action)) props.onJobDone();
       } else {
@@ -1600,7 +1613,7 @@ function ProjectView(props: {
               {showOutput() ? t("ctr.hideOutput") : t("ctr.showOutput")}
             </button>
             <Show when={!job()!.running}>
-              <button class="icon-btn" title={t("ctr.dismiss")} onClick={() => setDismissed(true)}>
+              <button class="icon-btn" title={t("ctr.dismiss")} onClick={() => dismissJob(job()!)}>
                 ✕
               </button>
             </Show>

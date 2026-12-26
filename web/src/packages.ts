@@ -4,6 +4,7 @@
 import { createSignal } from "solid-js";
 import { api, type DuUpdateInfo, type PackageJob, type UpdatesInfo } from "./api";
 import { withAdmin } from "./admin";
+import { closeJob, DONE_FOR, jobClosed } from "./closedjobs";
 import { toast, toastError } from "./ui/overlays";
 import { t } from "./i18n";
 
@@ -30,9 +31,18 @@ const [shown, setShown] = createSignal(false);
 export const packageJob = job;
 /** its output, as far as it's been read */
 export const packageJobLog = log;
-/** the job card shows while a job runs, and after it until dismissed */
+/** the job card shows while a job runs, a moment after it went well, and
+ *  until dismissed if it failed */
 export const jobCardShown = () => shown() && !!job();
-export const dismissJobCard = () => setShown(false);
+const cardId = (j: PackageJob) => `packages:${j.started}`;
+export function dismissJobCard() {
+  const j = job();
+  if (j && !j.running) closeJob(cardId(j));
+  setShown(false);
+  setJobDetails(false);
+}
+/** its output is open: the card waits to be dismissed */
+export const [jobDetails, setJobDetails] = createSignal(false);
 export const jobRunning = () => !!job()?.running;
 
 let loading: Promise<UpdatesInfo | null> | null = null;
@@ -51,7 +61,7 @@ export function loadUpdates(): Promise<UpdatesInfo | null> {
       } else if (!job() && d.job) {
         setJob(d.job);
         // a failure is worth showing even if it happened elsewhere
-        if (!d.job.success) setShown(true);
+        if (!d.job.success && !jobClosed(cardId(d.job))) setShown(true);
       }
       return d;
     })
@@ -105,6 +115,10 @@ function follow() {
       if (j.lines?.length) setLog((l) => [...l.slice(0, j.since), ...j.lines!]);
       if (j.running) return follow();
       timer = undefined;
+      if (j.success)
+        setTimeout(() => {
+          if (job()?.started === j.started && !jobRunning() && !jobDetails()) dismissJobCard();
+        }, DONE_FOR);
       await loadUpdates();
       announce(j);
       doneListeners.forEach((fn) => fn(j));
