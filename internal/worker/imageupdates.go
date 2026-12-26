@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -64,9 +63,6 @@ func (h *handler) imageUpdatesCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
-// looksLikeImageID: what `docker ps` shows instead of the name once the tag moved
-var looksLikeImageID = regexp.MustCompile(`^(sha256:)?[0-9a-f]{12,64}$`)
-
 func (h *handler) checkImages(ctx context.Context) (imageUpdates, error) {
 	out := imageUpdates{Containers: map[string]string{}, Errors: map[string]string{}}
 	list, err := h.listContainers(ctx, nil)
@@ -84,7 +80,6 @@ func (h *handler) checkImages(ctx context.Context) (imageUpdates, error) {
 			}
 			ref = in.Config.Image
 		}
-		byRef[ref] = append(byRef[ref], c)
 	}
 
 	var mu sync.Mutex

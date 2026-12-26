@@ -105,17 +105,16 @@ func inspect(ctx context.Context, id string) (*inspected, error) {
 	return &c, nil
 }
 
-// Update pulls the image of a container that isn't part of a Compose
-// project, then makes it again with the same settings. The image it ran is
-// kept, to go back to.
+// Update pulls the image of a container, then makes it again with the same
+// settings. The image it ran is kept, to go back to. For Compose, the
+// container stays up to date: its next up leaves it alone.
 func Update(ctx context.Context, id string) (UpdateResult, error) {
 	old, err := inspect(ctx, id)
 	if err != nil {
 		return UpdateResult{}, err
 	}
-	labels, _ := old.Config["Labels"].(map[string]any)
-	if labels["com.docker.compose.project"] != nil {
-		return UpdateResult{}, errors.New("this container belongs to a Compose project: update the project")
+	if names := networkUsers(ctx, old.ID); len(names) > 0 {
+		return UpdateResult{}, errors.New(SharedNetwork + strings.Join(names, ", "))
 	}
 	ref := old.ref()
 	if !ValidImageRef(ref) {
@@ -182,6 +181,9 @@ func remake(ctx context.Context, old *inspected, ref, image string, start bool) 
 	keepVolumes(host, old.Mounts)
 	config["HostConfig"] = host
 	mode, _ := host["NetworkMode"].(string)
+	if strings.HasPrefix(mode, "container:") {
+		delete(config, "Hostname") // the other container's, which Docker refuses to be given
+	}
 	first, rest := splitNetworks(mode, old.NetworkSettings.Networks, old.ID)
 	if first != nil {
 		config["NetworkingConfig"] = map[string]any{"EndpointsConfig": first}

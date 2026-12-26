@@ -87,8 +87,9 @@ interface Ctx {
   openProject: (name: string) => void;
   /** a newer image is in the registry, or pulled and not running yet */
   hasUpdate: (id: string) => boolean;
-  /** a container outside Compose: pull its image and make it again */
-  update: (c: Container) => void;
+  /** pull its image and make it again; its new id, once done */
+  update: (c: Container) => Promise<string | undefined>;
+  updating: (id: string) => boolean;
   /** make it again from the image it ran before; its new id, once done */
   rollback: (c: Container, previous: NonNullable<ContainerDetails["previous"]>) => Promise<string | undefined>;
 }
@@ -247,8 +248,11 @@ export default function Containers(props: { win: WinState }) {
   /** the images an update left behind: untagged and used by nothing */
   const cleanOldImages = () => api.dockerPrune("images").catch(() => undefined);
 
+  const [updating, setUpdating] = createSignal<string[]>([]);
   async function update(c: Container) {
+    if (updatingAll()) return;
     mark(c.id, true);
+    setUpdating((l) => [...l, c.id]);
     try {
       const r = await withAdmin(() => api.updateContainer(c.id));
       if (!r) return;
@@ -257,10 +261,13 @@ export default function Containers(props: { win: WinState }) {
       await cleanOldImages();
       await loadList();
       checkUpdates(true);
+      return r.id;
     } catch (e) {
-      toastError(e);
+      if (c.project && e instanceof ApiError && e.code === "shared_network") toast(t("ctr.updateShared", { name: c.name, project: c.project }), "error");
+      else toastError(e);
     } finally {
       mark(c.id, false);
+      setUpdating((l) => l.filter((id) => id !== c.id));
     }
   }
 
@@ -422,6 +429,7 @@ export default function Containers(props: { win: WinState }) {
     openProject: (name) => setView({ kind: "project", name }),
     hasUpdate,
     update,
+    updating: (id) => updating().includes(id),
     rollback,
   };
 
@@ -816,6 +824,12 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
   });
   const current = () => props.containers.find((c) => c.id === selected()) ?? null;
 
+  async function update(c: Container) {
+    const shown = selected() === c.id;
+    const id = await props.ctx.update(c);
+    if (id && shown) setSelected(id);
+  }
+
   const menu = (c: Container): MenuItem[] => [
     ...(isUp(c)
       ? ([
@@ -825,7 +839,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
           { label: t("ctr.forceStop"), action: () => props.ctx.act(c, "kill") },
         ] as MenuItem[])
       : ([{ label: t("services.start"), action: () => props.ctx.act(c, "start") }] as MenuItem[])),
-    ...(props.ctx.hasUpdate(c.id) && !c.project ? ([{ label: t("updates.update"), action: () => props.ctx.update(c) }] as MenuItem[]) : []),
+    ...(props.ctx.hasUpdate(c.id) ? ([{ label: t("updates.update"), disabled: props.ctx.busy(c.id), action: () => update(c) }] as MenuItem[]) : []),
     "separator",
     { label: t("ctr.showLogs"), action: () => setSelected(c.id) },
     { label: t("ctr.openShell"), disabled: c.state !== "running", action: () => props.ctx.shell(c) },
@@ -891,9 +905,17 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                                 <strong>
                                   {c().service ?? c().name}
                                   <Show when={props.ctx.hasUpdate(c().id)}>
-                                    <span class="chip ctr-upd" title={t("ctr.updateHint")}>
-                                      {t("ctr.updateChip")}
-                                    </span>
+                                    <button
+                                      class="chip ctr-upd"
+                                      title={t("ctr.updateHint")}
+                                      disabled={props.ctx.busy(c().id)}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        update(c());
+                                      }}
+                                    >
+                                      {props.ctx.updating(c().id) ? t("ctr.updating") : t("ctr.updateChip")}
+                                    </button>
                                   </Show>
                                 </strong>
                                 <span class="muted ctr-image">{c().image}</span>
@@ -961,6 +983,9 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
             container={c()}
             stats={props.ctx.stats()[c().id]}
             busy={props.ctx.busy(c().id)}
+            hasUpdate={props.ctx.hasUpdate(c().id)}
+            updating={props.ctx.updating(c().id)}
+            onUpdate={() => update(c())}
             onAct={(a) => props.ctx.act(c(), a)}
             onRemove={() => props.ctx.remove(c())}
             onShell={() => props.ctx.shell(c())}
@@ -980,6 +1005,9 @@ function ContainerPane(props: {
   container: Container;
   stats?: ContainerStats;
   busy: boolean;
+  hasUpdate: boolean;
+  updating: boolean;
+  onUpdate: () => void;
   onAct: (a: "start" | "stop" | "restart") => void;
   onRemove: () => void;
   onShell: () => void;
@@ -1050,6 +1078,11 @@ function ContainerPane(props: {
         <button class="btn btn-small" disabled={props.container.state !== "running"} onClick={props.onShell}>
           {t("ctr.openShell")}
         </button>
+        <Show when={props.hasUpdate}>
+          <button class="btn btn-small" disabled={props.busy} onClick={props.onUpdate} title={t("ctr.updateHint")}>
+            {props.updating ? t("ctr.updating") : t("updates.update")}
+          </button>
+        </Show>
         <Show when={previous()}>
           {(p) => (
             <button class="btn btn-small" disabled={props.busy} onClick={() => props.onRollback(p())}>
