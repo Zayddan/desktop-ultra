@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +20,7 @@ type containerInfo struct {
 	State  string
 	Status string
 	Labels map[string]string
+	exit   *docker.Exit // when it may have failed
 }
 
 func (c containerInfo) name() string {
@@ -42,13 +42,21 @@ func listContainers(ctx context.Context) ([]containerInfo, bool) {
 	if json.Unmarshal(res.Body, &list) != nil {
 		return nil, false
 	}
+	for i, c := range list {
+		if !docker.MayHaveFailed(c.Status) {
+			continue
+		}
+		res, err := docker.Do(ctx, docker.Request{Method: "GET", Path: "/containers/" + c.ID + "/json"})
+		if err != nil || res.Err() != nil {
+			continue
+		}
+		var e docker.Exit
+		if json.Unmarshal(res.Body, &e) == nil {
+			list[i].exit = &e
+		}
+	}
 	return list, true
 }
-
-var exitedRe = regexp.MustCompile(`^Exited \((\d+)\)`)
-
-// stopped by `docker stop` (SIGTERM, or nothing to do): not a problem
-var cleanExit = map[int]bool{0: true, 143: true}
 
 // containerAlerts: containers that stopped on an error, restart over and over,
 // or fail their health check. A container someone stopped is left alone.
@@ -63,15 +71,10 @@ func containerAlerts(list []containerInfo) []Alert {
 		case c.State == "dead":
 			a.Text, a.Code = fmt.Sprintf("Container “%s” is dead", name), "container_dead"
 		case c.State == "exited":
-			m := exitedRe.FindStringSubmatch(c.Status)
-			if m == nil {
+			if c.exit == nil || !c.exit.Failed() {
 				continue
 			}
-			code, _ := strconv.Atoi(m[1])
-			if cleanExit[code] {
-				continue
-			}
-			if code == 137 {
+			if code := c.exit.State.ExitCode; c.exit.State.OOMKilled {
 				a.Text, a.Code = fmt.Sprintf("Container “%s” was killed (out of memory?)", name), "container_oom"
 			} else {
 				a.Text, a.Code = fmt.Sprintf("Container “%s” stopped with error %d", name, code), "container_exited"

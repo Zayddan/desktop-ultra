@@ -149,6 +149,8 @@ type containerItem struct {
 	WorkingDir string          `json:"workingDir,omitempty"`
 	// the project's compose files, comma-separated
 	ConfigFiles string `json:"configFiles,omitempty"`
+	// stopped on an error, rather than by someone (only in the full list)
+	Failed bool `json:"failed,omitempty"`
 }
 
 func (h *handler) listContainers(ctx context.Context, filters map[string][]string) ([]containerItem, error) {
@@ -216,6 +218,15 @@ func (h *handler) containers(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		dockerErr(w, err)
 		return
+	}
+	for i, c := range list {
+		if !docker.MayHaveFailed(c.Status) {
+			continue
+		}
+		var e docker.Exit
+		if h.dockerJSON(r.Context(), "/containers/"+c.ID+"/json", nil, &e) == nil {
+			list[i].Failed = e.Failed()
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"containers": list})
 }

@@ -143,6 +143,8 @@ export interface Container {
   workingDir?: string;
   /** the project's compose files, comma-separated */
   configFiles?: string;
+  /** stopped on an error, rather than by someone */
+  failed?: boolean;
 }
 
 export interface ComposeProject {
