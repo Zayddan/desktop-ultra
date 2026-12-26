@@ -7,6 +7,7 @@ so we can agree on the approach.
   [app guide](docs/apps.md), then publish it in the
   [community catalog](https://github.com/Zayddan/desktop-ultra-apps).
 - **Designing an app or a window?** Follow [docs/design.md](docs/design.md).
+- **Looking for security problems?** Start with [docs/security.md](docs/security.md).
 
 ## Architecture
 
