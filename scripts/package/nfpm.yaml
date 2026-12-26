@@ -20,17 +20,22 @@ contents:
   - src: /pkg/desktop-ultra.service
     dst: /usr/lib/systemd/system/desktop-ultra.service
     file_info: { mode: 0644 }
+  - dst: /usr/share/desktop-ultra
+    type: dir
   - src: /pkg/proxy
     dst: /usr/share/desktop-ultra/proxy
     type: tree
+  - src: /pkg/uninstall.sh
+    dst: /usr/share/desktop-ultra/uninstall.sh
+    file_info: { mode: 0755 }
+  # postinstall copies it to /etc/pam.d: dpkg wouldn't put back a config file
+  # that uninstalling deleted
   - src: /pkg/pam-debian
-    dst: /etc/pam.d/desktop-ultra
-    type: config|noreplace
+    dst: /usr/share/desktop-ultra/pam
     file_info: { mode: 0644 }
     packager: deb
   - src: /pkg/pam-redhat
-    dst: /etc/pam.d/desktop-ultra
-    type: config|noreplace
+    dst: /usr/share/desktop-ultra/pam
     file_info: { mode: 0644 }
     packager: rpm
 
@@ -45,4 +50,3 @@ overrides:
 scripts:
   postinstall: /pkg/postinstall.sh
   preremove: /pkg/preremove.sh
-  postremove: /pkg/postremove.sh

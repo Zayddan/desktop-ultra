@@ -83,29 +83,28 @@ installed on the server, the installer checks the signature too.
 
 ## Uninstall
 
-If you installed the package: `sudo apt remove desktop-ultra` (`apt purge` also
-removes the settings and data), or `sudo dnf remove desktop-ultra`. Otherwise:
+If you installed the package: `sudo apt remove desktop-ultra` or
+`sudo dnf remove desktop-ultra`. Otherwise:
 
 ```sh
 sudo /usr/local/share/desktop-ultra/uninstall.sh
 ```
 
-This stops the service and removes the binary, the systemd unit, the PAM file
-and `/usr/local/share/desktop-ultra`, and closes the firewall ports the
-installer opened. Your settings (`/etc/desktop-ultra`) and data
-(`/var/lib/desktop-ultra`: certificate, passkeys, a week of activity
-history, the audit trail) are kept, so reinstalling
-picks up where you left off. To remove them too:
+Both remove everything, for every account: the program, the service, the PAM
+file, the settings, the data (certificate, passkeys, activity history, record of
+admin actions) and the apps installed for everyone. They also close the firewall
+ports the installer opened. To come back later with the same settings, first
+copy `/etc/desktop-ultra` and `/var/lib/desktop-ultra`.
 
-```sh
-sudo /usr/local/share/desktop-ultra/uninstall.sh --purge
-```
+What you made with it stays, since it works without Desktop Ultra:
 
-Each user's own files stay in their home folder: preferences in
-`~/.config/desktop-ultra` and apps in `~/.local/share/desktop-ultra`. Delete
-them by hand if you no longer want them. Programs installed separately, such
-as code-server, are not touched. Scheduled tasks keep running: they are systemd
-timers named `desktop-ultra-task-…`, in `/etc/systemd/system`.
+- scheduled tasks, which are systemd timers named `desktop-ultra-task-…` in
+  `/etc/systemd/system`;
+- drives and network shares mounted at startup, in `/etc/fstab`, with the
+  shares' passwords in `/etc/desktop-ultra/shares`;
+- in each home folder, preferences (`~/.config/desktop-ultra`) and the user's own
+  apps with their data (`~/.local/share/desktop-ultra`);
+- programs installed separately, such as code-server.
 
 ## Where to expose it
 

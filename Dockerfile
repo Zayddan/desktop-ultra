@@ -68,7 +68,7 @@ COPY packaging/ /packaging/
 FROM --platform=$BUILDPLATFORM goreleaser/nfpm:v2.49.2 AS pack
 ARG VERSION=0.0.0-dev TARGETARCH
 WORKDIR /pkg
-COPY packaging/ scripts/package/ ./
+COPY packaging/ scripts/package/ scripts/uninstall.sh ./
 COPY --from=build /out/desktop-ultra ./
 RUN sed -i 's|/usr/local/bin/|/usr/bin/|' desktop-ultra.service && mkdir /out && export ARCH="$TARGETARCH" VERSION \
  && for kind in deb rpm; do nfpm package -f nfpm.yaml -p "$kind" -t "/out/desktop-ultra-linux-$ARCH.$kind" || exit 1; done

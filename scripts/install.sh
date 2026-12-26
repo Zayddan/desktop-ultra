@@ -268,4 +268,4 @@ else
 fi
 say "Sign in with a Linux account. Accounts without a password: ssh in and run desktop-ultra login."
 say "Change these settings in the Settings app. Update: run this installer again, or Software Update."
-say "Uninstall: sudo $SHARE/uninstall.sh [--purge]"
+say "Uninstall: sudo $SHARE/uninstall.sh"

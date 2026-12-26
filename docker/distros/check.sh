@@ -119,11 +119,16 @@ done
 ok "packages: installed and removed one"
 
 # ---- uninstall, then a first install ----
-/usr/local/share/desktop-ultra/uninstall.sh --purge > "$OUT" 2>&1 || fail "uninstall"
-for f in /usr/local/bin/desktop-ultra /usr/local/share/desktop-ultra /etc/desktop-ultra /etc/pam.d/desktop-ultra \
-  /etc/systemd/system/desktop-ultra.service /var/lib/desktop-ultra; do
-  [ ! -e "$f" ] || fail "uninstall left $f"
-done
+gone() {
+  for f in /usr/local/bin/desktop-ultra /usr/bin/desktop-ultra /usr/local/share/desktop-ultra /usr/share/desktop-ultra \
+    /etc/desktop-ultra /etc/pam.d/desktop-ultra /etc/systemd/system/desktop-ultra.service /etc/fstab.before-desktop-ultra \
+    /usr/lib/systemd/system/desktop-ultra.service /var/lib/desktop-ultra /run/desktop-ultra /run/desktop-ultra-login.sock; do
+    [ ! -e "$f" ] || fail "$1 left $f"
+  done
+}
+touch /etc/fstab.before-desktop-ultra
+/usr/local/share/desktop-ultra/uninstall.sh > "$OUT" 2>&1 || fail "uninstall"
+gone uninstall
 ok "uninstall"
 DU_YES=1 "$BUNDLE/install.sh" > "$OUT" 2>&1 || fail "install on a clean system"
 ok "install on a clean system"
@@ -168,20 +173,26 @@ if command -v dpkg >/dev/null; then pkg install -y --reinstall "$PKG" > "$OUT" 2
   fail "reinstall the package"
 [ "$(systemctl show -p MainPID --value desktop-ultra)" != "$PID" ] || fail "reinstalling the package didn't restart the service"
 sign_in "package again"
+[ -d /usr/local/share/desktop-ultra/apps/shared ] || fail "reinstalling the package removed the apps installed for everyone"
+[ "$(cat /etc/desktop-ultra/config.json)" = "$BEFORE" ] || fail "reinstalling the package changed the settings"
+ok "reinstalling keeps everything"
+
+# a network share mounted at startup needs its password after Desktop Ultra
+mkdir -p /etc/desktop-ultra/shares && touch /etc/desktop-ultra/shares/nas
+echo '//nas/media /mnt/nas cifs credentials=/etc/desktop-ultra/shares/nas,nofail 0 0' >> /etc/fstab
 
 pkg remove -y desktop-ultra > "$OUT" 2>&1 || fail "remove the package"
-[ ! -e /usr/bin/desktop-ultra ] || fail "removing left the binary"
+[ "$(find /etc/desktop-ultra -type f)" = /etc/desktop-ultra/shares/nas ] || fail "removing should keep the share's password, and only that"
+ok "a mounted share keeps its password"
+sed -i "/^\/\/nas\/media /d" /etc/fstab
 ! systemctl is-active -q desktop-ultra || fail "removing left the service running"
-[ -e /etc/desktop-ultra/config.json ] || fail "removing the package removed the settings"
-ok "remove the package, settings kept"
-if command -v dpkg >/dev/null; then
-  pkg purge -y desktop-ultra > "$OUT" 2>&1 || fail "purge the package"
-  for f in /etc/desktop-ultra /var/lib/desktop-ultra /etc/pam.d/desktop-ultra; do [ ! -e "$f" ] || fail "purge left $f"; done
-  ok "purge"
-else
-  rm -rf /etc/desktop-ultra /var/lib/desktop-ultra
-fi
-
 pkg install -y "$PKG" > "$OUT" 2>&1 || fail "install the package on a clean system"
 sign_in "package on a clean system"
+mkdir -p /usr/local/share/desktop-ultra/apps/shared
+pkg remove -y desktop-ultra > "$OUT" 2>&1 || fail "remove the package"
+gone "removing the package"
+if command -v dpkg >/dev/null && dpkg -s desktop-ultra >/dev/null 2>&1; then fail "dpkg still lists the package"; fi
+ok "removing the package leaves nothing"
+pkg install -y "$PKG" > "$OUT" 2>&1 || fail "install the package after removing it"
+sign_in "package after removing it"
 echo PASSED

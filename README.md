@@ -119,8 +119,7 @@ sudo desktop-ultra update
 ```
 
 To uninstall, run `sudo /usr/local/share/desktop-ultra/uninstall.sh` (or remove
-the package). Your
-settings and data are kept (see [docs/install.md](docs/install.md#uninstall)).
+the package). Your settings and data go too: see [what stays](docs/install.md#uninstall).
 
 ## More Screenshots
 
