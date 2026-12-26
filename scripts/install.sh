@@ -34,6 +34,10 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "run it as root: curl -fsSL … | sudo sh"
 command -v systemctl >/dev/null && [ -d /run/systemd/system ] || die "Desktop Ultra needs systemd."
 
+if [ -e /usr/bin/desktop-ultra ]; then
+  die "Desktop Ultra was installed here from a package. Update it with: desktop-ultra update"
+fi
+
 TTY=no
 if [ -z "${DU_YES:-}" ] && (exec </dev/tty) 2>/dev/null; then TTY=yes; fi
 ask() {
@@ -264,4 +268,4 @@ else
 fi
 say "Sign in with a Linux account. Accounts without a password: ssh in and run desktop-ultra login."
 say "Change these settings in the Settings app. Update: run this installer again, or Software Update."
-say "Uninstall: sudo $SHARE/uninstall.sh [--purge]"
+say "Uninstall: sudo $SHARE/uninstall.sh"

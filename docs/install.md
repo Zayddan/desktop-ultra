@@ -38,6 +38,31 @@ curl -fsSL https://github.com/Zayddan/desktop-ultra/releases/latest/download/ins
 The installer also takes a local build: `sudo ./install.sh` in a `release/`
 folder, or `sudo ./install.sh path/to/desktop-ultra`.
 
+### As a package
+
+Each release also has a `.deb` (Debian, Ubuntu) and an `.rpm` (Fedora, RHEL,
+AlmaLinux, Rocky). On arm64, replace `amd64` with `arm64`.
+
+```sh
+# Debian, Ubuntu
+curl -fLO https://github.com/Zayddan/desktop-ultra/releases/latest/download/desktop-ultra-linux-amd64.deb
+sudo apt install ./desktop-ultra-linux-amd64.deb
+
+# Fedora, RHEL, AlmaLinux, Rocky
+sudo dnf install https://github.com/Zayddan/desktop-ultra/releases/latest/download/desktop-ultra-linux-amd64.rpm
+```
+
+It asks nothing and starts on port 8443, with a self-signed certificate; the
+rest is in the **Settings** app. Unlike the installer, it doesn't touch the
+firewall: open the port yourself if there is one
+(`sudo ufw allow 8443/tcp`, or `sudo firewall-cmd --permanent --add-port=8443/tcp`
+then `sudo firewall-cmd --reload`).
+
+Over an installation made with the installer, the package takes its place and
+keeps the settings and data. Updates come from **Software Update** or
+`sudo desktop-ultra update`, like below, not from `apt upgrade` or
+`dnf upgrade`: there is no package repository.
+
 ## Updates
 
 - **Software Update** shows Desktop Ultra above the system packages, with an
@@ -58,26 +83,28 @@ installed on the server, the installer checks the signature too.
 
 ## Uninstall
 
+If you installed the package: `sudo apt remove desktop-ultra` or
+`sudo dnf remove desktop-ultra`. Otherwise:
+
 ```sh
 sudo /usr/local/share/desktop-ultra/uninstall.sh
 ```
 
-This stops the service and removes the binary, the systemd unit, the PAM file
-and `/usr/local/share/desktop-ultra`, and closes the firewall ports the
-installer opened. Your settings (`/etc/desktop-ultra`) and data
-(`/var/lib/desktop-ultra`: certificate, passkeys, a week of activity
-history, the audit trail) are kept, so reinstalling
-picks up where you left off. To remove them too:
+Both remove everything, for every account: the program, the service, the PAM
+file, the settings, the data (certificate, passkeys, activity history, record of
+admin actions) and the apps installed for everyone. They also close the firewall
+ports the installer opened. To come back later with the same settings, first
+copy `/etc/desktop-ultra` and `/var/lib/desktop-ultra`.
 
-```sh
-sudo /usr/local/share/desktop-ultra/uninstall.sh --purge
-```
+What you made with it stays, since it works without Desktop Ultra:
 
-Each user's own files stay in their home folder: preferences in
-`~/.config/desktop-ultra` and apps in `~/.local/share/desktop-ultra`. Delete
-them by hand if you no longer want them. Programs installed separately, such
-as code-server, are not touched. Scheduled tasks keep running: they are systemd
-timers named `desktop-ultra-task-…`, in `/etc/systemd/system`.
+- scheduled tasks, which are systemd timers named `desktop-ultra-task-…` in
+  `/etc/systemd/system`;
+- drives and network shares mounted at startup, in `/etc/fstab`, with the
+  shares' passwords in `/etc/desktop-ultra/shares`;
+- in each home folder, preferences (`~/.config/desktop-ultra`) and the user's own
+  apps with their data (`~/.local/share/desktop-ultra`);
+- programs installed separately, such as code-server.
 
 ## Where to expose it
 
@@ -115,7 +142,8 @@ from `X-Forwarded-For`: only when the proxy sends it, and only the last entry,
 the one the proxy wrote (the rest comes from the client and could be made
 up). Every common proxy works without special settings. The session cookie
 stays `Secure`. Ready-made configurations are installed in
-`/usr/local/share/desktop-ultra/proxy/`:
+`/usr/local/share/desktop-ultra/proxy/` (`/usr/share/desktop-ultra/proxy/` with
+the package):
 
 - **Caddy** (`Caddyfile`): three lines, automatic certificate.
 - **nginx** (`nginx.conf`): with WebSockets (terminal), uploads without a size
@@ -448,8 +476,9 @@ server. It can also offer itself in **Open With** for some file types.
   It has no access to the session, the API or the desktop. It goes through an
   SDK (`du-app.js`), and the desktop checks every call against the permissions
   declared in its `manifest.json`.
-- **Before installing**, you see the list of those permissions. An app with a
-  server program (the `backend` permission) runs it with the user's rights.
+- **Before installing**, you see the list of those permissions. A program an
+  app brings (the `backend` permission) is kept to its own data, unless the app
+  asks for the whole account (`account`).
 - **Where they go.** In `~/.local/share/desktop-ultra/apps`. An app placed by
   root in `/usr/local/share/desktop-ultra/apps` is seen by every account.
 - **Where they come from:**

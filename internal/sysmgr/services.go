@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -41,6 +42,13 @@ func ValidUnit(name string) bool {
 func command(ctx context.Context, name string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "SYSTEMD_COLORS=0", "SYSTEMD_PAGER=", "PAGER=cat", "SYSTEMD_LESS=")
+	switch name {
+	case "dnf", "rpm", "needs-restarting":
+		// killed outright as root, they can leave rpm's database locked on
+		// RHEL 8: nothing installs any more. SIGTERM lets them close it
+		cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+		cmd.WaitDelay = 30 * time.Second
+	}
 	return cmd
 }
 

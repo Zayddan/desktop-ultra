@@ -239,6 +239,9 @@
     "find": "Find…"
   },
   "shortcuts": {
+    "area": "Next part of the desktop",
+    "areaKeys": "F6  ·  Ctrl F6 in a terminal",
+    "menu": "Menu of the selection",
     "search": "Search apps and files",
     "open": "Open selection",
     "openKeys": "Enter  ·  double-click",
@@ -410,6 +413,7 @@
     "freeOf": "{free} free of {total}"
   },
   "dock": {
+    "name": "Dock",
     "emptyTrash": "Empty Trash…",
     "trash": "Trash",
     "emptyTrashButton": "Empty Trash"
@@ -676,6 +680,7 @@
     "openWith": "Open With {name}"
   },
   "widgets": {
+    "add": "Add {name}",
     "of": "{used} of {total}",
     "load": "Load {load}",
     "cores": {
@@ -798,6 +803,8 @@
     "icon": "Icon"
   },
   "colorpicker": {
+    "shade": "Shade",
+    "hue": "Hue",
     "choose": "Choose a color",
     "hex": "Hex color",
     "eyedropper": "Pick a Color on Screen"
@@ -899,6 +906,9 @@
     "dismiss": "Dismiss"
   },
   "journal": {
+    "entries": "Entries",
+    "level": "Level",
+    "period": "Period",
     "allLevels": "All levels",
     "errors": "Errors",
     "warnings": "Warnings & errors",
@@ -1757,6 +1767,7 @@
     "activeState": "Active"
   },
   "users": {
+    "addGroup": "Add to group",
     "unadminTitle": "Remove administrator rights from {name}?",
     "unadminText": "{name} will no longer be able to use sudo or administrative access.",
     "unadminDone": "{name} is no longer an administrator",
@@ -1959,6 +1970,8 @@
     "keepText": "Desktop Ultra restarted with new settings. Without an answer, the previous ones come back in {time}."
   },
   "ctr": {
+    "protocol": "Protocol",
+    "service": "Service",
     "removeUpText": "It's stopped first. Its volumes and its image are kept.",
     "removeText": "Its volumes and its image are kept.",
     "openProjectTitle": "Open a Compose Project",
@@ -2181,7 +2194,7 @@
     "updatesUnknown": "Couldn't check {image}: {error}",
     "upToDate": "All images are up to date.",
     "updateChip": "Update",
-    "updateHint": "A newer image is available",
+    "updateHint": "Pull the newer image and recreate this container only",
     "updateTitle": "Pull the newer images and recreate the containers that use them",
     "updating": "Updating",
     "updated": "Updated",
@@ -2200,6 +2213,7 @@
     },
     "updateAllFailed": "Couldn't update {names}.",
     "containerUpdated": "{name} updated.",
+    "updateShared": "{name} can't be updated alone: other containers use its network. Open the {project} project, then choose Update.",
     "updatedWarning": "{name} updated: {warning}",
     "project": "Project",
     "previousVersion": "Previous Version…",

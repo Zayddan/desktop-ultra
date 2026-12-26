@@ -1,8 +1,9 @@
 // Building blocks for settings-style screens: grouped rows, switches and a
 // sheet (modal form) for multi-field dialogs.
-import { Show } from "solid-js";
+import { onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { t } from "../i18n";
+import { useModal } from "./focus";
 
 /** A titled group of rows, like a preferences pane. */
 export function Group(props: { title?: string; note?: JSX.Element; children: JSX.Element }) {
@@ -50,8 +51,18 @@ export function Hero(props: { glyph?: string; tone?: Tone; media?: JSX.Element; 
   );
 }
 
+let rows = 0;
+
 /** icon, label (and hint) on the left, control on the right */
 export function Row(props: { label: JSX.Element; hint?: JSX.Element; children?: JSX.Element; stack?: boolean; icon?: string; tone?: Tone }) {
+  // a control without a name of its own has the row's
+  const id = `row-${++rows}`;
+  const name = (box: HTMLElement) =>
+    box.querySelectorAll("select, input, [role=switch]").forEach((el) => {
+      if (!el.closest("label") && !el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby")) el.setAttribute("aria-labelledby", id);
+    });
+  let control: HTMLDivElement | undefined;
+  onSettled(() => control && name(control));
   return (
     <div class={["pref-row", { stack: props.stack, "has-icon": !!props.icon }]}>
       <div class="pref-row-head">
@@ -59,13 +70,15 @@ export function Row(props: { label: JSX.Element; hint?: JSX.Element; children?: 
           <Tile glyph={props.icon!} tone={props.tone} />
         </Show>
         <div class="pref-label">
-          <span>{props.label}</span>
+          <span id={id}>{props.label}</span>
           <Show when={props.hint}>
             <small>{props.hint}</small>
           </Show>
         </div>
       </div>
-      <div class="pref-control">{props.children}</div>
+      <div ref={control} class="pref-control" role="group" aria-labelledby={id} onFocusIn={(e) => name(e.currentTarget)}>
+        {props.children}
+      </div>
     </div>
   );
 }
@@ -134,9 +147,12 @@ export function Sheet(props: {
   onSubmit: () => void;
   children: JSX.Element;
 }) {
+  let box: HTMLFormElement | undefined;
+  useModal(() => box);
   return (
-    <div class="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && !props.busy && props.onCancel()}>
+    <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label={props.title} onPointerDown={(e) => e.target === e.currentTarget && !props.busy && props.onCancel()}>
       <form
+        ref={box}
         class={["sheet", { wide: props.wide }]}
         onSubmit={(e) => {
           e.preventDefault();
@@ -147,7 +163,7 @@ export function Sheet(props: {
         <h3>{props.title}</h3>
         <div class="sheet-body">{props.children}</div>
         <Show when={props.error}>
-          <p class="sheet-error">{props.error}</p>
+          <p class="sheet-error" role="alert">{props.error}</p>
         </Show>
         <div class="sheet-actions">
           <button type="button" class="btn" disabled={props.busy} onClick={() => props.onCancel()}>

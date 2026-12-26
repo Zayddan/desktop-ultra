@@ -5,6 +5,7 @@ import { session, uiPrefs } from "../state";
 import AreaChart, { type Point } from "../ui/chart";
 import TimeChart, { niceMax, type Series } from "../ui/timechart";
 import { IconSearch, IconStop } from "../ui/icons";
+import { menuOfSelected } from "../ui/focus";
 import { confirmAction, openMenu, openMenuAt, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Toolbar } from "../ui/frame";
@@ -220,6 +221,19 @@ export default function Activity(props: { win: WinState }) {
     ];
   });
 
+  const procId = (p: { pid: number }) => `w${props.win.id}-p${p.pid}`;
+  function onTableKey(e: KeyboardEvent) {
+    if (e.target !== e.currentTarget) return;
+    const list = rows();
+    const at = list.findIndex((p) => p.pid === selected());
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: list.length - 1 }[e.key];
+    if (to === undefined || !list.length) return;
+    e.preventDefault();
+    const next = list[Math.max(0, Math.min(list.length - 1, to))];
+    setSelected(next.pid);
+    document.getElementById(procId(next))?.scrollIntoView({ block: "nearest" });
+  }
+
   const cpuNow = () => cpuHist().at(-1)?.v ?? 0;
   const memTotal = () => snap()?.memTotal || 1;
 
@@ -227,8 +241,8 @@ export default function Activity(props: { win: WinState }) {
     <div class="activity">
       <Toolbar app="activity">
         <div class="segmented segmented-text">
-          <button class={{ on: !all() }} onClick={() => showMine(true)}>{t("activity.mine")}</button>
-          <button class={{ on: all() }} onClick={() => showMine(false)}>{t("activity.all")}</button>
+          <button class={{ on: !all() }} aria-pressed={!all() ? "true" : "false"} onClick={() => showMine(true)}>{t("activity.mine")}</button>
+          <button class={{ on: all() }} aria-pressed={all() ? "true" : "false"} onClick={() => showMine(false)}>{t("activity.all")}</button>
         </div>
         <button
           class="btn btn-small"
@@ -253,7 +267,7 @@ export default function Activity(props: { win: WinState }) {
         <div class="segmented segmented-text">
           <For each={SPANS}>
             {(sp) => (
-              <button class={{ on: span() === sp.id }} onClick={() => chooseSpan(sp.id)}>
+              <button class={{ on: span() === sp.id }} aria-pressed={span() === sp.id ? "true" : "false"} onClick={() => chooseSpan(sp.id)}>
                 {sp.label}
               </button>
             )}
@@ -317,16 +331,27 @@ export default function Activity(props: { win: WinState }) {
       </div>
 
 
-      <div class="act-table">
-        <div class="act-row act-head">
+      <div
+        class="act-table"
+        tabindex="0"
+        data-focus-first
+        role="grid"
+        aria-label={t("apps.activity.name")}
+        aria-activedescendant={selectedProc() ? procId(selectedProc()!) : undefined}
+        onKeyDown={onTableKey}
+        onContextMenu={(e) => menuOfSelected(e, ".selected")}
+      >
+        <div class="act-row act-head" role="row">
           <For each={COLUMNS}>
             {(c) => (
-              <button class={{ num: !!c.num }} onClick={() => setSortKey(c.key)}>
-                {c.label}
-                <Show when={sort().key === c.key}>
-                  <span>{sort().desc ? "▾" : "▴"}</span>
-                </Show>
-              </button>
+              <span role="columnheader" aria-sort={sort().key === c.key ? (sort().desc ? "descending" : "ascending") : "none"}>
+                <button class={{ num: !!c.num }} onClick={() => setSortKey(c.key)}>
+                  {c.label}
+                  <Show when={sort().key === c.key}>
+                    <span aria-hidden="true">{sort().desc ? "▾" : "▴"}</span>
+                  </Show>
+                </button>
+              </span>
             )}
           </For>
         </div>
@@ -336,23 +361,26 @@ export default function Activity(props: { win: WinState }) {
         <For each={rows()} keyed={(p) => p.pid}>
           {(p) => (
             <div
+              id={procId(p())}
+              role="row"
+              aria-selected={selected() === p().pid ? "true" : "false"}
               class={["act-row", { selected: selected() === p().pid, other: !mine(p()) }]}
               onClick={() => setSelected(p().pid)}
               onDblClick={() => send(p(), "TERM")}
               onContextMenu={(e) => rowMenu(e, p())}
               title={p().command || p().name}
             >
-              <span class="act-name">
+              <span class="act-name" role="gridcell">
                 {p().name}
                 <Show when={p().state === "T"}>
                   <span class="badge">{t("activity.suspended")}</span>
                 </Show>
               </span>
-              <span>{p().user}</span>
-              <span class="num">{p().cpu.toFixed(1)}</span>
-              <span class="num">{formatSize(p().rss)}</span>
-              <span class="num">{p().threads}</span>
-              <span class="num muted">{p().pid}</span>
+              <span role="gridcell">{p().user}</span>
+              <span role="gridcell" class="num">{p().cpu.toFixed(1)}</span>
+              <span role="gridcell" class="num">{formatSize(p().rss)}</span>
+              <span role="gridcell" class="num">{p().threads}</span>
+              <span role="gridcell" class="num muted">{p().pid}</span>
             </div>
           )}
         </For>

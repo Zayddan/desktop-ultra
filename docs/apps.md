@@ -15,6 +15,7 @@ Markdown (files the user picks) and Cron Jobs (a backend and a widget).
 - [manifest.json](#manifestjson)
 - [Permissions](#permissions)
 - [The JavaScript API](#the-javascript-api)
+- [What stays the same](#what-stays-the-same)
 - [Widgets](#widgets)
 - [Backends](#backends)
 - [Packing and publishing](#packing-and-publishing)
@@ -171,6 +172,34 @@ Every method returns a Promise. A refused or failed call rejects with an `Error`
 If a call is refused for lack of a permission, the message names the permission
 to add to `manifest.json`.
 
+### Errors
+
+The error's `message` is for people, in their language or in English: show it,
+but don't test it. To tell errors apart, use `code` (since Desktop Ultra 0.9.0):
+
+```js
+try {
+  await du.fs.write(path, text);
+} catch (e) {
+  if (e.code === "not_saved") return; // the user kept the version on disk
+  du.notify(e.message);
+}
+```
+
+| `code` | |
+|---|---|
+| `no_permission` | your manifest doesn't declare it, or the user didn't pick this path |
+| `not_saved` | the file changed on disk and the user chose not to replace it |
+| `invalid` | an argument is wrong: a relative path, a menu without a label… |
+| `unavailable` | not there: a call for windows made from a widget, or a method this server doesn't know |
+| `not_found` | no such file or folder |
+| `permission_denied` | the user's account may not read or write it |
+| `exists` | something already has that name |
+| `no_space` | the disk is full |
+| `file_too_large`, `binary_file` | `fs.read` only reads text, up to 10 MB |
+
+An error may have another code, or none: treat it as a plain failure.
+
 ### App
 
 ```js
@@ -199,8 +228,8 @@ await du.open(path);             // opens it in the app that handles it (needs "
 `fs.write` never silently undoes someone else's work: if your window or widget
 read the file with `fs.read` and it has changed on disk since (another session,
 another window, a program), the desktop asks the user whether to replace it.
-If they cancel, `fs.write` rejects with an error starting with `not saved:`,
-and the file is left as it is. Read the file again to pick up their changes. A
+If they cancel, `fs.write` rejects with the code `not_saved` (before 0.9.0: a
+message starting with `not saved:`), and the file is left as it is. Read the file again to pick up their changes. A
 file you never read is written directly.
 
 ### Interacting with the user
@@ -317,6 +346,30 @@ of a JSON body as the message when there is one. The error also carries the
 status, and the body's `code` and `args` when it has them (since 0.5.0), so the
 window can word it in the user's language: `du.t("errors." + e.code, e.args)`.
 `backend.fetch` returns text bodies only.
+
+## What stays the same
+
+From Desktop Ultra 1.0, an app that follows this guide keeps working in every
+1.x version, without a new release. That covers:
+
+- every `manifest.json` field, and the meaning of each permission;
+- every method, event and error code of `window.DesktopUltra` described here,
+  with its arguments and results;
+- `data-theme`, `data-i18n` and the `locales` folder;
+- the `DU_APP_*` variables, how the backend is started and reached, and what it
+  can reach;
+- where an app's data is kept, and the catalog format.
+
+New versions add things: methods, permissions, fields in what a method returns,
+error codes. Ignore the ones you don't know. To use a new method where it
+exists, look for it (`if (du.menus)`) or set `requires`.
+
+Only a security problem could change this earlier. The release notes would say
+so, with what to change in your app.
+
+Everything else may change at any time: the wording of messages, the look of
+dialogs, the messages between `du-app.js` and the desktop, `du.call`, and
+Desktop Ultra's own `/api`.
 
 ## Translating your app
 

@@ -173,10 +173,10 @@ export default function Logs(props: { win: WinState }) {
     <>
       <Show when={view() === "signins"}>
         <div class="segmented segmented-text">
-          <button class={{ on: !refused() }} onClick={() => setRefused(false)}>
+          <button class={{ on: !refused() }} aria-pressed={!refused() ? "true" : "false"} onClick={() => setRefused(false)}>
             {t("logs.accepted")}
           </button>
-          <button class={{ on: refused() }} onClick={() => setRefused(true)}>
+          <button class={{ on: refused() }} aria-pressed={refused() ? "true" : "false"} onClick={() => setRefused(true)}>
             {t("logs.refused")}
           </button>
         </div>

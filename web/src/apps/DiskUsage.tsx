@@ -6,6 +6,7 @@ import { adminUnlocked, requestAdmin } from "../admin";
 import { EntryIcon } from "../ui/fileicon";
 import { errText } from "../ui/form";
 import { IconBack, IconRefresh } from "../ui/icons";
+import { rowKeys } from "../ui/focus";
 import { openMenu } from "../ui/overlays";
 import { launch } from "./registry";
 import { t } from "../i18n";
@@ -133,10 +134,14 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
               <p class="du-total muted">
                 {formatSize(u().size)} in {u().path}
               </p>
-              <div class="du-list">
+              <div class="du-list" onKeyDown={rowKeys}>
                 <For each={u().items} keyed={(it) => it.path}>
                   {(it) => (
                     <div
+                      data-row
+                      tabindex="0"
+                      role={it().dir && !it().mount ? "button" : "group"}
+                      aria-label={`${it().name}, ${formatSize(it().size)}`}
                       class={["du-row", { clickable: it().dir && !it().mount }]}
                       onClick={() => open(it())}
                       onContextMenu={(e) => menu(e, it())}

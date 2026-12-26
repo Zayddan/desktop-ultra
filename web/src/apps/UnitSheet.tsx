@@ -172,8 +172,8 @@ export function NewUnitSheet(props: { me: string; onClose: () => void; onSaved: 
       onSubmit={() => s.save({ name: unit(), text: text(), new: true, start: start() })}
     >
       <div class="segmented segmented-text disk-kind">
-        <button type="button" class={{ on: view() === "form" }} onClick={() => view() === "file" && toForm()}>{t("services.form")}</button>
-        <button type="button" class={{ on: view() === "file" }} onClick={() => setView("file")}>{t("services.unitFile")}</button>
+        <button type="button" class={{ on: view() === "form" }} aria-pressed={view() === "form" ? "true" : "false"} onClick={() => view() === "file" && toForm()}>{t("services.form")}</button>
+        <button type="button" class={{ on: view() === "file" }} aria-pressed={view() === "file" ? "true" : "false"} onClick={() => setView("file")}>{t("services.unitFile")}</button>
       </div>
       <Field label={t("tasks.name")}>
         <TextInput value={name()} mono autofocus placeholder="my-app" onInput={change(setName)} />

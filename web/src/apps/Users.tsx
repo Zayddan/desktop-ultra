@@ -214,8 +214,8 @@ export default function Users(props: { win: WinState }) {
         top={
           <>
           <div class="segmented segmented-text">
-            <button class={{ on: tab() === "users" }} onClick={() => setTab("users")}>{t("users.users")}</button>
-            <button class={{ on: tab() === "groups" }} onClick={() => setTab("groups")}>{t("users.groups")}</button>
+            <button class={{ on: tab() === "users" }} aria-pressed={tab() === "users" ? "true" : "false"} onClick={() => setTab("users")}>{t("users.users")}</button>
+            <button class={{ on: tab() === "groups" }} aria-pressed={tab() === "groups" ? "true" : "false"} onClick={() => setTab("groups")}>{t("users.groups")}</button>
           </div>
           <label class="search-field svc-search">
             <IconSearch size={13} />
@@ -447,6 +447,7 @@ export default function Users(props: { win: WinState }) {
     return (
       <select
         class="select select-small"
+        aria-label={t("users.addGroup")}
         disabled={busy()}
         value=""
         onChange={(e) => {
@@ -506,6 +507,7 @@ export default function Users(props: { win: WinState }) {
                   <span>{t("users.members")}</span>
                   <select
                     class="select select-small"
+                    aria-label={t("users.members")}
                     disabled={busy()}
                     value=""
                     onChange={(e) => {

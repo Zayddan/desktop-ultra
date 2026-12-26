@@ -1,4 +1,4 @@
-import { createSignal, For, Match, Show, Switch, untrack } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
 import {
   activeId,
   focusWindow,
@@ -36,6 +36,8 @@ import Packages from "../apps/Packages";
 import Containers from "../apps/Containers";
 import Settings from "../apps/SettingsApp";
 import { phone } from "../phone";
+import { enterArea, modalOpen, tabbing } from "../ui/focus";
+import { menuOpen } from "../ui/overlays";
 import { t } from "../i18n";
 
 const MIN_W = 360;
@@ -78,6 +80,17 @@ export default function Window(props: { win: WinState }) {
   const app = () => apps[props.win.app];
   // phones: the sidebar slides over the content
   const [side, setSide] = createSignal(untrack(() => LIST_FIRST.has(props.win.app) && !Object.keys(props.win.props).length));
+
+  // the window in front has the keyboard
+  let el: HTMLDivElement | undefined;
+  createEffect(
+    () => activeId() === props.win.id && !props.win.minimized && !phone(),
+    (front) => {
+      if (!front) return;
+      const timer = setTimeout(() => el && !modalOpen() && !menuOpen() && enterArea(el));
+      return () => clearTimeout(timer);
+    }
+  );
 
   /** Track a pointer drag, calling onMove with the delta. */
   function drag(e: PointerEvent, el: HTMLElement, onMove: (dx: number, dy: number, ev: PointerEvent) => void) {
@@ -189,7 +202,10 @@ export default function Window(props: { win: WinState }) {
           minimizing: props.win.anim === "minimizing",
         },
       ]}
+      ref={el}
       style={style()}
+      tabindex="-1"
+      onFocusIn={() => tabbing() && activeId() !== props.win.id && focusWindow(props.win.id)}
       onPointerDown={onPointerDown}
       onDblClick={onDblClick}
       role="dialog"

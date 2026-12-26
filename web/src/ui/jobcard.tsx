@@ -1,9 +1,9 @@
 // The package manager's current or last job: what it does, its progress,
 // and its output on demand. Shared by Software Update and Packages.
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, onSettled, Show } from "solid-js";
 import { formatDate, type PackageJob } from "../api";
 import { adminUnlocked, requestAdmin } from "../admin";
-import { dismissJobCard, jobCardShown, jobLabel, loadFullJobLog, packageJob, packageJobLog } from "../packages";
+import { dismissJobCard, jobCardShown, jobDetails, jobLabel, loadFullJobLog, packageJob, packageJobLog, setJobDetails } from "../packages";
 import { t } from "../i18n";
 
 function title(j: PackageJob) {
@@ -21,9 +21,13 @@ function progress(j: PackageJob) {
 }
 
 export default function JobCard() {
-  const [details, setDetails] = createSignal(false);
   let logEl: HTMLPreElement | undefined;
   let stick = true; // follow the end of the output unless scrolled up
+
+  // left with its details open: a job that went well doesn't show again
+  onSettled(() => () => {
+    if (packageJob()?.success) dismissJobCard();
+  });
 
   createEffect(
     () => packageJobLog().length,
@@ -46,13 +50,13 @@ export default function JobCard() {
             <button
               class="link-btn"
               onClick={() => {
-                const open = !details(); // setters apply on the next microtask
-                setDetails(open);
+                const open = !jobDetails(); // setters apply on the next microtask
+                setJobDetails(open);
                 stick = true;
                 if (open && !packageJobLog().length) loadFullJobLog();
               }}
             >
-              {details() ? t("jobs.hideDetails") : t("jobs.showDetails")}
+              {jobDetails() ? t("jobs.hideDetails") : t("jobs.showDetails")}
             </button>
             <Show when={!j().running}>
               <button class="link-btn upd-dismiss" onClick={dismissJobCard}>
@@ -65,7 +69,7 @@ export default function JobCard() {
               <div class="meter-fill" style={{ width: progress(j()) < 0 ? undefined : `${Math.max(3, progress(j()))}%` }} />
             </div>
           </Show>
-          <Show when={details()}>
+          <Show when={jobDetails()}>
             <Show
               when={adminUnlocked()}
               fallback={

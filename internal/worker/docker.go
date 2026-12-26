@@ -153,6 +153,9 @@ type containerItem struct {
 	Failed bool `json:"failed,omitempty"`
 }
 
+// looksLikeImageID: what `docker ps` shows instead of the name once the tag moved
+var looksLikeImageID = regexp.MustCompile(`^(sha256:)?[0-9a-f]{12,64}$`)
+
 func (h *handler) listContainers(ctx context.Context, filters map[string][]string) ([]containerItem, error) {
 	q := url.Values{"all": {"1"}}
 	if filters != nil {
@@ -190,6 +193,13 @@ func (h *handler) listContainers(ctx context.Context, filters map[string][]strin
 		}
 		if len(c.Names) > 0 {
 			it.Name = strings.TrimPrefix(c.Names[0], "/")
+		}
+		if looksLikeImageID.MatchString(it.Image) {
+			// the name it was made from
+			var in struct{ Config struct{ Image string } }
+			if h.dockerJSON(ctx, "/containers/"+c.ID+"/json", nil, &in) == nil && in.Config.Image != "" {
+				it.Image = in.Config.Image
+			}
 		}
 		for _, hs := range []string{"unhealthy", "healthy", "health: starting"} {
 			if strings.Contains(c.Status, "("+hs+")") {
@@ -376,7 +386,7 @@ func (h *handler) containerActionHandler(w http.ResponseWriter, r *http.Request)
 // removeContainer: DELETE /api/docker/containers/{id}?volumes=1 (forced: a
 // running container is stopped first)
 // updateContainer: POST /api/docker/containers/{id}/update -> pulls its image
-// and makes it again with the same settings (not for Compose containers).
+// and makes it again with the same settings (one of a Compose project too).
 func (h *handler) updateContainer(w http.ResponseWriter, r *http.Request) {
 	h.remakeContainer(w, r, "docker-update", docker.Update)
 }

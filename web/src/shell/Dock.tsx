@@ -182,7 +182,7 @@ export default function Dock() {
       }}
       onDragLeave={() => setDropOn(null)}
       onDrop={(e) => dropFiles(e, a())}
-      aria-label={a().name}
+      aria-label={badgeOf(a()) ? `${a().name} (${badgeOf(a())})` : a().name}
     >
       <span class="dock-tip">{a().name}</span>
       <span class="dock-icon">{a().icon(100, "dock-svg")}</span>
@@ -194,10 +194,19 @@ export default function Dock() {
   );
 
   return (
-    <div class="dock-wrap">
+    <nav class="dock-wrap" aria-label={t("dock.name")}>
       <div
         ref={dockEl}
         class="dock"
+        role="toolbar"
+        aria-label={t("dock.name")}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          e.preventDefault();
+          const all = [...e.currentTarget.querySelectorAll<HTMLElement>(".dock-item")];
+          const at = all.indexOf(document.activeElement as HTMLElement);
+          all[(at + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length]?.focus();
+        }}
         style={{ "--dock-size": `${BASE()}px` }}
         onPointerMove={magnify}
         onPointerLeave={reset}
@@ -256,6 +265,6 @@ export default function Dock() {
           </button>
         </Show>
       </div>
-    </div>
+    </nav>
   );
 }

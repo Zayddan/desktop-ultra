@@ -104,10 +104,9 @@ func Journal(ctx context.Context, q JournalQuery) (*JournalResult, error) {
 	if follow {
 		args = append(args, "--after-cursor="+q.Cursor, "-n", "1000")
 	} else {
-		args = append(args, "-r") // newest first, so we can stop early
-		if q.Grep == "" {
-			args = append(args, "-n", strconv.Itoa(q.Lines))
-		}
+		// newest first, stopped after q.Lines below: with -n, systemd 239
+		// (AlmaLinux 8) gives a single entry when there are fewer than asked
+		args = append(args, "-r")
 	}
 	if q.Unit != "" {
 		args = append(args, "-u", q.Unit)

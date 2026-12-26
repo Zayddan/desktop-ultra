@@ -29,6 +29,7 @@ import { ensureAdmin, requestAdmin, withAdmin } from "../admin";
 import { homeDir } from "../state";
 import { Field, Sheet, TextInput, errText } from "../ui/form";
 import { ContainersAppIcon, IconBox, IconCheck, IconChevronDown, IconCylinder, IconLayers, IconLock, IconPlay, IconPlus, IconSearch, IconStack, IconStop, IconWarning } from "../ui/icons";
+import { rowKeys } from "../ui/focus";
 import { askText, confirmAction, openMenu, openMenuAt, toast, toastError, type MenuItem } from "../ui/overlays";
 import { pickFile, pickFolder } from "../ui/filepicker";
 import { Sidebar, SideItem, SideTitle, Toolbar } from "../ui/frame";
@@ -36,7 +37,8 @@ import { editMenu, useMenus } from "../wm/menus";
 import { CodeArea } from "../ui/codearea";
 import { cleanError, errorLine, highlightEnv, highlightYaml } from "../ui/yaml";
 import { launch } from "./registry";
-import { confirmOverwrite } from "../fileops";
+import { closeJob, DONE_FOR, jobClosed } from "../closedjobs";
+import { composeFile, envFile, forgetFiles } from "./projectfiles";
 import { provideState, type WinState } from "../wm/store";
 import { locale, t, tAround } from "../i18n";
 
@@ -87,8 +89,9 @@ interface Ctx {
   openProject: (name: string) => void;
   /** a newer image is in the registry, or pulled and not running yet */
   hasUpdate: (id: string) => boolean;
-  /** a container outside Compose: pull its image and make it again */
-  update: (c: Container) => void;
+  /** pull its image and make it again; its new id, once done */
+  update: (c: Container) => Promise<string | undefined>;
+  updating: (id: string) => boolean;
   /** make it again from the image it ran before; its new id, once done */
   rollback: (c: Container, previous: NonNullable<ContainerDetails["previous"]>) => Promise<string | undefined>;
 }
@@ -183,6 +186,7 @@ export default function Containers(props: { win: WinState }) {
       setList(l);
       setError("");
       if (l.some(isUp)) loadStats();
+      checkNew(l);
     } catch (e) {
       failed(e);
     }
@@ -242,13 +246,26 @@ export default function Containers(props: { win: WinState }) {
       checking = false;
     }
   }
+  /** containers made since the last check, once each */
+  const askedFor = new Set<string>();
+  function checkNew(l: Container[]) {
+    const u = updates();
+    if (!u?.checked || checking) return;
+    const fresh = l.filter((c) => !u.containers[c.id] && !askedFor.has(c.id));
+    if (!fresh.length) return;
+    fresh.forEach((c) => askedFor.add(c.id));
+    checkUpdates(true);
+  }
   const hasUpdate = (id: string) => updates()?.containers[id] === "update";
 
   /** the images an update left behind: untagged and used by nothing */
   const cleanOldImages = () => api.dockerPrune("images").catch(() => undefined);
 
+  const [updating, setUpdating] = createSignal<string[]>([]);
   async function update(c: Container) {
+    if (updatingAll()) return;
     mark(c.id, true);
+    setUpdating((l) => [...l, c.id]);
     try {
       const r = await withAdmin(() => api.updateContainer(c.id));
       if (!r) return;
@@ -257,10 +274,13 @@ export default function Containers(props: { win: WinState }) {
       await cleanOldImages();
       await loadList();
       checkUpdates(true);
+      return r.id;
     } catch (e) {
-      toastError(e);
+      if (c.project && e instanceof ApiError && e.code === "shared_network") toast(t("ctr.updateShared", { name: c.name, project: c.project }), "error");
+      else toastError(e);
     } finally {
       mark(c.id, false);
+      setUpdating((l) => l.filter((id) => id !== c.id));
     }
   }
 
@@ -422,6 +442,7 @@ export default function Containers(props: { win: WinState }) {
     openProject: (name) => setView({ kind: "project", name }),
     hasUpdate,
     update,
+    updating: (id) => updating().includes(id),
     rollback,
   };
 
@@ -626,6 +647,7 @@ export default function Containers(props: { win: WinState }) {
           onCancel={() => setSheet(null)}
           onCreated={(p) => {
             setSheet(null);
+            forgetFiles(p);
             saveProjects([...saved().filter((s) => s.name !== p.name), p]);
             setView({ kind: "project", name: p.name });
           }}
@@ -736,10 +758,10 @@ function ContainersView(props: {
         subtitle={props.list ? `${t("ctr.runningOf", { n: (props.list ?? []).filter(isUp).length, count: (props.list ?? []).length })}${props.version ? ` · Docker ${props.version}` : ""}` : t("common.loading")}
       >
         <div class="segmented segmented-text">
-          <button class={{ on: filter() === "all" }} onClick={() => setFilter("all")}>
+          <button class={{ on: filter() === "all" }} aria-pressed={filter() === "all" ? "true" : "false"} onClick={() => setFilter("all")}>
             {t("services.all")}
           </button>
-          <button class={{ on: filter() === "running" }} onClick={() => setFilter("running")}>
+          <button class={{ on: filter() === "running" }} aria-pressed={filter() === "running" ? "true" : "false"} onClick={() => setFilter("running")}>
             {t("services.running")}
           </button>
         </div>
@@ -815,6 +837,12 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
   });
   const current = () => props.containers.find((c) => c.id === selected()) ?? null;
 
+  async function update(c: Container) {
+    const shown = selected() === c.id;
+    const id = await props.ctx.update(c);
+    if (id && shown) setSelected(id);
+  }
+
   const menu = (c: Container): MenuItem[] => [
     ...(isUp(c)
       ? ([
@@ -824,7 +852,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
           { label: t("ctr.forceStop"), action: () => props.ctx.act(c, "kill") },
         ] as MenuItem[])
       : ([{ label: t("services.start"), action: () => props.ctx.act(c, "start") }] as MenuItem[])),
-    ...(props.ctx.hasUpdate(c.id) && !c.project ? ([{ label: t("updates.update"), action: () => props.ctx.update(c) }] as MenuItem[]) : []),
+    ...(props.ctx.hasUpdate(c.id) ? ([{ label: t("updates.update"), disabled: props.ctx.busy(c.id), action: () => update(c) }] as MenuItem[]) : []),
     "separator",
     { label: t("ctr.showLogs"), action: () => setSelected(c.id) },
     { label: t("ctr.openShell"), disabled: c.state !== "running", action: () => props.ctx.shell(c) },
@@ -844,7 +872,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
 
   return (
     <div class={["ctr-split", { "has-pane": !!current() }]}>
-      <div class="ctr-list">
+      <div class="ctr-list" onKeyDown={rowKeys}>
         <Show when={!props.loading} fallback={<div class="placeholder">{t("common.loading")}</div>}>
           <Show when={props.containers.length} fallback={<div class="placeholder">{props.empty}</div>}>
             <For each={groups()} keyed={(g) => g.project}>
@@ -881,6 +909,10 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                         <For each={g().items} keyed={(c) => c.id}>
                           {(c) => (
                             <div
+                              data-row
+                              tabindex="0"
+                              role="group"
+                              aria-label={`${c().service ?? c().name}, ${statusText(c())}`}
                               class={["ctr-row", { selected: selected() === c().id, busy: props.ctx.busy(c().id) }]}
                               onClick={() => setSelected(selected() === c().id ? null : c().id)}
                               onContextMenu={(e) => openMenu(e, menu(c()))}
@@ -890,9 +922,17 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                                 <strong>
                                   {c().service ?? c().name}
                                   <Show when={props.ctx.hasUpdate(c().id)}>
-                                    <span class="chip ctr-upd" title={t("ctr.updateHint")}>
-                                      {t("ctr.updateChip")}
-                                    </span>
+                                    <button
+                                      class="chip ctr-upd"
+                                      title={t("ctr.updateHint")}
+                                      disabled={props.ctx.busy(c().id)}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        update(c());
+                                      }}
+                                    >
+                                      {props.ctx.updating(c().id) ? t("ctr.updating") : t("ctr.updateChip")}
+                                    </button>
                                   </Show>
                                 </strong>
                                 <span class="muted ctr-image">{c().image}</span>
@@ -960,6 +1000,9 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
             container={c()}
             stats={props.ctx.stats()[c().id]}
             busy={props.ctx.busy(c().id)}
+            hasUpdate={props.ctx.hasUpdate(c().id)}
+            updating={props.ctx.updating(c().id)}
+            onUpdate={() => update(c())}
             onAct={(a) => props.ctx.act(c(), a)}
             onRemove={() => props.ctx.remove(c())}
             onShell={() => props.ctx.shell(c())}
@@ -979,6 +1022,9 @@ function ContainerPane(props: {
   container: Container;
   stats?: ContainerStats;
   busy: boolean;
+  hasUpdate: boolean;
+  updating: boolean;
+  onUpdate: () => void;
   onAct: (a: "start" | "stop" | "restart") => void;
   onRemove: () => void;
   onShell: () => void;
@@ -1049,6 +1095,11 @@ function ContainerPane(props: {
         <button class="btn btn-small" disabled={props.container.state !== "running"} onClick={props.onShell}>
           {t("ctr.openShell")}
         </button>
+        <Show when={props.hasUpdate}>
+          <button class="btn btn-small" disabled={props.busy} onClick={props.onUpdate} title={t("ctr.updateHint")}>
+            {props.updating ? t("ctr.updating") : t("updates.update")}
+          </button>
+        </Show>
         <Show when={previous()}>
           {(p) => (
             <button class="btn btn-small" disabled={props.busy} onClick={() => props.onRollback(p())}>
@@ -1071,10 +1122,10 @@ function ContainerPane(props: {
       </div>
       <div class="ctr-pane-tabs">
         <div class="segmented segmented-text">
-          <button class={{ on: view() === "logs" }} onClick={() => setView("logs")}>
+          <button class={{ on: view() === "logs" }} aria-pressed={view() === "logs" ? "true" : "false"} onClick={() => setView("logs")}>
             {t("apps.logs.name")}
           </button>
-          <button class={{ on: view() === "details" }} onClick={() => setView("details")}>
+          <button class={{ on: view() === "details" }} aria-pressed={view() === "details" ? "true" : "false"} onClick={() => setView("details")}>
             {t("ctr.details")}
           </button>
         </div>
@@ -1290,6 +1341,11 @@ function ProjectView(props: {
   const [jobLines, setJobLines] = createSignal<string[]>([]);
   const [showOutput, setShowOutput] = createSignal(false);
   const [dismissed, setDismissed] = createSignal(false);
+  const jobId = (j: ComposeJob) => `compose:${props.name}:${j.started}`;
+  function dismissJob(j: ComposeJob) {
+    closeJob(jobId(j));
+    setDismissed(true);
+  }
 
   const spec = (): ComposeProject | null => (props.project?.dir ? { name: props.name, dir: props.project.dir, file: props.project.file } : null);
   const fileName = () => (props.project?.file ? baseName(props.project.file) : "compose.yaml");
@@ -1327,6 +1383,8 @@ function ProjectView(props: {
     since = j.since + j.lines.length;
     setJobLines(acc);
     setJob(j);
+    // on opening: only a failure that wasn't closed is still worth showing
+    if (!j.running && !wasRunning && (j.success || jobClosed(jobId(j)))) setDismissed(true);
     if (j.running) {
       wasRunning = true;
       timer = setTimeout(poll, 1000);
@@ -1335,6 +1393,11 @@ function ProjectView(props: {
       const titles = JOB_TITLES[j.action] ?? ["", t("ctr.done"), t("ctr.failed")];
       if (j.success) {
         toast(`${props.name}: ${titles[1]}.`);
+        const id = jobId(j);
+        setTimeout(() => {
+          const now = job();
+          if (alive && now && !now.running && jobId(now) === id && !showOutput()) dismissJob(now);
+        }, DONE_FOR);
         if (j.action === "update") api.dockerPrune("images").catch(() => undefined);
         if (["up", "update", "redeploy", "pull"].includes(j.action)) props.onJobDone();
       } else {
@@ -1383,6 +1446,39 @@ function ProjectView(props: {
     }
   }
 
+  const composeDirty = () => !!spec() && composeFile(spec()!).dirty();
+  const envDirty = () => !!spec() && envFile(spec()!).dirty();
+  const [saving, setSaving] = createSignal(false);
+
+  /** save what is being edited, then up. The .env first: the compose file is
+   *  checked with its variables */
+  async function deploy() {
+    const p = spec();
+    if (!p || saving()) return;
+    const compose = composeFile(p);
+    const env = envFile(p);
+    setSaving(true);
+    try {
+      if (env.dirty() && !(await env.save())) return;
+      if (compose.dirty()) {
+        const v = await api.composeValidate(p, compose.text());
+        if (!v.ok) {
+          setTab("file");
+          toast(cleanError(v.error || t("ctr.rejected")), "error");
+          return;
+        }
+        if (!(await compose.save())) return;
+      }
+    } catch (e) {
+      toastError(e);
+      return;
+    } finally {
+      setSaving(false);
+    }
+    await run("up");
+  }
+  const deployLabel = () => (composeDirty() || envDirty() ? t("ctr.saveDeploy") : t("ctr.deploy"));
+
   /** a project without its folder (its containers only): the Engine API */
   async function apiAction(action: "start" | "stop" | "restart" | "remove") {
     try {
@@ -1427,7 +1523,7 @@ function ProjectView(props: {
   const menu = (): MenuItem[] =>
     spec()
       ? [
-          { label: t("ctr.deploy"), disabled: running(), action: () => run("up") },
+          { label: deployLabel(), disabled: running() || saving(), action: deploy },
           { label: t("updates.update"), disabled: running() || !props.updates, action: () => run("update") },
           { label: t("services.stop"), disabled: running() || !up(), action: () => run("stop") },
           "separator",
@@ -1454,17 +1550,23 @@ function ProjectView(props: {
         }
       >
         <div class="segmented segmented-text">
-          <button class={{ on: tab() === "services" }} onClick={() => setTab("services")}>
+          <button class={{ on: tab() === "services" }} aria-pressed={tab() === "services" ? "true" : "false"} onClick={() => setTab("services")}>
             {t("ctr.services")}
           </button>
-          <button class={{ on: tab() === "logs" }} onClick={() => setTab("logs")}>
+          <button class={{ on: tab() === "logs" }} aria-pressed={tab() === "logs" ? "true" : "false"} onClick={() => setTab("logs")}>
             {t("apps.logs.name")}
           </button>
-          <button class={{ on: tab() === "file" }} disabled={!spec()} onClick={() => setTab("file")}>
+          <button class={{ on: tab() === "file" }} aria-pressed={tab() === "file" ? "true" : "false"} disabled={!spec()} onClick={() => setTab("file")}>
             {fileName()}
+            <Show when={composeDirty()}>
+              <span class="ctr-unsaved" title={t("editor.edited")} />
+            </Show>
           </button>
-          <button class={{ on: tab() === "env" }} disabled={!spec()} onClick={() => setTab("env")}>
+          <button class={{ on: tab() === "env" }} aria-pressed={tab() === "env" ? "true" : "false"} disabled={!spec()} onClick={() => setTab("env")}>
             .env
+            <Show when={envDirty()}>
+              <span class="ctr-unsaved" title={t("editor.edited")} />
+            </Show>
           </button>
         </div>
         <Show
@@ -1494,8 +1596,8 @@ function ProjectView(props: {
               {t("updates.update")}
             </button>
           </Show>
-          <button class="btn btn-small btn-primary" disabled={running()} onClick={() => run("up")} title={t("ctr.deployTitle")}>
-            <IconPlay size={11} /> {t("ctr.deploy")}
+          <button class="btn btn-small btn-primary" disabled={running() || saving()} onClick={deploy} title={t("ctr.deployTitle")}>
+            <IconPlay size={11} /> {deployLabel()}
           </button>
         </Show>
         <button class="icon-btn" title={t("users.more")} onClick={(e) => openMenuAt(e.currentTarget, more())}>
@@ -1516,7 +1618,7 @@ function ProjectView(props: {
               {showOutput() ? t("ctr.hideOutput") : t("ctr.showOutput")}
             </button>
             <Show when={!job()!.running}>
-              <button class="icon-btn" title={t("ctr.dismiss")} onClick={() => setDismissed(true)}>
+              <button class="icon-btn" title={t("ctr.dismiss")} onClick={() => dismissJob(job()!)}>
                 ✕
               </button>
             </Show>
@@ -1540,21 +1642,15 @@ function ProjectView(props: {
       <Show when={tab() === "logs"}>
         <StackLogs name={props.name} services={[...new Set(props.containers.map((c) => c.service ?? c.name))].sort()} />
       </Show>
-      <Show when={tab() === "file" ? spec() : null}>{(p) => <ComposeEditor project={p()} onDeploy={() => run("up")} deploying={running()} />}</Show>
-      <Show when={tab() === "env" ? spec() : null}>{(p) => <EnvEditor project={p()} onDeploy={() => run("up")} deploying={running()} />}</Show>
+      <Show when={tab() === "file" ? spec() : null}>{(p) => <ComposeEditor project={p()} deployLabel={deployLabel()} onDeploy={deploy} deploying={running() || saving()} />}</Show>
+      <Show when={tab() === "env" ? spec() : null}>{(p) => <EnvEditor project={p()} deployLabel={deployLabel()} onDeploy={deploy} deploying={running() || saving()} />}</Show>
     </>
   );
 }
 
-function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onDeploy: () => void }) {
-  const file = () => {
-    const f = props.project.file || "compose.yaml";
-    return f.startsWith("/") ? f : `${props.project.dir}/${f}`;
-  };
-  const [text, setText] = createSignal("");
-  const [savedText, setSavedText] = createSignal("");
-  const [loaded, setLoaded] = createSignal(false);
-  const [error, setError] = createSignal("");
+function ComposeEditor(props: { project: ComposeProject; deploying: boolean; deployLabel: string; onDeploy: () => void }) {
+  const file = untrack(() => composeFile(props.project));
+  const { text, dirty } = file;
   const [problem, setProblem] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   // what docker compose says of the text as it is typed
@@ -1562,8 +1658,6 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
   let area: HTMLTextAreaElement | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let seq = 0;
-  // version of the file on disk that savedText matches
-  let version = "";
 
   async function validate(content: string) {
     const n = ++seq;
@@ -1580,7 +1674,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
     }
   }
   const edited = (v: string) => {
-    setText(v);
+    file.setText(v);
     setProblem("");
     clearTimeout(timer);
     setCheck((c) => ({ ...c, state: "checking" }));
@@ -1588,20 +1682,11 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
   };
 
   onSettled(() => {
-    api.readVersion(file()).then(
-      ({ text: t, version: v }) => {
-        version = v;
-        setText(t);
-        setSavedText(t);
-        setLoaded(true);
-        validate(t);
-      },
-      (e) => setError(t("ctr.openFailed", { file: file(), error: errText(e) })),
-    );
+    file.load().then((v) => {
+      if (v !== undefined) validate(v);
+    });
     return () => clearTimeout(timer);
   });
-
-  const dirty = () => text() !== savedText();
 
   /** go to a line: the caret at its start, scrolled into view */
   function goTo(line: number) {
@@ -1629,21 +1714,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
         if (l) goTo(l);
         return;
       }
-      if (content !== savedText()) {
-        let expect: string | undefined = version;
-        for (;;) {
-          try {
-            version = (await api.writeVersion(file(), content, expect)).version;
-            break;
-          } catch (e) {
-            if (!(e instanceof ApiError && e.status === 412)) throw e;
-            if (!(await confirmOverwrite(file(), e.code))) return;
-            expect = undefined;
-          }
-        }
-        setSavedText(content);
-        toast(t("ctr.saved", { name: baseName(file()) }));
-      }
+      if (dirty() && !(await file.save())) return;
       if (deploy) props.onDeploy();
     } catch (e) {
       setProblem(errText(e));
@@ -1654,16 +1725,16 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
 
   return (
     <div class="ctr-editor">
-      <Show when={error()}>
-        <div class="placeholder">{error()}</div>
+      <Show when={file.error()}>
+        <div class="placeholder">{file.error()}</div>
       </Show>
-      <Show when={loaded()}>
+      <Show when={file.loaded()}>
         <div class="ctr-editor-bar">
-          <code class="muted">{file()}</code>
+          <code class="muted">{file.path}</code>
           <span class="toolbar-spacer" />
           <Show when={dirty()}>
             <span class="muted ctr-editor-state">{t("editor.edited")}</span>
-            <button class="btn btn-small" disabled={busy()} onClick={() => edited(savedText())}>
+            <button class="btn btn-small" disabled={busy()} onClick={() => edited(file.saved())}>
               {t("server.revert")}
             </button>
           </Show>
@@ -1671,7 +1742,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
             {t("common.save")}
           </button>
           <button class="btn btn-small btn-primary" disabled={busy() || props.deploying || check().state === "bad"} onClick={() => save(true)}>
-            {dirty() ? t("ctr.saveDeploy") : t("ctr.deploy")}
+            {props.deployLabel}
           </button>
         </div>
         <Show when={problem()}>
@@ -1679,7 +1750,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
         </Show>
         <CodeArea
           value={text()}
-          label={baseName(file())}
+          label={baseName(file.path)}
           highlight={highlightYaml}
           badLine={check().state === "bad" ? check().line : null}
           ref={(el) => (area = el)}
@@ -1785,19 +1856,19 @@ function StackLogs(props: { name: string; services: string[] }) {
           <Show
             when={services().length <= 3}
             fallback={
-              <select class="select select-small" value={only()} onChange={(e) => setOnly(e.currentTarget.value)}>
+              <select class="select select-small" aria-label={t("ctr.service")} value={only()} onChange={(e) => setOnly(e.currentTarget.value)}>
                 <option value="">{t("services.all")}</option>
                 <For each={services()}>{(s) => <option value={s}>{s}</option>}</For>
               </select>
             }
           >
             <div class="segmented segmented-text">
-              <button class={{ on: !only() }} onClick={() => setOnly("")}>
+              <button class={{ on: !only() }} aria-pressed={!only() ? "true" : "false"} onClick={() => setOnly("")}>
                 {t("services.all")}
               </button>
               <For each={services()}>
                 {(s) => (
-                  <button class={{ on: only() === s }} onClick={() => setOnly(s)}>
+                  <button class={{ on: only() === s }} aria-pressed={only() === s ? "true" : "false"} onClick={() => setOnly(s)}>
                     {s}
                   </button>
                 )}
@@ -1839,59 +1910,22 @@ function StackLogs(props: { name: string; services: string[] }) {
 }
 
 /** the project's .env: the variables its compose file reads */
-function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeploy: () => void }) {
-  const file = () => `${props.project.dir}/.env`;
-  const [text, setText] = createSignal("");
-  const [savedText, setSavedText] = createSignal("");
-  const [loaded, setLoaded] = createSignal(false);
-  const [missing, setMissing] = createSignal(false);
-  const [error, setError] = createSignal("");
+function EnvEditor(props: { project: ComposeProject; deploying: boolean; deployLabel: string; onDeploy: () => void }) {
+  const file = untrack(() => envFile(props.project));
+  const { text, dirty } = file;
   const [problem, setProblem] = createSignal("");
   const [busy, setBusy] = createSignal(false);
-  let version = "";
 
-  onSettled(() => {
-    api.readVersion(file()).then(
-      ({ text: t, version: v }) => {
-        version = v;
-        setText(t);
-        setSavedText(t);
-        setLoaded(true);
-      },
-      (e) => {
-        if (e instanceof ApiError && e.status === 404) {
-          setMissing(true);
-          setLoaded(true);
-        } else setError(t("ctr.openFailed", { file: file(), error: errText(e) }));
-      },
-    );
-  });
-
-  const dirty = () => text() !== savedText();
+  onSettled(() => void file.load());
 
   async function save(deploy: boolean) {
-    const content = text();
     setBusy(true);
     setProblem("");
     try {
-      if (dirty()) {
-        let expect: string | undefined = version || undefined;
-        for (;;) {
-          try {
-            version = (await api.writeVersion(file(), content, expect)).version;
-            break;
-          } catch (e) {
-            if (!(e instanceof ApiError && e.status === 412)) throw e;
-            if (!(await confirmOverwrite(file(), e.code))) return;
-            expect = undefined;
-          }
-        }
-        setSavedText(content);
-        setMissing(false);
-        toast(t("ctr.saved", { name: ".env" }));
-      }
+      if (dirty() && !(await file.save())) return;
       // what the compose file makes of the variables now
-      const v = await api.composeValidate(props.project);
+      const compose = composeFile(props.project);
+      const v = await api.composeValidate(props.project, compose.dirty() ? compose.text() : undefined);
       if (!v.ok) {
         setProblem(cleanError(v.error || t("ctr.rejected")));
         return;
@@ -1906,16 +1940,16 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeplo
 
   return (
     <div class="ctr-editor">
-      <Show when={error()}>
-        <div class="placeholder">{error()}</div>
+      <Show when={file.error()}>
+        <div class="placeholder">{file.error()}</div>
       </Show>
-      <Show when={loaded()}>
+      <Show when={file.loaded()}>
         <div class="ctr-editor-bar">
-          <code class="muted">{file()}</code>
+          <code class="muted">{file.path}</code>
           <span class="toolbar-spacer" />
           <Show when={dirty()}>
             <span class="muted ctr-editor-state">{t("editor.edited")}</span>
-            <button class="btn btn-small" disabled={busy()} onClick={() => setText(savedText())}>
+            <button class="btn btn-small" disabled={busy()} onClick={() => file.setText(file.saved())}>
               {t("server.revert")}
             </button>
           </Show>
@@ -1923,7 +1957,7 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeplo
             {t("common.save")}
           </button>
           <button class="btn btn-small btn-primary" disabled={busy() || props.deploying} onClick={() => save(true)}>
-            {dirty() ? t("ctr.saveDeploy") : t("ctr.deploy")}
+            {props.deployLabel}
           </button>
         </div>
         <Show when={problem()}>
@@ -1934,7 +1968,7 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeplo
           label=".env"
           highlight={highlightEnv}
           onInput={(v) => {
-            setText(v);
+            file.setText(v);
             setProblem("");
           }}
           onKeyDown={(e) => {
@@ -1945,7 +1979,7 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeplo
           }}
         />
         <div class="ctr-editor-status">
-          <span class="muted">{missing() ? t("ctr.envMissing") : t("ctr.envFileHint")}</span>
+          <span class="muted">{file.missing() ? t("ctr.envMissing") : t("ctr.envFileHint")}</span>
         </div>
       </Show>
     </div>
@@ -2275,7 +2309,7 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
                 <input class="input mono ctr-run-port" inputmode="numeric" placeholder="8080" value={p().host} onInput={(e) => setPort(p().id, "host", e.currentTarget.value.trim())} aria-label={t("ctr.hostPort")} />
                 <span class="muted">→</span>
                 <input class="input mono ctr-run-port" inputmode="numeric" placeholder="80" value={p().container} onInput={(e) => setPort(p().id, "container", e.currentTarget.value.trim())} aria-label={t("ctr.innerPort")} />
-                <select class="select select-small" value={p().proto} onChange={(e) => setPort(p().id, "proto", e.currentTarget.value)}>
+                <select class="select select-small" aria-label={t("ctr.protocol")} value={p().proto} onChange={(e) => setPort(p().id, "proto", e.currentTarget.value)}>
                   <option value="tcp">TCP</option>
                   <option value="udp">UDP</option>
                 </select>

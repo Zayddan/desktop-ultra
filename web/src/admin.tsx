@@ -4,6 +4,7 @@ import { createSignal, onSettled, Show } from "solid-js";
 import { api, ApiError, type AdminStatus } from "./api";
 import { session } from "./state";
 import { IconLock } from "./ui/icons";
+import { useModal } from "./ui/focus";
 import { toast } from "./ui/overlays";
 import { t } from "./i18n";
 
@@ -89,6 +90,8 @@ function AdminDialog() {
   const [nopasswd, setNopasswd] = createSignal<boolean | null>(null);
   let input: HTMLInputElement | undefined;
   let unlockBtn: HTMLButtonElement | undefined;
+  let box: HTMLFormElement | undefined;
+  useModal(() => box);
 
   onSettled(() => {
     api.adminStatus(true).then(
@@ -124,8 +127,9 @@ function AdminDialog() {
   }
 
   return (
-    <div class="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && finish(false)}>
+    <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label={t("admin.title")} onPointerDown={(e) => e.target === e.currentTarget && finish(false)}>
       <form
+        ref={box}
         class={["modal", "admin-modal", { shake: shake() }]}
         onSubmit={submit}
         onKeyDown={(e) => e.key === "Escape" && finish(false)}
@@ -144,6 +148,7 @@ function AdminDialog() {
           ref={input}
           class="input"
           type="password"
+          aria-label={t("login.password")}
           autocomplete="current-password"
           placeholder={session()?.user.name ? t("admin.passwordFor", { user: session()!.user.name }) : t("login.password")}
           value={password()}
@@ -152,7 +157,7 @@ function AdminDialog() {
         />
         </Show>
         <Show when={error()}>
-          <p class="admin-error">{error()}</p>
+          <p class="admin-error" role="alert">{error()}</p>
         </Show>
         <Show when={!error() && !status().likely && nopasswd() === false}>
           <p class="admin-hint">{t("admin.notSudoer")}</p>

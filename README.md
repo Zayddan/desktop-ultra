@@ -103,6 +103,9 @@ What you need:
 
 ### Advanced Installation
 
+Prefer a package? Each release has a `.deb` and an `.rpm`
+([how to install them](docs/install.md#as-a-package)).
+
 Reverse proxies, VPN, certificates and every setting:
 [docs/install.md](docs/install.md).
 
@@ -115,8 +118,8 @@ You can also update from the command line:
 sudo desktop-ultra update
 ```
 
-To uninstall, run `sudo /usr/local/share/desktop-ultra/uninstall.sh`. Your
-settings and data are kept (see [docs/install.md](docs/install.md#uninstall)).
+To uninstall, run `sudo /usr/local/share/desktop-ultra/uninstall.sh` (or remove
+the package). Your settings and data go too: see [what stays](docs/install.md#uninstall).
 
 ## More Screenshots
 

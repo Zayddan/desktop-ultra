@@ -2,6 +2,7 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
 import { appOfWindow } from "../applist";
 import { apps } from "../apps/registry";
+import { useModal } from "../ui/focus";
 import { closeMenu } from "../ui/overlays";
 import { activeId, focusWindow, requestClose, windows, windowTitle } from "../wm/store";
 import { t } from "../i18n";
@@ -14,6 +15,8 @@ export function openSwitcher() {
 }
 
 function Switcher() {
+  let box: HTMLDivElement | undefined;
+  useModal(() => box);
   onSettled(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onKey, true);
@@ -22,7 +25,7 @@ function Switcher() {
   const list = () => windows.filter((w) => w.anim !== "closing").sort((a, b) => b.z - a.z);
   return (
     <div class="switcher-backdrop" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-      <div class="switcher" role="dialog" aria-label={t("phone.windows")}>
+      <div ref={box} class="switcher" role="dialog" aria-modal="true" aria-label={t("phone.windows")}>
         <h3>{t("phone.windows")}</h3>
         <Show when={list().length} fallback={<p class="muted switcher-empty">{t("phone.noWindows")}</p>}>
           <For each={list()} keyed={(w) => w.id}>

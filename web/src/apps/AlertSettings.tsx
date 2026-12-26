@@ -254,10 +254,10 @@ function RuleRow(props: { info: RuleInfo; rule: AlertRule | undefined; firing: n
         <Show when={on() && props.info.thresholds}>
           <div class="al-params">
             <span>{props.info.key === "disk" ? t("alerts.whenMore") : t("alerts.above")}</span>
-            <Pick value={props.rule?.threshold ?? 90} options={props.info.thresholds!} label={(v) => `${v}${props.info.unit ?? "%"}`} onChange={(v) => props.onChange({ threshold: v })} />
+            <Pick name={`${props.info.title}: ${props.info.key === "disk" ? t("alerts.whenMore") : t("alerts.above")}`} value={props.rule?.threshold ?? 90} options={props.info.thresholds!} label={(v) => `${v}${props.info.unit ?? "%"}`} onChange={(v) => props.onChange({ threshold: v })} />
             <Show when={props.info.minutes} fallback={<span>{t("alerts.full")}</span>}>
               <span>{t("alerts.for")}</span>
-              <Pick value={props.rule?.minutes ?? 10} options={props.info.minutes!} label={(v) => (v === 60 ? t("server.hours", { count: 1 }) : t("server.minutes", { count: v }))} onChange={(v) => props.onChange({ minutes: v })} />
+              <Pick name={`${props.info.title}: ${t("alerts.for")}`} value={props.rule?.minutes ?? 10} options={props.info.minutes!} label={(v) => (v === 60 ? t("server.hours", { count: 1 }) : t("server.minutes", { count: v }))} onChange={(v) => props.onChange({ minutes: v })} />
             </Show>
           </div>
         </Show>
@@ -267,11 +267,11 @@ function RuleRow(props: { info: RuleInfo; rule: AlertRule | undefined; firing: n
   );
 }
 
-function Pick(props: { value: number; options: number[]; label: (v: number) => string; onChange: (v: number) => void }) {
+function Pick(props: { name: string; value: number; options: number[]; label: (v: number) => string; onChange: (v: number) => void }) {
   // a value set by hand in the file still shows
   const opts = () => (props.options.includes(props.value) ? props.options : [...props.options, props.value].sort((a, b) => a - b));
   return (
-    <select class="select al-pick" value={String(props.value)} onChange={(e) => props.onChange(Number(e.currentTarget.value))}>
+    <select class="select al-pick" aria-label={props.name} value={String(props.value)} onChange={(e) => props.onChange(Number(e.currentTarget.value))}>
       <For each={opts()}>{(v) => <option value={String(v)}>{props.label(v)}</option>}</For>
     </select>
   );
@@ -460,7 +460,7 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
           <div class="segmented segmented-text">
             <For each={FORMATS}>
               {(f) => (
-                <button class={{ on: fmt() === f.id }} onClick={() => setFormat(f.id)}>
+                <button class={{ on: fmt() === f.id }} aria-pressed={fmt() === f.id ? "true" : "false"} onClick={() => setFormat(f.id)}>
                   {f.label}
                 </button>
               )}
@@ -480,10 +480,10 @@ function WebhookRow(props: { state: AlertsState | null; now: number; reload: () 
               <div class="al-field-head">
                 <span>{t("alerts.message")}</span>
                 <div class="segmented segmented-text">
-                  <button class={{ on: !custom() }} onClick={() => setCustom(false)}>
+                  <button class={{ on: !custom() }} aria-pressed={!custom() ? "true" : "false"} onClick={() => setCustom(false)}>
                     {t("alerts.standard")}
                   </button>
-                  <button class={{ on: custom() }} onClick={() => setCustom(true)}>
+                  <button class={{ on: custom() }} aria-pressed={custom() ? "true" : "false"} onClick={() => setCustom(true)}>
                     {t("alerts.custom")}
                   </button>
                 </div>

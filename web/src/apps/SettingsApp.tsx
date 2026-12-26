@@ -130,7 +130,7 @@ function AppearancePane() {
         <div class="theme-cards">
           <For each={themes} keyed={(t) => t.id}>
             {(t) => (
-              <button class={["theme-card", { on: uiPrefs.theme === t().id }]} onClick={() => setTheme(t().id)}>
+              <button class={["theme-card", { on: uiPrefs.theme === t().id }]} aria-pressed={uiPrefs.theme === t().id ? "true" : "false"} onClick={() => setTheme(t().id)}>
                 <span class={["theme-preview", t().id]}>
                   <span class="tp-bar" />
                   <span class="tp-win">

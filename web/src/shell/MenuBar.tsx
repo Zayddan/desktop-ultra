@@ -91,7 +91,7 @@ function ControlCenter(props: { onClose: () => void }) {
         <div class="cc-themes">
           <For each={themes}>
             {(t) => (
-              <button class={["cc-theme", { on: uiPrefs.theme === t.id }]} onClick={() => setTheme(t.id)}>
+              <button class={["cc-theme", { on: uiPrefs.theme === t.id }]} aria-pressed={uiPrefs.theme === t.id ? "true" : "false"} onClick={() => setTheme(t.id)}>
                 <span class="cc-theme-icon">{t.icon()}</span>
                 <span>{t.label}</span>
               </button>
@@ -104,7 +104,7 @@ function ControlCenter(props: { onClose: () => void }) {
         <div class="cc-wallpapers">
           <For each={[...WALLPAPERS.map((w) => w.id as string), ...uiPrefs.customWallpapers.map(customId)]}>
             {(id) => (
-              <button class={["cc-wp", wallpaperClass(id), { on: uiPrefs.wallpaper === id }]} title={wallpaperName(id)} onClick={() => setWallpaper(id)}>
+              <button class={["cc-wp", wallpaperClass(id), { on: uiPrefs.wallpaper === id }]} aria-pressed={uiPrefs.wallpaper === id ? "true" : "false"} title={wallpaperName(id)} onClick={() => setWallpaper(id)}>
                 <span class="wallpaper" style={wallpaperStyle(id)} />
               </button>
             )}
@@ -116,6 +116,7 @@ function ControlCenter(props: { onClose: () => void }) {
         <button
           class={["switch", { on: uiPrefs.dockMagnify }]}
           role="switch"
+          aria-label={t("menubar.dockMagnify")}
           aria-checked={uiPrefs.dockMagnify ? "true" : "false"}
           onClick={() => {
             setUiPrefs((p) => {
@@ -133,6 +134,8 @@ function ControlCenter(props: { onClose: () => void }) {
 
 const SHORTCUTS = [
   [t("shortcuts.search"), "Ctrl Space  ·  Ctrl K"],
+  [t("shortcuts.area"), t("shortcuts.areaKeys")],
+  [t("shortcuts.menu"), "Shift F10"],
   [t("shortcuts.open"), t("shortcuts.openKeys")],
   [t("common.rename"), "F2"],
   [t("shortcuts.trash"), "Delete"],
@@ -329,7 +332,18 @@ export default function MenuBar() {
     openMenuAt(anchor, items, () => {
       anchor.classList.remove("open");
       setOpenKey((k) => (k === key ? null : k));
-    });
+    }, (dir) => side(anchor, dir)?.click());
+  }
+
+  /** the arrows: the title before or after this one */
+  function side(from: HTMLElement, dir: 1 | -1) {
+    const all = [...document.querySelectorAll<HTMLElement>(".menubar .mb-left .mb-item")];
+    const at = all.indexOf(from);
+    if (at < 0) return;
+    closeMenu();
+    const next = all[(at + dir + all.length) % all.length];
+    next.focus();
+    return next;
   }
 
   /** While a menu is open, hovering another title switches to it. */
@@ -341,7 +355,17 @@ export default function MenuBar() {
   }
 
   return (
-    <header class="menubar" onContextMenu={(e) => e.preventDefault()}>
+    <header
+      class="menubar"
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        const el = e.target as HTMLElement;
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") side(el, e.key === "ArrowRight" ? 1 : -1);
+        else if (e.key === "ArrowDown" && el.getAttribute("aria-haspopup")) el.click();
+        else return;
+        e.preventDefault();
+      }}
+    >
       <div class="mb-left">
         <button
           class="mb-item mb-logo"
@@ -349,6 +373,8 @@ export default function MenuBar() {
           onClick={(e) => open("logo", e.currentTarget, logoItems())}
           onPointerEnter={(e) => hover("logo", e.currentTarget, logoItems)}
           aria-label={t("menubar.mainMenu")}
+          aria-haspopup="menu"
+          aria-expanded={openKey() === "logo" ? "true" : "false"}
         >
           <LogoMark size={15} />
         </button>
@@ -356,6 +382,8 @@ export default function MenuBar() {
           {(m) => (
             <button
               class={["mb-item", { bold: !!m().bold }]}
+              aria-haspopup="menu"
+              aria-expanded={openKey() === m().key ? "true" : "false"}
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => open(m().key, e.currentTarget, m().items())}
               onPointerEnter={(e) => hover(m().key, e.currentTarget, m().items)}
@@ -411,11 +439,11 @@ export default function MenuBar() {
           <IconSearch size={14} />
         </button>
         <Show when={phone() && windows.length}>
-          <button class="mb-item mb-icon mb-windows" onClick={openSwitcher} aria-label={t("phone.windows")}>
+          <button class="mb-item mb-icon mb-windows" onClick={openSwitcher} aria-label={`${t("phone.windows")}: ${windows.length}`}>
             <span>{windows.length}</span>
           </button>
         </Show>
-        <button class={["mb-item mb-icon mb-cc", { open: cc() }]} onClick={() => setCc((v) => !v)} aria-label={t("menubar.quickSettings")} title={t("menubar.quickSettings")}>
+        <button class={["mb-item mb-icon mb-cc", { open: cc() }]} onClick={() => setCc((v) => !v)} aria-label={t("menubar.quickSettings")} aria-expanded={cc() ? "true" : "false"} title={t("menubar.quickSettings")}>
           <IconSliders size={15} />
         </button>
         <span class="mb-item mb-user">{session()?.user.name}@{session()?.hostname}</span>

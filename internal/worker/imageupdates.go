@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -21,7 +20,7 @@ type imageUpdates struct {
 	Checked int64 `json:"checked"` // Unix ms, 0 when never
 	Running bool  `json:"running"`
 	// Containers: id -> "update" (newer in the registry, or pulled and not
-	// running yet) or "current". Those it couldn't tell are left out.
+	// running yet), "current", or "unknown". One that isn't there wasn't checked.
 	Containers map[string]string `json:"containers"`
 	// Errors: image -> why it couldn't be checked
 	Errors map[string]string `json:"errors,omitempty"`
@@ -64,9 +63,6 @@ func (h *handler) imageUpdatesCheck(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
-// looksLikeImageID: what `docker ps` shows instead of the name once the tag moved
-var looksLikeImageID = regexp.MustCompile(`^(sha256:)?[0-9a-f]{12,64}$`)
-
 func (h *handler) checkImages(ctx context.Context) (imageUpdates, error) {
 	out := imageUpdates{Containers: map[string]string{}, Errors: map[string]string{}}
 	list, err := h.listContainers(ctx, nil)
@@ -75,16 +71,10 @@ func (h *handler) checkImages(ctx context.Context) (imageUpdates, error) {
 	}
 	byRef := map[string][]containerItem{}
 	for _, c := range list {
-		ref := c.Image
-		if looksLikeImageID.MatchString(ref) {
-			// its tag moved to another image since: the name it was made from
-			var in struct{ Config struct{ Image string } }
-			if h.dockerJSON(ctx, "/containers/"+c.ID+"/json", nil, &in) != nil || in.Config.Image == "" || looksLikeImageID.MatchString(in.Config.Image) {
-				continue
-			}
-			ref = in.Config.Image
+		out.Containers[c.ID] = "unknown"
+		if !looksLikeImageID.MatchString(c.Image) {
+			byRef[c.Image] = append(byRef[c.Image], c)
 		}
-		byRef[ref] = append(byRef[ref], c)
 	}
 
 	var mu sync.Mutex

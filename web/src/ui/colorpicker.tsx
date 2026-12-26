@@ -72,6 +72,7 @@ export function ColorPicker(props: { value: string; onChange: (hex: string) => v
     el.addEventListener("pointerup", onUp);
   }
 
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
   const onSquare = (e: PointerEvent) => {
     const { h } = hsv();
     drag(e, (x, y) => set({ h, s: x, v: 1 - y }));
@@ -121,13 +122,42 @@ export function ColorPicker(props: { value: string; onChange: (hex: string) => v
 
   return (
     <div class="color-picker" ref={panel} role="dialog" aria-label={t("colorpicker.choose")}>
-      <div class="cp-square" style={{ "background-color": hueColor() }} onPointerDown={onSquare}>
+      <div
+        class="cp-square"
+        role="slider"
+        tabindex="0"
+        aria-label={t("colorpicker.shade")}
+        aria-valuenow={Math.round(hsv().s * 100)}
+        aria-valuetext={hsvToHex(hsv())}
+        onKeyDown={(e) => {
+          const d = { ArrowLeft: [-0.02, 0], ArrowRight: [0.02, 0], ArrowUp: [0, 0.02], ArrowDown: [0, -0.02] }[e.key];
+          if (!d) return;
+          e.preventDefault();
+          const { h, s, v } = hsv();
+          set({ h, s: clamp(s + d[0]), v: clamp(v + d[1]) });
+        }}
+        style={{ "background-color": hueColor() }} onPointerDown={onSquare}>
         <span
           class="cp-thumb"
           style={{ left: `${hsv().s * 100}%`, top: `${(1 - hsv().v) * 100}%`, background: hsvToHex(hsv()) }}
         />
       </div>
-      <div class="cp-hue" onPointerDown={onHue}>
+      <div
+        class="cp-hue"
+        role="slider"
+        tabindex="0"
+        aria-label={t("colorpicker.hue")}
+        aria-valuemin={0}
+        aria-valuemax={360}
+        aria-valuenow={Math.round(hsv().h)}
+        onKeyDown={(e) => {
+          const d = { ArrowLeft: -4, ArrowRight: 4 }[e.key];
+          if (!d) return;
+          e.preventDefault();
+          const { h, s, v } = hsv();
+          set({ h: Math.min(359.9, Math.max(0, h + d)), s, v });
+        }}
+        onPointerDown={onHue}>
         <span class="cp-thumb" style={{ left: `${(hsv().h / 360) * 100}%`, background: hueColor() }} />
       </div>
       <div class="cp-foot">

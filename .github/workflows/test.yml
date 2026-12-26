@@ -18,3 +18,15 @@ jobs:
         run: docker buildx build --target test .
       - name: Frontend build
         run: docker buildx build --target web .
+
+  distros:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build
+        run: |
+          docker buildx build --target release --build-arg VERSION=0.0.0-test --output bundle .
+          docker buildx build --target packages --build-arg VERSION=0.0.0-test --output bundle .
+      - name: Install, update and use it on each distribution
+        run: bash scripts/test-distros.sh bundle

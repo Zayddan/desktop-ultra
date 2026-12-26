@@ -202,7 +202,11 @@ export default function Services(props: { win: WinState }) {
     const i = list.findIndex((s) => s.name === selected());
     const next = e.key === "ArrowDown" ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1);
     select(list[next].name);
-    queueMicrotask(() => listEl?.querySelector(".svc-row.selected")?.scrollIntoView({ block: "nearest" }));
+    queueMicrotask(() => {
+      const row = listEl?.querySelector<HTMLElement>(".svc-row.selected");
+      row?.scrollIntoView({ block: "nearest" });
+      row?.focus({ preventScroll: true });
+    });
   }
 
   function rowMenu(e: MouseEvent, s: Service) {
@@ -298,9 +302,9 @@ export default function Services(props: { win: WinState }) {
             <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder={t("services.search")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
           </label>
           <div class="segmented segmented-text">
-            <button class={{ on: filter() === "active" }} onClick={() => setFilter("active")}>{t("services.active")}</button>
-            <button class={{ on: filter() === "failed" }} onClick={() => setFilter("failed")}>{t("services.failed")}</button>
-            <button class={{ on: filter() === "all" }} onClick={() => setFilter("all")}>{t("services.all")}</button>
+            <button class={{ on: filter() === "active" }} aria-pressed={filter() === "active" ? "true" : "false"} onClick={() => setFilter("active")}>{t("services.active")}</button>
+            <button class={{ on: filter() === "failed" }} aria-pressed={filter() === "failed" ? "true" : "false"} onClick={() => setFilter("failed")}>{t("services.failed")}</button>
+            <button class={{ on: filter() === "all" }} aria-pressed={filter() === "all" ? "true" : "false"} onClick={() => setFilter("all")}>{t("services.all")}</button>
           </div>
           </>
         }
@@ -318,7 +322,7 @@ export default function Services(props: { win: WinState }) {
           </>
         }
       >
-        <div class="svc-list" ref={listEl} tabindex="0" onKeyDown={onListKey}>
+        <div class="svc-list" ref={listEl} tabindex="0" data-focus-first role="group" aria-label={t("apps.services.name")} onKeyDown={onListKey}>
           <Show when={error()}>
             <div class="placeholder">{error()}</div>
           </Show>
@@ -326,6 +330,7 @@ export default function Services(props: { win: WinState }) {
             {(s) => (
               <button
                 class={["svc-row", { selected: selected() === s().name }]}
+                aria-current={selected() === s().name ? "true" : undefined}
                 onClick={() => select(s().name)}
                 onContextMenu={(e) => rowMenu(e, s())}
               >
@@ -391,8 +396,8 @@ export default function Services(props: { win: WinState }) {
 
               <div class="svc-actions">
                 <div class="segmented segmented-text">
-                  <button class={{ on: tab() === "overview" }} onClick={() => setTab("overview")}>{t("services.overview")}</button>
-                  <button class={{ on: tab() === "file" }} onClick={() => setTab("file")} disabled={!detail()?.UnitFile}>{t("services.unitFile")}</button>
+                  <button class={{ on: tab() === "overview" }} aria-pressed={tab() === "overview" ? "true" : "false"} onClick={() => setTab("overview")}>{t("services.overview")}</button>
+                  <button class={{ on: tab() === "file" }} aria-pressed={tab() === "file" ? "true" : "false"} onClick={() => setTab("file")} disabled={!detail()?.UnitFile}>{t("services.unitFile")}</button>
                 </div>
                 <Show when={detail()?.Editing}>
                   <button class="btn btn-small" disabled={!!busy()} onClick={() => setSheet("edit")}>{t("tasks.edit")}</button>

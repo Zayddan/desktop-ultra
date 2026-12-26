@@ -7,6 +7,7 @@ so we can agree on the approach.
   [app guide](docs/apps.md), then publish it in the
   [community catalog](https://github.com/Zayddan/desktop-ultra-apps).
 - **Designing an app or a window?** Follow [docs/design.md](docs/design.md).
+- **Looking for security problems?** Start with [docs/security.md](docs/security.md).
 
 ## Architecture
 
@@ -79,7 +80,19 @@ Then open http://localhost:5173 and sign in with **demo / demo**.
 
 Open a shell in the dev server with `docker compose exec backend bash`.
 Run the tests (vet and unit tests, on Linux with cgo) with
-`docker build --target test .`
+`docker build --target test .`.
+
+What changes from one distribution to another (the installer, the packages, updating from
+the latest release, signing in, sudo, services, the journal, packages, tasks)
+is tested on Debian, Ubuntu, Fedora and AlmaLinux, each in a container with
+its own systemd. It runs on every pull request and before each release; here:
+
+```sh
+docker buildx build --target release --build-arg VERSION=0.0.0-test --output release .
+docker buildx build --target packages --build-arg VERSION=0.0.0-test --output release .
+scripts/test-distros.sh release              # all of them
+scripts/test-distros.sh release debian:13    # one
+```
 
 ### Build a release
 
@@ -95,6 +108,10 @@ docker buildx build --platform linux/arm64 --target release --output release-arm
 The `release/` folder holds everything needed to install: `desktop-ultra`,
 `install.sh`, `uninstall.sh` and `packaging/`. Copy it to a server and run
 `sudo ./install.sh` there to install that build.
+
+`--target packages` makes the same build as a `.deb` and an `.rpm` (their
+contents and scripts are in `scripts/package/`). Give it a version:
+`--build-arg VERSION=0.9.0`.
 
 ### Publish a version
 
@@ -124,8 +141,8 @@ is committed, the Release workflow stops and builds refuse every update.
 1. Push a tag: `git tag v0.2.0 && git push origin v0.2.0`. The **Release**
    workflow builds amd64 and arm64 (on AlmaLinux 8, so the binary runs on
    glibc 2.28 and later: Debian 10+, Ubuntu 20.04+, RHEL 8+) and drafts a
-   GitHub release with `desktop-ultra-linux-amd64.tar.gz`,
-   `desktop-ultra-linux-arm64.tar.gz`, `install.sh` and `SHA256SUMS`.
+   GitHub release with, for each, `desktop-ultra-linux-<arch>.tar.gz`, `.deb`
+   and `.rpm`, then `install.sh` and `SHA256SUMS`.
 2. Run `scripts/sign-release.sh v0.2.0` and paste the secret key when asked
    (or set `MINISIGN_KEY` to a key file). It checks the draft's files against
    `SHA256SUMS`, signs it for that version, checks the signature with
@@ -218,10 +235,10 @@ internal/sysuser/      account lookup (NSS, shell)
 web/                   SolidJS 2 frontend (embedded in the binary)
 packaging/             systemd unit, PAM files, nginx/Caddy/Traefik examples (proxy/)
 docs/                  installation guide, app developer guide, design rules, logo, screenshots
-docker/                entrypoint and systemd units of the dev container
+docker/                entrypoint and systemd units of the dev container; distros/: the test of each distribution
 Dockerfile             web + Go build (cgo/PAM), release, demo, dev
 compose.yaml           dev environment (docker compose up --watch)
-scripts/               install / uninstall, signing a release
+scripts/               install / uninstall, testing the distributions, signing a release; package/: the .deb and .rpm
 .github/workflows/     tests, and releases built from v* tags
 ```
 
@@ -267,12 +284,12 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
 
 ### 0.9: Ready for Everyone
 
-- [ ] .deb and .rpm packages
-- [ ] Every release tested on Debian, Ubuntu, Fedora and AlmaLinux, updates
+- [x] .deb and .rpm packages
+- [x] Every release tested on Debian, Ubuntu, Fedora and AlmaLinux, updates
       from the previous version included
-- [ ] Everything reachable with the keyboard and readable by a screen reader
+- [x] Everything reachable with the keyboard and readable by a screen reader
 - [ ] A security review by someone outside the project
-- [ ] The app API settled, with what 1.0 will keep
+- [x] The app API settled, with what 1.0 will keep
 
 ### 1.0: Stable
 

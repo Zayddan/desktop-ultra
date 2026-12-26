@@ -34,12 +34,12 @@ REPO="$(cd "$ROOT" && gh repo view --json nameWithOwner -q .nameWithOwner)" || d
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT INT TERM
 step "Downloading the draft $TAG"
-gh release download "$TAG" -R "$REPO" --dir "$WORK" --pattern 'desktop-ultra-linux-*.tar.gz' --pattern SHA256SUMS --pattern install.sh
+gh release download "$TAG" -R "$REPO" --dir "$WORK" --pattern 'desktop-ultra-linux-*' --pattern SHA256SUMS --pattern install.sh
 cd "$WORK"
 
 # sign only what is really in the release: every file listed, and matching
 step "Checking SHA256SUMS against the files"
-for f in desktop-ultra-linux-*.tar.gz install.sh; do
+for f in desktop-ultra-linux-* install.sh; do
   want="$(awk -v n="$f" '$2 == n || $2 == "*" n { print $1 }' SHA256SUMS)"
   [ -n "$want" ] || die "SHA256SUMS doesn't list $f"
   [ "$(sha "$f")" = "$want" ] || die "$f doesn't match SHA256SUMS"

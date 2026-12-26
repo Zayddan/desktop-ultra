@@ -373,10 +373,10 @@ map $http_upgrade $connection_upgrade {
               <Group title={t("server.access")}>
                 <Row label={t("server.howReach")} icon={G.globe}>
                   <div class="segmented segmented-text">
-                    <button class={{ on: mode() === "direct" }} disabled={locked("behindProxy")} onClick={() => setMode("direct")}>
+                    <button class={{ on: mode() === "direct" }} aria-pressed={mode() === "direct" ? "true" : "false"} disabled={locked("behindProxy")} onClick={() => setMode("direct")}>
                       {t("server.directly")}
                     </button>
-                    <button class={{ on: mode() === "proxy" }} disabled={locked("behindProxy")} onClick={() => setMode("proxy")}>
+                    <button class={{ on: mode() === "proxy" }} aria-pressed={mode() === "proxy" ? "true" : "false"} disabled={locked("behindProxy")} onClick={() => setMode("proxy")}>
                       {t("server.viaProxy")}
                     </button>
                   </div>
@@ -437,7 +437,7 @@ map $http_upgrade $connection_upgrade {
                       <div class="segmented segmented-text">
                         <For each={[["npm", "Nginx Proxy Manager"], ["nginx", "nginx"], ["caddy", "Caddy"], ["traefik", "Traefik"]] as [Guide, string][]} keyed={(g) => g[0]}>
                           {(g) => (
-                            <button class={{ on: guide() === g()[0] }} onClick={() => setGuide(g()[0])}>
+                            <button class={{ on: guide() === g()[0] }} aria-pressed={guide() === g()[0] ? "true" : "false"} onClick={() => setGuide(g()[0])}>
                               {g()[1]}
                             </button>
                           )}
