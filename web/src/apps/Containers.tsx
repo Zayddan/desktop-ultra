@@ -184,6 +184,7 @@ export default function Containers(props: { win: WinState }) {
       setList(l);
       setError("");
       if (l.some(isUp)) loadStats();
+      checkNew(l);
     } catch (e) {
       failed(e);
     }
@@ -242,6 +243,16 @@ export default function Containers(props: { win: WinState }) {
     } finally {
       checking = false;
     }
+  }
+  /** containers made since the last check, once each */
+  const askedFor = new Set<string>();
+  function checkNew(l: Container[]) {
+    const u = updates();
+    if (!u?.checked || checking) return;
+    const fresh = l.filter((c) => !u.containers[c.id] && !askedFor.has(c.id));
+    if (!fresh.length) return;
+    fresh.forEach((c) => askedFor.add(c.id));
+    checkUpdates(true);
   }
   const hasUpdate = (id: string) => updates()?.containers[id] === "update";
 

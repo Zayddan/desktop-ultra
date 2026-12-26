@@ -234,8 +234,8 @@ export interface ImageUpdates {
   /** Unix ms, 0 when never */
   checked: number;
   running: boolean;
-  /** container id -> "update" or "current"; those it couldn't tell are left out */
-  containers: Record<string, "update" | "current">;
+  /** container id -> its state; one that isn't there wasn't checked */
+  containers: Record<string, "update" | "current" | "unknown">;
   /** image -> why it couldn't be checked */
   errors?: Record<string, string>;
 }
