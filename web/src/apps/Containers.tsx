@@ -36,7 +36,7 @@ import { editMenu, useMenus } from "../wm/menus";
 import { CodeArea } from "../ui/codearea";
 import { cleanError, errorLine, highlightEnv, highlightYaml } from "../ui/yaml";
 import { launch } from "./registry";
-import { confirmOverwrite } from "../fileops";
+import { composeFile, envFile, forgetFiles } from "./projectfiles";
 import { provideState, type WinState } from "../wm/store";
 import { locale, t, tAround } from "../i18n";
 
@@ -626,6 +626,7 @@ export default function Containers(props: { win: WinState }) {
           onCancel={() => setSheet(null)}
           onCreated={(p) => {
             setSheet(null);
+            forgetFiles(p);
             saveProjects([...saved().filter((s) => s.name !== p.name), p]);
             setView({ kind: "project", name: p.name });
           }}
@@ -1383,6 +1384,39 @@ function ProjectView(props: {
     }
   }
 
+  const composeDirty = () => !!spec() && composeFile(spec()!).dirty();
+  const envDirty = () => !!spec() && envFile(spec()!).dirty();
+  const [saving, setSaving] = createSignal(false);
+
+  /** save what is being edited, then up. The .env first: the compose file is
+   *  checked with its variables */
+  async function deploy() {
+    const p = spec();
+    if (!p || saving()) return;
+    const compose = composeFile(p);
+    const env = envFile(p);
+    setSaving(true);
+    try {
+      if (env.dirty() && !(await env.save())) return;
+      if (compose.dirty()) {
+        const v = await api.composeValidate(p, compose.text());
+        if (!v.ok) {
+          setTab("file");
+          toast(cleanError(v.error || t("ctr.rejected")), "error");
+          return;
+        }
+        if (!(await compose.save())) return;
+      }
+    } catch (e) {
+      toastError(e);
+      return;
+    } finally {
+      setSaving(false);
+    }
+    await run("up");
+  }
+  const deployLabel = () => (composeDirty() || envDirty() ? t("ctr.saveDeploy") : t("ctr.deploy"));
+
   /** a project without its folder (its containers only): the Engine API */
   async function apiAction(action: "start" | "stop" | "restart" | "remove") {
     try {
@@ -1427,7 +1461,7 @@ function ProjectView(props: {
   const menu = (): MenuItem[] =>
     spec()
       ? [
-          { label: t("ctr.deploy"), disabled: running(), action: () => run("up") },
+          { label: deployLabel(), disabled: running() || saving(), action: deploy },
           { label: t("updates.update"), disabled: running() || !props.updates, action: () => run("update") },
           { label: t("services.stop"), disabled: running() || !up(), action: () => run("stop") },
           "separator",
@@ -1462,9 +1496,15 @@ function ProjectView(props: {
           </button>
           <button class={{ on: tab() === "file" }} disabled={!spec()} onClick={() => setTab("file")}>
             {fileName()}
+            <Show when={composeDirty()}>
+              <span class="ctr-unsaved" title={t("editor.edited")} />
+            </Show>
           </button>
           <button class={{ on: tab() === "env" }} disabled={!spec()} onClick={() => setTab("env")}>
             .env
+            <Show when={envDirty()}>
+              <span class="ctr-unsaved" title={t("editor.edited")} />
+            </Show>
           </button>
         </div>
         <Show
@@ -1494,8 +1534,8 @@ function ProjectView(props: {
               {t("updates.update")}
             </button>
           </Show>
-          <button class="btn btn-small btn-primary" disabled={running()} onClick={() => run("up")} title={t("ctr.deployTitle")}>
-            <IconPlay size={11} /> {t("ctr.deploy")}
+          <button class="btn btn-small btn-primary" disabled={running() || saving()} onClick={deploy} title={t("ctr.deployTitle")}>
+            <IconPlay size={11} /> {deployLabel()}
           </button>
         </Show>
         <button class="icon-btn" title={t("users.more")} onClick={(e) => openMenuAt(e.currentTarget, more())}>
@@ -1540,21 +1580,15 @@ function ProjectView(props: {
       <Show when={tab() === "logs"}>
         <StackLogs name={props.name} services={[...new Set(props.containers.map((c) => c.service ?? c.name))].sort()} />
       </Show>
-      <Show when={tab() === "file" ? spec() : null}>{(p) => <ComposeEditor project={p()} onDeploy={() => run("up")} deploying={running()} />}</Show>
-      <Show when={tab() === "env" ? spec() : null}>{(p) => <EnvEditor project={p()} onDeploy={() => run("up")} deploying={running()} />}</Show>
+      <Show when={tab() === "file" ? spec() : null}>{(p) => <ComposeEditor project={p()} deployLabel={deployLabel()} onDeploy={deploy} deploying={running() || saving()} />}</Show>
+      <Show when={tab() === "env" ? spec() : null}>{(p) => <EnvEditor project={p()} deployLabel={deployLabel()} onDeploy={deploy} deploying={running() || saving()} />}</Show>
     </>
   );
 }
 
-function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onDeploy: () => void }) {
-  const file = () => {
-    const f = props.project.file || "compose.yaml";
-    return f.startsWith("/") ? f : `${props.project.dir}/${f}`;
-  };
-  const [text, setText] = createSignal("");
-  const [savedText, setSavedText] = createSignal("");
-  const [loaded, setLoaded] = createSignal(false);
-  const [error, setError] = createSignal("");
+function ComposeEditor(props: { project: ComposeProject; deploying: boolean; deployLabel: string; onDeploy: () => void }) {
+  const file = untrack(() => composeFile(props.project));
+  const { text, dirty } = file;
   const [problem, setProblem] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   // what docker compose says of the text as it is typed
@@ -1562,8 +1596,6 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
   let area: HTMLTextAreaElement | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let seq = 0;
-  // version of the file on disk that savedText matches
-  let version = "";
 
   async function validate(content: string) {
     const n = ++seq;
@@ -1580,7 +1612,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
     }
   }
   const edited = (v: string) => {
-    setText(v);
+    file.setText(v);
     setProblem("");
     clearTimeout(timer);
     setCheck((c) => ({ ...c, state: "checking" }));
@@ -1588,20 +1620,11 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
   };
 
   onSettled(() => {
-    api.readVersion(file()).then(
-      ({ text: t, version: v }) => {
-        version = v;
-        setText(t);
-        setSavedText(t);
-        setLoaded(true);
-        validate(t);
-      },
-      (e) => setError(t("ctr.openFailed", { file: file(), error: errText(e) })),
-    );
+    file.load().then((v) => {
+      if (v !== undefined) validate(v);
+    });
     return () => clearTimeout(timer);
   });
-
-  const dirty = () => text() !== savedText();
 
   /** go to a line: the caret at its start, scrolled into view */
   function goTo(line: number) {
@@ -1629,21 +1652,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
         if (l) goTo(l);
         return;
       }
-      if (content !== savedText()) {
-        let expect: string | undefined = version;
-        for (;;) {
-          try {
-            version = (await api.writeVersion(file(), content, expect)).version;
-            break;
-          } catch (e) {
-            if (!(e instanceof ApiError && e.status === 412)) throw e;
-            if (!(await confirmOverwrite(file(), e.code))) return;
-            expect = undefined;
-          }
-        }
-        setSavedText(content);
-        toast(t("ctr.saved", { name: baseName(file()) }));
-      }
+      if (dirty() && !(await file.save())) return;
       if (deploy) props.onDeploy();
     } catch (e) {
       setProblem(errText(e));
@@ -1654,16 +1663,16 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
 
   return (
     <div class="ctr-editor">
-      <Show when={error()}>
-        <div class="placeholder">{error()}</div>
+      <Show when={file.error()}>
+        <div class="placeholder">{file.error()}</div>
       </Show>
-      <Show when={loaded()}>
+      <Show when={file.loaded()}>
         <div class="ctr-editor-bar">
-          <code class="muted">{file()}</code>
+          <code class="muted">{file.path}</code>
           <span class="toolbar-spacer" />
           <Show when={dirty()}>
             <span class="muted ctr-editor-state">{t("editor.edited")}</span>
-            <button class="btn btn-small" disabled={busy()} onClick={() => edited(savedText())}>
+            <button class="btn btn-small" disabled={busy()} onClick={() => edited(file.saved())}>
               {t("server.revert")}
             </button>
           </Show>
@@ -1671,7 +1680,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
             {t("common.save")}
           </button>
           <button class="btn btn-small btn-primary" disabled={busy() || props.deploying || check().state === "bad"} onClick={() => save(true)}>
-            {dirty() ? t("ctr.saveDeploy") : t("ctr.deploy")}
+            {props.deployLabel}
           </button>
         </div>
         <Show when={problem()}>
@@ -1679,7 +1688,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; onD
         </Show>
         <CodeArea
           value={text()}
-          label={baseName(file())}
+          label={baseName(file.path)}
           highlight={highlightYaml}
           badLine={check().state === "bad" ? check().line : null}
           ref={(el) => (area = el)}
@@ -1839,59 +1848,22 @@ function StackLogs(props: { name: string; services: string[] }) {
 }
 
 /** the project's .env: the variables its compose file reads */
-function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeploy: () => void }) {
-  const file = () => `${props.project.dir}/.env`;
-  const [text, setText] = createSignal("");
-  const [savedText, setSavedText] = createSignal("");
-  const [loaded, setLoaded] = createSignal(false);
-  const [missing, setMissing] = createSignal(false);
-  const [error, setError] = createSignal("");
+function EnvEditor(props: { project: ComposeProject; deploying: boolean; deployLabel: string; onDeploy: () => void }) {
+  const file = untrack(() => envFile(props.project));
+  const { text, dirty } = file;
   const [problem, setProblem] = createSignal("");
   const [busy, setBusy] = createSignal(false);
-  let version = "";
 
-  onSettled(() => {
-    api.readVersion(file()).then(
-      ({ text: t, version: v }) => {
-        version = v;
-        setText(t);
-        setSavedText(t);
-        setLoaded(true);
-      },
-      (e) => {
-        if (e instanceof ApiError && e.status === 404) {
-          setMissing(true);
-          setLoaded(true);
-        } else setError(t("ctr.openFailed", { file: file(), error: errText(e) }));
-      },
-    );
-  });
-
-  const dirty = () => text() !== savedText();
+  onSettled(() => void file.load());
 
   async function save(deploy: boolean) {
-    const content = text();
     setBusy(true);
     setProblem("");
     try {
-      if (dirty()) {
-        let expect: string | undefined = version || undefined;
-        for (;;) {
-          try {
-            version = (await api.writeVersion(file(), content, expect)).version;
-            break;
-          } catch (e) {
-            if (!(e instanceof ApiError && e.status === 412)) throw e;
-            if (!(await confirmOverwrite(file(), e.code))) return;
-            expect = undefined;
-          }
-        }
-        setSavedText(content);
-        setMissing(false);
-        toast(t("ctr.saved", { name: ".env" }));
-      }
+      if (dirty() && !(await file.save())) return;
       // what the compose file makes of the variables now
-      const v = await api.composeValidate(props.project);
+      const compose = composeFile(props.project);
+      const v = await api.composeValidate(props.project, compose.dirty() ? compose.text() : undefined);
       if (!v.ok) {
         setProblem(cleanError(v.error || t("ctr.rejected")));
         return;
@@ -1906,16 +1878,16 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeplo
 
   return (
     <div class="ctr-editor">
-      <Show when={error()}>
-        <div class="placeholder">{error()}</div>
+      <Show when={file.error()}>
+        <div class="placeholder">{file.error()}</div>
       </Show>
-      <Show when={loaded()}>
+      <Show when={file.loaded()}>
         <div class="ctr-editor-bar">
-          <code class="muted">{file()}</code>
+          <code class="muted">{file.path}</code>
           <span class="toolbar-spacer" />
           <Show when={dirty()}>
             <span class="muted ctr-editor-state">{t("editor.edited")}</span>
-            <button class="btn btn-small" disabled={busy()} onClick={() => setText(savedText())}>
+            <button class="btn btn-small" disabled={busy()} onClick={() => file.setText(file.saved())}>
               {t("server.revert")}
             </button>
           </Show>
@@ -1923,7 +1895,7 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeplo
             {t("common.save")}
           </button>
           <button class="btn btn-small btn-primary" disabled={busy() || props.deploying} onClick={() => save(true)}>
-            {dirty() ? t("ctr.saveDeploy") : t("ctr.deploy")}
+            {props.deployLabel}
           </button>
         </div>
         <Show when={problem()}>
@@ -1934,7 +1906,7 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeplo
           label=".env"
           highlight={highlightEnv}
           onInput={(v) => {
-            setText(v);
+            file.setText(v);
             setProblem("");
           }}
           onKeyDown={(e) => {
@@ -1945,7 +1917,7 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; onDeplo
           }}
         />
         <div class="ctr-editor-status">
-          <span class="muted">{missing() ? t("ctr.envMissing") : t("ctr.envFileHint")}</span>
+          <span class="muted">{file.missing() ? t("ctr.envMissing") : t("ctr.envFileHint")}</span>
         </div>
       </Show>
     </div>

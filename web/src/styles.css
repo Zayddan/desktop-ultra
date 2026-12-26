@@ -2123,7 +2123,10 @@ body.widget-dragging iframe { pointer-events: none; }
 .about-app-facts a:hover { text-decoration: underline; }
 .about-app-id { font-family: var(--mono); font-size: 10.5px; }
 .ctr-upd-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
-.ctr-row .chip.ctr-upd { height: 17px; margin-left: 8px; padding: 0 7px; font-size: 10.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); vertical-align: 1px; }
+.segmented button:has(> .ctr-unsaved) { position: relative; }
+.ctr-unsaved { position: absolute; top: calc(50% - 2px); right: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.ctr-row .chip.ctr-upd { height: 17px; margin-left: 8px; padding: 0 7px; border: 0; font-size: 10.5px; font-weight: 600; color: var(--accent); background: var(--accent-soft); vertical-align: 1px; }
+.ctr-row .chip.ctr-upd:hover:not(:disabled) { background: var(--accent); color: #fff; }
 .ctr-stack-logs { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .ctr-stack-filter { padding: 10px 16px 0; }
 .ctr-stack-logs .ctr-logs { flex: 1; }
