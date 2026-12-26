@@ -3,7 +3,8 @@
 #   check.sh BUNDLE-DIR VERSION
 # installs the latest release the way the README says, updates it to the
 # bundle, tries what differs from one distribution to another, uninstalls,
-# then installs the bundle on a clean system.
+# then installs the bundle on a clean system. The same with its package, over
+# the installer's files, then alone.
 set -u
 BUNDLE="$1" VERSION="$2"
 URL=https://localhost:8443
@@ -132,4 +133,55 @@ want "a wrong password doesn't sign in" 401
 sign_in "clean install"
 [ "$(systemctl is-enabled desktop-ultra)" = enabled ] || fail "it won't start with the server"
 ok "starts with the server"
+
+# ---- the package, in place of what the installer put ----
+if command -v dpkg >/dev/null; then
+  PKG="$(ls "$BUNDLE"/*.deb)"
+  pkg() { DEBIAN_FRONTEND=noninteractive apt-get "$@"; }
+else
+  PKG="$(ls "$BUNDLE"/*.rpm)"
+  pkg() { dnf "$@"; }
+fi
+running() { [ "$(readlink "/proc/$(systemctl show -p MainPID --value desktop-ultra)/exe")" = /usr/bin/desktop-ultra ]; }
+call PUT /api/prefs/test '{"kept":"across-the-package"}'
+sed -i 's/{/{ "idleTimeoutMinutes": 78,/' /etc/desktop-ultra/config.json
+BEFORE="$(cat /etc/desktop-ultra/config.json)"
+mkdir -p /usr/local/share/desktop-ultra/apps/shared
+pkg install -y "$PKG" > "$OUT" 2>&1 || fail "install the package over the installer's files"
+until_ok 10 running || fail "the package's program isn't the one running"
+[ -d /usr/local/share/desktop-ultra/apps/shared ] || fail "the package removed the apps installed for everyone"
+for f in /usr/local/bin/desktop-ultra /usr/local/share/desktop-ultra/uninstall.sh /etc/systemd/system/desktop-ultra.service; do
+  [ ! -e "$f" ] || fail "the package left $f"
+done
+ok "the package takes over"
+[ "$(cat /etc/desktop-ultra/config.json)" = "$BEFORE" ] || fail "the package changed the settings"
+sign_in "package"
+call GET /api/prefs/test
+want "settings and preferences kept" 200 across-the-package
+[ "$(systemctl is-enabled desktop-ultra)" = enabled ] || fail "the package won't start with the server"
+if DU_YES=1 "$BUNDLE/install.sh" > "$OUT" 2>&1; then fail "the installer ran over the package"; fi
+grep -q "from a package" "$OUT" || fail "the installer didn't say why it stopped"
+ok "the installer leaves the package alone"
+
+PID="$(systemctl show -p MainPID --value desktop-ultra)"
+if command -v dpkg >/dev/null; then pkg install -y --reinstall "$PKG" > "$OUT" 2>&1; else pkg reinstall -y "$PKG" > "$OUT" 2>&1; fi ||
+  fail "reinstall the package"
+[ "$(systemctl show -p MainPID --value desktop-ultra)" != "$PID" ] || fail "reinstalling the package didn't restart the service"
+sign_in "package again"
+
+pkg remove -y desktop-ultra > "$OUT" 2>&1 || fail "remove the package"
+[ ! -e /usr/bin/desktop-ultra ] || fail "removing left the binary"
+! systemctl is-active -q desktop-ultra || fail "removing left the service running"
+[ -e /etc/desktop-ultra/config.json ] || fail "removing the package removed the settings"
+ok "remove the package, settings kept"
+if command -v dpkg >/dev/null; then
+  pkg purge -y desktop-ultra > "$OUT" 2>&1 || fail "purge the package"
+  for f in /etc/desktop-ultra /var/lib/desktop-ultra /etc/pam.d/desktop-ultra; do [ ! -e "$f" ] || fail "purge left $f"; done
+  ok "purge"
+else
+  rm -rf /etc/desktop-ultra /var/lib/desktop-ultra
+fi
+
+pkg install -y "$PKG" > "$OUT" 2>&1 || fail "install the package on a clean system"
+sign_in "package on a clean system"
 echo PASSED

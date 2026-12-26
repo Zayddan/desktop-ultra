@@ -5,7 +5,9 @@
 // its minisign signature (see minisign.go).
 // Installing one checks the signature, then the archive against the sum,
 // then runs the install.sh inside it, which replaces the binary and restarts
-// the service with the current settings.
+// the service with the current settings. Where Desktop Ultra came from a .deb
+// or an .rpm, the release's package is checked the same way and given to apt
+// or dnf.
 package selfupdate
 
 import (
@@ -129,7 +131,7 @@ func Arch() (string, error) {
 
 // Install downloads release version, checks its signature and checksum and
 // runs its installer, writing what happens to out. Needs root.
-func Install(ctx context.Context, version string, out io.Writer) error {
+func Install(ctx context.Context, current, version string, out io.Writer) error {
 	if os.Geteuid() != 0 {
 		return errors.New("updating needs root: run it with sudo")
 	}
@@ -145,7 +147,11 @@ func Install(ctx context.Context, version string, out io.Writer) error {
 		return errNoKey
 	}
 	base := "https://github.com/" + Repo + "/releases/download/v" + version + "/"
-	name := "desktop-ultra-linux-" + arch + ".tar.gz"
+	kind := packaged()
+	name := "desktop-ultra-linux-" + arch + "." + kind
+	if kind == "" {
+		name = "desktop-ultra-linux-" + arch + ".tar.gz"
+	}
 
 	fmt.Fprintf(out, "Downloading %s\n", base+name)
 	sums, err := download(ctx, base+"SHA256SUMS", 1<<16)
@@ -186,6 +192,17 @@ func Install(ctx context.Context, version string, out io.Writer) error {
 		return err
 	}
 	defer os.RemoveAll(dir)
+	if kind != "" {
+		file := filepath.Join(dir, name)
+		if err := os.WriteFile(file, archive, 0o644); err != nil {
+			return err
+		}
+		argv := packageCommand(kind, file, current, version)
+		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+		cmd.Env = append(os.Environ(), "DEBIAN_FRONTEND=noninteractive")
+		cmd.Stdout, cmd.Stderr = out, out
+		return cmd.Run()
+	}
 	if err := extract(archive, dir); err != nil {
 		return err
 	}
@@ -198,6 +215,36 @@ func Install(ctx context.Context, version string, out io.Writer) error {
 	cmd.Env = append(os.Environ(), "DU_YES=1")
 	cmd.Stdout, cmd.Stderr = out, out
 	return cmd.Run()
+}
+
+// packaged says which package Desktop Ultra came from: deb, rpm, or "" when
+// install.sh put it there.
+func packaged() string {
+	exe, err := os.Executable()
+	if err != nil || exe != "/usr/bin/desktop-ultra" {
+		return ""
+	}
+	if exec.Command("dpkg-query", "-S", exe).Run() == nil {
+		return "deb"
+	}
+	if exec.Command("rpm", "-qf", exe).Run() == nil {
+		return "rpm"
+	}
+	return ""
+}
+
+func packageCommand(kind, file, current, version string) []string {
+	if kind == "deb" {
+		return []string{"apt-get", "install", "-y", "--reinstall", "--allow-downgrades",
+			"-o", "DPkg::Lock::Timeout=300", "-o", "Dpkg::Options::=--force-confold", file}
+	}
+	verb := "install"
+	if version == current {
+		verb = "reinstall"
+	} else if Newer(current, version) {
+		verb = "downgrade"
+	}
+	return []string{"dnf", verb, "-y", file}
 }
 
 func download(ctx context.Context, url string, limit int64) ([]byte, error) {
@@ -313,7 +360,7 @@ func CLI(current string, args []string) int {
 		fmt.Println("-check and -version don't go together.")
 		return 2
 	}
-	if err := Install(ctx, version, os.Stdout); err != nil {
+	if err := Install(ctx, current, version, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "update failed:", err)
 		return 1
 	}

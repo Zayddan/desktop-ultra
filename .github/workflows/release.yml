@@ -36,10 +36,13 @@ jobs:
               --target release --output "out/$arch" .
             chmod 0755 "out/$arch/desktop-ultra"
             tar -C "out/$arch" -czf "desktop-ultra-linux-$arch.tar.gz" .
+            docker buildx build --platform "linux/$arch" --build-arg "VERSION=$version" \
+              --target packages --output packages .
           done
           sed "s|^PUBKEY=\"\"$|PUBKEY=\"$PUBKEY\"|" scripts/install.sh > install.sh
           grep -q "^PUBKEY=\"$PUBKEY\"$" install.sh
-          sha256sum desktop-ultra-linux-*.tar.gz install.sh > SHA256SUMS
+          mv packages/* .
+          sha256sum desktop-ultra-linux-* install.sh > SHA256SUMS
 
       - name: Check the binary
         run: |
@@ -47,7 +50,9 @@ jobs:
           docker run --rm -v "$PWD/check:/r:ro" almalinux:8 /r/desktop-ultra -version
 
       - name: Install, update and use it on each distribution
-        run: bash scripts/test-distros.sh check
+        run: |
+          cp desktop-ultra-linux-amd64.deb desktop-ultra-linux-amd64.rpm check/
+          bash scripts/test-distros.sh check
 
       # A draft: it is signed and published from the maintainer's machine
       # (scripts/sign-release.sh), so the signing key never reaches GitHub.
@@ -58,4 +63,4 @@ jobs:
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" --draft $prerelease --title "Desktop Ultra ${GITHUB_REF_NAME#v}" --generate-notes \
-            desktop-ultra-linux-amd64.tar.gz desktop-ultra-linux-arm64.tar.gz SHA256SUMS install.sh
+            desktop-ultra-linux-* SHA256SUMS install.sh

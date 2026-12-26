@@ -1,0 +1,48 @@
+# The .deb and .rpm packages (docker buildx build --target packages)
+name: desktop-ultra
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: Zayddan <Zayddan@users.noreply.github.com>
+homepage: https://github.com/Zayddan/desktop-ultra
+license: GPL-3.0
+description: |
+  Web desktop for this server
+  Manage a Linux server from a browser: files, terminal, services, logs,
+  updates, containers and more, signed in with its own accounts.
+
+contents:
+  - src: /pkg/desktop-ultra
+    dst: /usr/bin/desktop-ultra
+    file_info: { mode: 0755 }
+  - src: /pkg/desktop-ultra.service
+    dst: /usr/lib/systemd/system/desktop-ultra.service
+    file_info: { mode: 0644 }
+  - src: /pkg/proxy
+    dst: /usr/share/desktop-ultra/proxy
+    type: tree
+  - src: /pkg/pam-debian
+    dst: /etc/pam.d/desktop-ultra
+    type: config|noreplace
+    file_info: { mode: 0644 }
+    packager: deb
+  - src: /pkg/pam-redhat
+    dst: /etc/pam.d/desktop-ultra
+    type: config|noreplace
+    file_info: { mode: 0644 }
+    packager: rpm
+
+overrides:
+  deb:
+    depends: [libpam0g, libpam-modules, libpam-runtime, systemd]
+    recommends: [sudo]
+  rpm:
+    depends: [pam, systemd]
+    recommends: [sudo]
+
+scripts:
+  postinstall: /pkg/postinstall.sh
+  preremove: /pkg/preremove.sh
+  postremove: /pkg/postremove.sh

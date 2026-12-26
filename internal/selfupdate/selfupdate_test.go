@@ -40,3 +40,15 @@ func TestVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestPackageCommand(t *testing.T) {
+	for _, c := range []struct{ current, version, verb string }{
+		{"0.9.0", "0.9.1", "install"},
+		{"0.9.1", "0.9.1", "reinstall"},
+		{"0.9.1", "0.9.0", "downgrade"},
+	} {
+		if got := packageCommand("rpm", "/tmp/x.rpm", c.current, c.version); got[0] != "dnf" || got[1] != c.verb || got[3] != "/tmp/x.rpm" {
+			t.Errorf("%s to %s: %v", c.current, c.version, got)
+		}
+	}
+}

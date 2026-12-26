@@ -3,6 +3,7 @@
 # Targets:
 #   release      binary + install scripts, for a native install on a server
 #                docker buildx build --target release --output release .
+#   packages     the same as a .deb and an .rpm
 #   demo         the whole product in a container, with a demo account
 #   test         go vet + go test
 #   dev-backend  daemon run from source under systemd (used by compose.yaml)
@@ -62,6 +63,18 @@ FROM scratch AS release
 COPY --from=build /out/desktop-ultra /desktop-ultra
 COPY scripts/install.sh scripts/uninstall.sh /
 COPY packaging/ /packaging/
+
+# ---------- .deb and .rpm (export with --output) ----------
+FROM --platform=$BUILDPLATFORM goreleaser/nfpm:v2.49.2 AS pack
+ARG VERSION=0.0.0-dev TARGETARCH
+WORKDIR /pkg
+COPY packaging/ scripts/package/ ./
+COPY --from=build /out/desktop-ultra ./
+RUN sed -i 's|/usr/local/bin/|/usr/bin/|' desktop-ultra.service && mkdir /out && export ARCH="$TARGETARCH" VERSION \
+ && for kind in deb rpm; do nfpm package -f nfpm.yaml -p "$kind" -t "/out/desktop-ultra-linux-$ARCH.$kind" || exit 1; done
+
+FROM scratch AS packages
+COPY --from=pack /out/ /
 
 # ---------- shared runtime bits ----------
 FROM debian:${DEBIAN}-slim AS runtime

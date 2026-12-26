@@ -38,6 +38,31 @@ curl -fsSL https://github.com/Zayddan/desktop-ultra/releases/latest/download/ins
 The installer also takes a local build: `sudo ./install.sh` in a `release/`
 folder, or `sudo ./install.sh path/to/desktop-ultra`.
 
+### As a package
+
+Each release also has a `.deb` (Debian, Ubuntu) and an `.rpm` (Fedora, RHEL,
+AlmaLinux, Rocky). On arm64, replace `amd64` with `arm64`.
+
+```sh
+# Debian, Ubuntu
+curl -fLO https://github.com/Zayddan/desktop-ultra/releases/latest/download/desktop-ultra-linux-amd64.deb
+sudo apt install ./desktop-ultra-linux-amd64.deb
+
+# Fedora, RHEL, AlmaLinux, Rocky
+sudo dnf install https://github.com/Zayddan/desktop-ultra/releases/latest/download/desktop-ultra-linux-amd64.rpm
+```
+
+It asks nothing and starts on port 8443, with a self-signed certificate; the
+rest is in the **Settings** app. Unlike the installer, it doesn't touch the
+firewall: open the port yourself if there is one
+(`sudo ufw allow 8443/tcp`, or `sudo firewall-cmd --permanent --add-port=8443/tcp`
+then `sudo firewall-cmd --reload`).
+
+Over an installation made with the installer, the package takes its place and
+keeps the settings and data. Updates come from **Software Update** or
+`sudo desktop-ultra update`, like below, not from `apt upgrade` or
+`dnf upgrade`: there is no package repository.
+
 ## Updates
 
 - **Software Update** shows Desktop Ultra above the system packages, with an
@@ -57,6 +82,9 @@ SHA-256. The first install trusts the download from GitHub; with `minisign`
 installed on the server, the installer checks the signature too.
 
 ## Uninstall
+
+If you installed the package: `sudo apt remove desktop-ultra` (`apt purge` also
+removes the settings and data), or `sudo dnf remove desktop-ultra`. Otherwise:
 
 ```sh
 sudo /usr/local/share/desktop-ultra/uninstall.sh
@@ -115,7 +143,8 @@ from `X-Forwarded-For`: only when the proxy sends it, and only the last entry,
 the one the proxy wrote (the rest comes from the client and could be made
 up). Every common proxy works without special settings. The session cookie
 stays `Secure`. Ready-made configurations are installed in
-`/usr/local/share/desktop-ultra/proxy/`:
+`/usr/local/share/desktop-ultra/proxy/` (`/usr/share/desktop-ultra/proxy/` with
+the package):
 
 - **Caddy** (`Caddyfile`): three lines, automatic certificate.
 - **nginx** (`nginx.conf`): with WebSockets (terminal), uploads without a size
