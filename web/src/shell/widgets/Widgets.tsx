@@ -228,7 +228,7 @@ export function WidgetLayer() {
   });
 
   return (
-    <div class={["widget-layer", { editing: editingWidgets() }]}>
+    <div class={["widget-layer", { editing: editingWidgets() }]} role="region" aria-label={t("widgets.title")}>
       <For each={shown()} keyed={(w) => w.id}>
         {(w) => {
           const k = () => kinds().get(w().kind)!;
@@ -247,6 +247,18 @@ export function WidgetLayer() {
               ]}
               style={{ left: `${pos().x}px`, top: `${pos().y}px`, width: `${px().w}px`, height: `${px().h}px`, ...noteStyle(k().builtin, w()) }}
               data-widget={w().id}
+              tabindex="0"
+              role="group"
+              aria-label={k().name}
+              onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+                const d = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key];
+                if (editingWidgets() && d) moveWidget(w().id, { x: w().x + d[0], y: w().y + d[1] });
+                else if (editingWidgets() && e.key === "Delete") removeWidget(w().id);
+                else if (!editingWidgets() && e.key === "Enter") k().builtin?.open?.(w());
+                else return;
+                e.preventDefault();
+              }}
               onPointerDown={(e) => {
                 if ((e.target as HTMLElement).closest(".widget-remove")) return;
                 const r = el!.getBoundingClientRect();
@@ -327,7 +339,7 @@ function WidgetGallery() {
     <div class="widget-gallery" onContextMenu={(e) => e.preventDefault()}>
       <div class="wgal-side">
         <div class="wgal-heading">{t("widgets.title")}</div>
-        <button class={["wgal-source", { active: source() === null }]} onClick={() => setSource(null)}>
+        <button class={["wgal-source", { active: source() === null }]} aria-pressed={source() === null ? "true" : "false"} onClick={() => setSource(null)}>
           <span class="wgal-all">
             <svg viewBox="0 0 20 20" width="14" height="14">
               <rect x="2" y="2" width="7" height="7" rx="2" fill="currentColor" />
@@ -339,7 +351,7 @@ function WidgetGallery() {
         </button>
         <For each={sources()} keyed={(s) => s.key}>
           {(s) => (
-            <button class={["wgal-source", { active: source() === s().key }]} onClick={() => setSource(s().key)}>
+            <button class={["wgal-source", { active: source() === s().key }]} aria-pressed={source() === s().key ? "true" : "false"} onClick={() => setSource(s().key)}>
               {s().icon(22)}
               {s().name}
             </button>
@@ -358,6 +370,14 @@ function WidgetGallery() {
                   <div
                     ref={card}
                     class="wgal-preview"
+                    role="button"
+                    tabindex="0"
+                    aria-label={t("widgets.add", { name: k().name })}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+                      e.preventDefault();
+                      addWidget(k().kind, size());
+                    }}
                     style={{ width: `${px().w * PREVIEW_SCALE}px`, height: `${px().h * PREVIEW_SCALE}px` }}
                     title={t("widgets.clickToAdd")}
                     onPointerDown={(e) => {
@@ -393,7 +413,7 @@ function WidgetGallery() {
                     <div class="wgal-sizes">
                       <For each={k().sizes}>
                         {(s) => (
-                          <button class={{ active: size() === s }} title={SIZE_NAMES[s]} onClick={() => setChosen((c) => ({ ...c, [k().kind]: s }))}>
+                          <button class={{ active: size() === s }} aria-pressed={size() === s ? "true" : "false"} title={SIZE_NAMES[s]} onClick={() => setChosen((c) => ({ ...c, [k().kind]: s }))}>
                             {SIZE_NAMES[s][0]}
                           </button>
                         )}

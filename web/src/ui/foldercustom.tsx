@@ -53,12 +53,12 @@ function CustomizeSheet(props: { path: string }) {
       <div class="field">
         <span class="field-label">{t("foldercustom.icon")}</span>
         <div class="fc-icons">
-          <button type="button" class={["fc-icon", { on: !icon() }]} title={t("foldercustom.none")} onClick={() => setIcon(undefined)}>
+          <button type="button" class={["fc-icon", { on: !icon() }]} aria-pressed={!icon() ? "true" : "false"} title={t("foldercustom.none")} onClick={() => setIcon(undefined)}>
             <FolderIcon size={36} color={color()} />
           </button>
           <For each={Object.entries(FOLDER_GLYPHS)} keyed={([k]) => k}>
             {(g) => (
-              <button type="button" class={["fc-icon", { on: icon() === g()[0] }]} title={g()[1].name} onClick={() => setIcon(g()[0])}>
+              <button type="button" class={["fc-icon", { on: icon() === g()[0] }]} aria-pressed={icon() === g()[0] ? "true" : "false"} title={g()[1].name} onClick={() => setIcon(g()[0])}>
                 <FolderIcon size={36} color={color()} glyph={g()[0]} />
               </button>
             )}

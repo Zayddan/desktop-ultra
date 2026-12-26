@@ -186,8 +186,8 @@ export default function Tasks(props: { win: WinState }) {
               <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder={t("tasks.search")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
             </label>
             <div class="segmented segmented-text">
-              <button class={{ on: view() === "mine" }} onClick={() => setView("mine")}>{t("tasks.mine")}</button>
-              <button class={{ on: view() === "system" }} onClick={() => setView("system")}>{t("tasks.system")}</button>
+              <button class={{ on: view() === "mine" }} aria-pressed={view() === "mine" ? "true" : "false"} onClick={() => setView("mine")}>{t("tasks.mine")}</button>
+              <button class={{ on: view() === "system" }} aria-pressed={view() === "system" ? "true" : "false"} onClick={() => setView("system")}>{t("tasks.system")}</button>
             </div>
           </>
         }
@@ -213,6 +213,7 @@ export default function Tasks(props: { win: WinState }) {
                 {(x) => (
                   <button
                     class={["svc-row", { selected: selected() === x().id }]}
+                    aria-current={selected() === x().id ? "true" : undefined}
                     onClick={() => setSelected(x().id)}
                     onContextMenu={(e) => {
                       setSelected(x().id);

@@ -239,6 +239,9 @@
     "find": "Rechercher…"
   },
   "shortcuts": {
+    "area": "Partie suivante du bureau",
+    "areaKeys": "F6  ·  Ctrl F6 dans un terminal",
+    "menu": "Menu de la sélection",
     "search": "Rechercher des apps et des fichiers",
     "open": "Ouvrir la sélection",
     "openKeys": "Entrée  ·  double-clic",
@@ -410,6 +413,7 @@
     "freeOf": "{free} libres sur {total}"
   },
   "dock": {
+    "name": "Dock",
     "emptyTrash": "Vider la corbeille…",
     "trash": "Corbeille",
     "emptyTrashButton": "Vider la corbeille"
@@ -676,6 +680,7 @@
     "openWith": "Ouvrir avec {name}"
   },
   "widgets": {
+    "add": "Ajouter {name}",
     "of": "{used} sur {total}",
     "load": "Charge {load}",
     "cores": {
@@ -801,6 +806,8 @@
     "icon": "Icône"
   },
   "colorpicker": {
+    "shade": "Nuance",
+    "hue": "Teinte",
     "choose": "Choisir une couleur",
     "hex": "Couleur hexadécimale",
     "eyedropper": "Prendre une couleur à l'écran"
@@ -902,6 +909,9 @@
     "dismiss": "Masquer"
   },
   "journal": {
+    "entries": "Entrées",
+    "level": "Niveau",
+    "period": "Période",
     "allLevels": "Tous les niveaux",
     "errors": "Erreurs",
     "warnings": "Avertissements et erreurs",
@@ -1763,6 +1773,7 @@
     "activeState": "Actif"
   },
   "users": {
+    "addGroup": "Ajouter au groupe",
     "unadminTitle": "Retirer les droits d'administrateur de {name} ?",
     "unadminText": "{name} ne pourra plus utiliser sudo ni l'accès administrateur.",
     "unadminDone": "{name} n'est plus administrateur",
@@ -1965,6 +1976,8 @@
     "keep": "Conserver"
   },
   "ctr": {
+    "protocol": "Protocole",
+    "service": "Service",
     "removeTitle": "Supprimer {name} ?",
     "removed": "{name} supprimé.",
     "projectExists": "Il existe déjà un projet nommé {name}.",

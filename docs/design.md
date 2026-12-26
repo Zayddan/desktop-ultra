@@ -98,6 +98,25 @@ its own menus, then Window and Help. Every app gives its menus with
   an app doesn't have them.
 - Show a shortcut (`hint`) only when the key really works in the app.
 
+## Keyboard and screen readers
+
+Everything a pointer can do, the keyboard can too. The pieces in `ui/` do most
+of it; the rest is up to each app:
+
+- F6 goes from the window in front to the menu bar, the Dock and the desktop,
+  Shift F6 back. In a terminal, which keeps its keys, it's Ctrl F6.
+- A list is one stop for Tab, and the arrows move in it. Put `data-focus-first`
+  on the app's main list: that is where the focus lands when it opens. Rows of
+  a table take `data-row` and `rowKeys` (`ui/focus.ts`).
+- The Menu key (or Shift F10) opens the context menu of the selection.
+- A dialog uses `Sheet`, or `useModal`: Tab stays inside, Esc closes it, and the
+  focus goes back where it was.
+- A button with only an icon has an `aria-label`; a button that stays pressed has
+  `aria-pressed`; a field has a label, visible or not.
+- What appears on hover also appears on focus.
+- The focus ring uses the accent color. Never remove it without showing the
+  focus another way.
+
 ## Text
 
 - The interface is in English. Use title case for buttons and menu items

@@ -10,6 +10,7 @@ import { homeDir, session } from "../state";
 import { EntryIcon } from "./fileicon";
 import { errText } from "./form";
 import { FolderIcon, IconBack, IconChevronDown, IconComputer, IconEye, IconForward, IconGear, IconHome, IconLogs, IconNewFolder, IconSearch, IconTmp } from "./icons";
+import { useModal } from "./focus";
 import { askText, confirmAction } from "./overlays";
 import { t } from "../i18n";
 
@@ -237,6 +238,7 @@ function Picker(props: { req: PickerReq }) {
     }
     const inInput = (e.target as HTMLElement).tagName === "INPUT";
     if (e.key === "Enter") {
+      if ((e.target as HTMLElement).tagName === "BUTTON") return;
       e.preventDefault();
       const sel = [...selected()];
       const one = sel.length === 1 ? entries().find((x) => x.path === sel[0]) : undefined;
@@ -270,6 +272,10 @@ function Picker(props: { req: PickerReq }) {
     } else list?.focus();
   });
 
+  const rowId = (path: string) => `pick-${encodeURIComponent(path)}`;
+  let box: HTMLDivElement | undefined;
+  useModal(() => box);
+
   const sideLabel = (p: string) => (p === homeDir() ? (session()?.user.name ?? t("glyphs.home")) : p === "/" ? (session()?.hostname ?? t("go.computer")) : baseName(p) || p);
   const sideIcon = (p: string) =>
     p === homeDir() ? <IconHome /> : p === "/" ? <IconComputer /> : SYSTEM_ICONS[p] ? SYSTEM_ICONS[p]() : <FolderIcon size={16} />;
@@ -291,7 +297,7 @@ function Picker(props: { req: PickerReq }) {
 
   return (
     <div class="modal-backdrop picker-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close(null)}>
-      <div class={["picker", r.mode]} onKeyDown={onKey} role="dialog" aria-label={title()}>
+      <div ref={box} class={["picker", r.mode]} onKeyDown={onKey} role="dialog" aria-modal="true" aria-label={title()}>
         <div class="picker-head">
           <div class="picker-title">{title()}</div>
           <Show when={r.message}>
@@ -365,7 +371,7 @@ function Picker(props: { req: PickerReq }) {
                 </Show>
               </div>
               <div class="picker-tools">
-                <button class={["icon-btn", { on: hidden() }]} title={hidden() ? t("picker.hideHidden") : t("picker.showHidden")} onClick={() => setHidden(!hidden())}>
+                <button class={["icon-btn", { on: hidden() }]} aria-pressed={hidden() ? "true" : "false"} title={hidden() ? t("picker.hideHidden") : t("picker.showHidden")} onClick={() => setHidden(!hidden())}>
                   <IconEye />
                 </button>
                 <button class="icon-btn" title={t("menubar.newFolder")} onClick={newFolder}>
@@ -383,11 +389,21 @@ function Picker(props: { req: PickerReq }) {
               <span>{t("picker.size")}</span>
               <span>{t("picker.kind")}</span>
             </div>
-            <div class="picker-list" ref={list} tabindex="0">
+            <div
+              class="picker-list"
+              ref={list}
+              tabindex="0"
+              role={shown().length && !error() ? "listbox" : "group"}
+              aria-label={sideLabel(dir())}
+              aria-activedescendant={selected().size === 1 ? rowId([...selected()][0]) : undefined}
+            >
               <Show when={!error()} fallback={<div class="picker-empty">{error()}</div>}>
                 <For each={shown()} keyed={(e) => e.path}>
                   {(e) => (
                     <div
+                      id={rowId(e().path)}
+                      role="option"
+                      aria-selected={selected().has(e().path) ? "true" : "false"}
                       class={["picker-row", { selected: selected().has(e().path), disabled: !e().dir && !pickable(e()), dir: e().dir }]}
                       data-path={e().path}
                       data-tap-opens={e().dir ? "" : undefined}

@@ -537,10 +537,10 @@ function FromSheet(props: { busy: boolean; onCancel: () => void; onStage: (src: 
       onSubmit={() => props.onStage(kind() === "url" ? { url: url().trim(), sha256: sum().trim() || undefined } : { path: path().trim() })}
     >
       <div class="segmented segmented-text">
-        <button type="button" class={{ on: kind() === "url" }} onClick={() => setKind("url")}>
+        <button type="button" class={{ on: kind() === "url" }} aria-pressed={kind() === "url" ? "true" : "false"} onClick={() => setKind("url")}>
           {t("appsapp.anAddress")}
         </button>
-        <button type="button" class={{ on: kind() === "path" }} onClick={() => setKind("path")}>
+        <button type="button" class={{ on: kind() === "path" }} aria-pressed={kind() === "path" ? "true" : "false"} onClick={() => setKind("path")}>
           {t("appsapp.aFolder")}
         </button>
       </div>

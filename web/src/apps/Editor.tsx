@@ -2,7 +2,7 @@ import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 import { api, ApiError, baseName, dirName } from "../api";
 import { confirmAction, toast, toastError } from "../ui/overlays";
 import { IconDownload } from "../ui/icons";
-import { onWindowClose, provideState, provideTitle, requestClose, setCloseGuard, setWindowProps, type WinState } from "../wm/store";
+import { onWindowClose, provideState, provideTitle, requestClose, setCloseGuard, setWindowProps, windowTitle, type WinState } from "../wm/store";
 import { newKey } from "../wm/session";
 import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
@@ -237,7 +237,7 @@ export default function Editor(props: { win: WinState }) {
           {path() ? dirName(path()!) : t("editor.notSaved")}
         </span>
         <div class="editor-actions">
-          <button class={["seg", { on: wrap() }]} onClick={() => setWrap((w) => !w)} title={t("editor.wrapTitle")}>
+          <button class={["seg", { on: wrap() }]} aria-pressed={wrap() ? "true" : "false"} onClick={() => setWrap((w) => !w)} title={t("editor.wrapTitle")}>
             {t("editor.wrap")}
           </button>
           <button class="btn btn-small btn-primary" onClick={() => save()} disabled={state() !== "ready" || saving() || (!dirty() && !!path())}>
@@ -250,6 +250,8 @@ export default function Editor(props: { win: WinState }) {
           class="editor-area"
           value={text()}
           onInput={(e) => setText(e.currentTarget.value)}
+          aria-label={windowTitle(props.win)}
+          data-focus-first
           onKeyDown={onKeyDown}
           spellcheck={false}
           autocapitalize="off"

@@ -6,6 +6,7 @@ import { createSignal, For, onSettled, Show } from "solid-js";
 import { api, type Passkey, type SessionInfo } from "./api";
 import { session } from "./state";
 import { IconKey } from "./ui/icons";
+import { useModal } from "./ui/focus";
 import { askText, confirmAction, toast, toastError } from "./ui/overlays";
 import { t, locale } from "./i18n";
 
@@ -144,6 +145,8 @@ function PasskeyManager() {
   const [busy, setBusy] = createSignal(false);
   const blocker = passkeyBlocker();
   const close = () => setManagerOpen(false);
+  let box: HTMLDivElement | undefined;
+  useModal(() => box);
 
   const load = () => api.passkeys().then((r) => setList(r.passkeys), (e) => (toastError(e), setList([])));
   onSettled(() => {
@@ -179,7 +182,7 @@ function PasskeyManager() {
 
   return (
     <div class="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="modal pk-modal" onKeyDown={(e) => e.key === "Escape" && close()}>
+      <div ref={box} class="modal pk-modal" role="dialog" aria-modal="true" aria-label={t("passkeys.title")} onKeyDown={(e) => e.key === "Escape" && close()}>
         <div class="modal-icon">
           <IconKey size={26} />
         </div>
@@ -236,6 +239,8 @@ function PasskeyManager() {
 function PasskeyOffer() {
   const [busy, setBusy] = createSignal(false);
   const close = () => setOfferOpen(false);
+  let box: HTMLDivElement | undefined;
+  useModal(() => box);
 
   async function add() {
     setBusy(true);
@@ -250,7 +255,7 @@ function PasskeyOffer() {
 
   return (
     <div class="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="modal admin-modal" onKeyDown={(e) => e.key === "Escape" && close()}>
+      <div ref={box} class="modal admin-modal" role="dialog" aria-modal="true" aria-label={t("passkeys.offerTitle")} onKeyDown={(e) => e.key === "Escape" && close()}>
         <div class="modal-icon">
           <IconKey size={26} />
         </div>

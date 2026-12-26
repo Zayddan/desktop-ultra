@@ -15,6 +15,7 @@ import { builtinVisible } from "../applist";
 import { activeId, provideState, provideTitle, requestClose, type WinState } from "../wm/store";
 import { provideMenus } from "../wm/menus";
 import { goItems } from "../shell/go";
+import { menuOfSelected } from "../ui/focus";
 import { askText, confirmAction, openMenu, toast, toastError, type MenuItem } from "../ui/overlays";
 import { EntryIcon, InlineRename } from "../ui/fileicon";
 import { startMarquee } from "../ui/marquee";
@@ -703,7 +704,10 @@ export default function Files(props: { win: WinState }) {
   };
   const sortMark = (key: SortKey) => (sort().key === key ? (sort().asc ? "⌃" : "⌄") : "");
 
+  const optionId = (path: string) => `w${props.win.id}-${encodeURIComponent(path)}`;
   const itemProps = (entry: () => Entry) => ({
+    id: optionId(entry().path),
+    "aria-selected": selected().has(entry().path) ? ("true" as const) : ("false" as const),
     "data-key": entry().path,
     "data-tap-opens": "",
     draggable: "true" as const,
@@ -726,6 +730,7 @@ export default function Files(props: { win: WinState }) {
           {(sec) => (
             <div class="side-section">
               <button
+                aria-expanded={sec().collapsed ? "false" : "true"}
                 class={["side-title side-title-btn", { droptarget: sideHover() === `section:${sec().id}` }]}
                 onClick={() => toggleSection(sec().id)}
                 onContextMenu={(e) => sectionMenu(e, sec())}
@@ -742,6 +747,7 @@ export default function Files(props: { win: WinState }) {
                   {(p) => (
                     <button
                       class={["side-item", { current: cwd() === p() && !search(), droptarget: dropTarget() === p(), "side-insert": sideHover() === `item:${p()}` }]}
+                      aria-current={cwd() === p() && !search() ? "true" : undefined}
                       draggable="true"
                       onDragStart={(e) => {
                         e.dataTransfer!.setData(SIDE_MIME, p());
@@ -776,6 +782,7 @@ export default function Files(props: { win: WinState }) {
             {(p) => (
               <button
                 class={["side-item", { current: cwd() === p && !search(), droptarget: dropTarget() === p }]}
+                aria-current={cwd() === p && !search() ? "true" : undefined}
                 onClick={() => go(p)}
                 onDragOver={(e) => folderDragOver(e, p)}
                 onDragLeave={() => setDropTarget(null)}
@@ -803,10 +810,10 @@ export default function Files(props: { win: WinState }) {
           <h2 class="files-title">{search() ? t("files.searchingFor", { query: search()!.query }) : isTrash() ? t("dock.trash") : isHome() ? session()?.user.name : baseName(cwd())}</h2>
           <div class="toolbar-spacer" />
           <div class="segmented" data-no-drag>
-            <button class={{ on: view() === "icons" }} onClick={() => setView("icons")} title={t("files.icons")}>
+            <button class={{ on: view() === "icons" }} aria-pressed={view() === "icons" ? "true" : "false"} aria-label={t("files.icons")} onClick={() => setView("icons")} title={t("files.icons")}>
               <IconGrid size={15} />
             </button>
-            <button class={{ on: view() === "list" }} onClick={() => setView("list")} title={t("files.list")}>
+            <button class={{ on: view() === "list" }} aria-pressed={view() === "list" ? "true" : "false"} aria-label={t("files.list")} onClick={() => setView("list")} title={t("files.list")}>
               <IconList size={15} />
             </button>
           </div>
@@ -828,13 +835,14 @@ export default function Files(props: { win: WinState }) {
               <IconTrash size={18} />
             </button>
           </Show>
-          <button class={["tool", { on: showHidden() }]} onClick={() => setShowHidden((v) => !v)} title={t("picker.showHidden")}>
+          <button class={["tool", { on: showHidden() }]} aria-pressed={showHidden() ? "true" : "false"} onClick={() => setShowHidden((v) => !v)} title={t("picker.showHidden")}>
             <IconEye size={18} />
           </button>
           <label class="search-field" data-no-drag>
             <IconSearch size={13} />
             <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true"
               ref={searchEl}
+              aria-label={t("menubar.searchLabel")}
               placeholder={t("menubar.searchLabel")}
               value={filter()}
               onInput={(e) => {
@@ -858,10 +866,10 @@ export default function Files(props: { win: WinState }) {
           <div class="files-scope">
             <span>{t("files.searchIn")}</span>
             <div class="segmented segmented-text">
-              <button class={{ on: scope() === "folder" }} onClick={() => { setScope("folder"); runSearch(filter(), "folder"); }}>
+              <button class={{ on: scope() === "folder" }} aria-pressed={scope() === "folder" ? "true" : "false"} onClick={() => { setScope("folder"); runSearch(filter(), "folder"); }}>
                 {t("files.searchFolder", { name: isHome() ? session()?.user.name ?? "~" : baseName(cwd()) || "/" })}
               </button>
-              <button class={{ on: scope() === "server" }} onClick={() => { setScope("server"); runSearch(filter(), "server"); }}>
+              <button class={{ on: scope() === "server" }} aria-pressed={scope() === "server" ? "true" : "false"} onClick={() => { setScope("server"); runSearch(filter(), "server"); }}>
                 {t("files.searchServer")}
               </button>
             </div>
@@ -872,7 +880,13 @@ export default function Files(props: { win: WinState }) {
           ref={contentEl}
           class={["files-content", `view-${view()}`, { droptarget: dropTarget() === cwd() }]}
           tabindex="0"
+          data-focus-first
+          role={!entries().length ? "group" : view() === "list" ? "grid" : "listbox"}
+          aria-label={baseName(cwd()) || "/"}
+          aria-multiselectable={entries().length ? "true" : undefined}
+          aria-activedescendant={anchor() && selected().has(anchor()!) ? optionId(anchor()!) : undefined}
           onContextMenu={(e) => {
+            if (menuOfSelected(e, ".selected")) return;
             if (!(e.target as HTMLElement).closest("[data-key]")) backgroundMenu(e);
           }}
           onPointerDown={(e) => {
@@ -903,10 +917,11 @@ export default function Files(props: { win: WinState }) {
           </Show>
 
           <Show when={listing() && !error() && view() === "icons"}>
-            <div class="tile-grid">
+            <div class="tile-grid" role="presentation">
               <For each={entries()} keyed={(e) => e.path}>
                 {(entry) => (
                   <div
+                    role="option"
                     class={["tile", { selected: selected().has(entry().path), cut: isCut(entry().path), droptarget: dropTarget() === entry().path, hidden: entry().name.startsWith(".") }]}
                     {...itemProps(entry)}
                     title={entryTitle(entry())}
@@ -924,28 +939,29 @@ export default function Files(props: { win: WinState }) {
           </Show>
 
           <Show when={listing() && !error() && view() === "list"}>
-            <div class="list">
-              <div class="list-row list-head">
-                <button onClick={() => sortBy("name")}>{t("picker.name")} <span>{sortMark("name")}</span></button>
-                <button onClick={() => sortBy("mtime")}>{t("picker.modified")} <span>{sortMark("mtime")}</span></button>
-                <button class="num" onClick={() => sortBy("size")}>{t("picker.size")} <span>{sortMark("size")}</span></button>
-                <button onClick={() => sortBy("kind")}>{t("picker.kind")} <span>{sortMark("kind")}</span></button>
+            <div class="list" role="presentation">
+              <div class="list-row list-head" role="row">
+                <span role="columnheader"><button onClick={() => sortBy("name")}>{t("picker.name")} <span>{sortMark("name")}</span></button></span>
+                <span role="columnheader"><button onClick={() => sortBy("mtime")}>{t("picker.modified")} <span>{sortMark("mtime")}</span></button></span>
+                <span role="columnheader" class="num"><button class="num" onClick={() => sortBy("size")}>{t("picker.size")} <span>{sortMark("size")}</span></button></span>
+                <span role="columnheader"><button onClick={() => sortBy("kind")}>{t("picker.kind")} <span>{sortMark("kind")}</span></button></span>
               </div>
               <For each={entries()} keyed={(e) => e.path}>
                 {(entry) => (
                   <div
+                    role="row"
                     class={["list-row", { selected: selected().has(entry().path), cut: isCut(entry().path), droptarget: dropTarget() === entry().path, hidden: entry().name.startsWith(".") }]}
                     {...itemProps(entry)}
                   >
-                    <span class="list-name" data-hit title={entryTitle(entry())}>
+                    <span class="list-name" role="gridcell" data-hit title={entryTitle(entry())}>
                       <EntryIcon entry={entry()} size={18} />
                       <Show when={renaming() === entry().path} fallback={<span class="name">{entry().name}</span>}>
                         <InlineRename name={entry().name} onDone={(n) => finishRename(entry(), n)} />
                       </Show>
                     </span>
-                    <span class="muted">{formatDate(entry().mtime)}</span>
-                    <span class="muted num">{sizeText(entry())}</span>
-                    <span class="muted">{kindOf(entry())}</span>
+                    <span class="muted" role="gridcell">{formatDate(entry().mtime)}</span>
+                    <span class="muted num" role="gridcell">{sizeText(entry())}</span>
+                    <span class="muted" role="gridcell">{kindOf(entry())}</span>
                   </div>
                 )}
               </For>

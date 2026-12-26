@@ -175,10 +175,10 @@ export default function JournalView(props: {
             spellcheck={false}
           />
         </Show>
-        <select class="select" value={String(priority())} onChange={(e) => setPriority(Number(e.currentTarget.value))}>
+        <select class="select" aria-label={t("journal.level")} value={String(priority())} onChange={(e) => setPriority(Number(e.currentTarget.value))}>
           <For each={PRIORITIES}>{(p) => <option value={String(p.value)}>{p.label}</option>}</For>
         </select>
-        <select class="select" value={range()} onChange={(e) => setRange(e.currentTarget.value)}>
+        <select class="select" aria-label={t("journal.period")} value={range()} onChange={(e) => setRange(e.currentTarget.value)}>
           <For each={RANGES}>{(r) => <option value={r.value}>{r.label}</option>}</For>
         </select>
         <label class="search-field journal-search">
@@ -217,7 +217,7 @@ export default function JournalView(props: {
           </button>
         </div>
       </Show>
-      <div class="journal-list" ref={scroller}>
+      <div class="journal-list" ref={scroller} tabindex="0" role="group" aria-label={t("journal.entries")}>
         <Show when={error()}>
           <div class="placeholder">{error()}</div>
         </Show>

@@ -137,8 +137,8 @@ export function ShareSheet(props: { missing: { smb: string; nfs: string }; onClo
       }
     >
       <div class="segmented segmented-text disk-kind">
-        <button type="button" class={{ on: kind() === "smb" }} onClick={() => setKind("smb")}>SMB</button>
-        <button type="button" class={{ on: kind() === "nfs" }} onClick={() => setKind("nfs")}>NFS</button>
+        <button type="button" class={{ on: kind() === "smb" }} aria-pressed={kind() === "smb" ? "true" : "false"} onClick={() => setKind("smb")}>SMB</button>
+        <button type="button" class={{ on: kind() === "nfs" }} aria-pressed={kind() === "nfs" ? "true" : "false"} onClick={() => setKind("nfs")}>NFS</button>
       </div>
       <Show when={pkg()}>
         <div class="banner disk-smart">

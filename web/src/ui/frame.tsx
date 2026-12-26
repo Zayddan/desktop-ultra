@@ -28,12 +28,23 @@ export function Sidebar(props: {
       <Show when={props.top}>
         <div class="sidebar-top">{props.top}</div>
       </Show>
-      <div class="sidebar-body">{props.children}</div>
+      <div class="sidebar-body" onKeyDown={sideKeys}>
+        {props.children}
+      </div>
       <Show when={props.foot}>
         <div class="sidebar-foot">{props.foot}</div>
       </Show>
     </aside>
   );
+}
+
+function sideKeys(e: KeyboardEvent) {
+  if (e.defaultPrevented || (e.key !== "ArrowDown" && e.key !== "ArrowUp") || !(e.target as HTMLElement).matches("button")) return;
+  const all = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>("button:not(:disabled)")];
+  all[all.indexOf(e.target as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
+  e.preventDefault();
+  // Files moves its own selection with the arrows
+  e.stopPropagation();
 }
 
 export function SideTitle(props: { children: JSX.Element; action?: JSX.Element }) {
@@ -58,7 +69,7 @@ export function SideItem(props: {
   onContextMenu?: (e: MouseEvent) => void;
 }) {
   return (
-    <button class={["side-item", { current: !!props.current }]} title={props.title} onClick={() => props.onClick()} onContextMenu={(e) => props.onContextMenu?.(e)}>
+    <button class={["side-item", { current: !!props.current }]} aria-current={props.current ? "true" : undefined} title={props.title} onClick={() => props.onClick()} onContextMenu={(e) => props.onContextMenu?.(e)}>
       <Show when={props.icon}>
         <span class="side-icon">{props.icon}</span>
       </Show>
@@ -82,19 +93,21 @@ export function Toolbar(props: {
   children?: JSX.Element;
 }) {
   return (
-    <header class={["app-toolbar", props.class]} data-drag-region>
+    <div class={["app-toolbar", props.class]} data-drag-region>
       <Show when={props.app}>{(id) => <span class="app-toolbar-icon">{apps[id()].icon({ size: 24 })}</span>}</Show>
       <Show when={props.icon}>
         <span class="app-toolbar-icon">{props.icon}</span>
       </Show>
       <div class="app-toolbar-title">
-        <h2>{props.title ?? (props.app ? apps[props.app].name : "")}</h2>
+        <Show when={props.title !== ""}>
+          <h2>{props.title ?? (props.app ? apps[props.app].name : "")}</h2>
+        </Show>
         <Show when={props.subtitle}>
           <p>{props.subtitle}</p>
         </Show>
       </div>
       <div class="toolbar-spacer" />
       {props.children}
-    </header>
+    </div>
   );
 }

@@ -137,10 +137,10 @@ export default function Packages(props: { win: WinState }) {
       >
         <Show when={results() === null}>
           <div class="segmented segmented-text">
-            <button class={{ on: filter() === "manual" }} onClick={() => setFilter("manual")} title={t("packages.byYouTitle")}>
+            <button class={{ on: filter() === "manual" }} aria-pressed={filter() === "manual" ? "true" : "false"} onClick={() => setFilter("manual")} title={t("packages.byYouTitle")}>
               {t("packages.byYou")}
             </button>
-            <button class={{ on: filter() === "all" }} onClick={() => setFilter("all")}>
+            <button class={{ on: filter() === "all" }} aria-pressed={filter() === "all" ? "true" : "false"} onClick={() => setFilter("all")}>
               {t("packages.all")}
             </button>
           </div>

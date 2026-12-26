@@ -345,7 +345,7 @@ export default function Terminal(props: { win: WinState }) {
         <div class="term-keys" role="toolbar" aria-label={t("phone.keys")} onMouseDown={(e) => e.preventDefault()}>
           <For each={KEYS}>
             {(k) => (
-              <button class={{ on: !k.send && !k.arrow && ctrl() }} aria-label={k.name} onClick={() => pressKey(k)}>
+              <button class={{ on: !k.send && !k.arrow && ctrl() }} aria-pressed={!k.send && !k.arrow && ctrl() ? "true" : "false"} aria-label={k.name} onClick={() => pressKey(k)}>
                 {k.label}
               </button>
             )}

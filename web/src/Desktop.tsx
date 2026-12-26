@@ -6,6 +6,7 @@ import { windows } from "./wm/store";
 import { useSession } from "./wm/session";
 import Window from "./wm/Window";
 import { DialogHost, MenuHost, ToastHost } from "./ui/overlays";
+import { nextArea } from "./ui/focus";
 import { AboutAppHost } from "./ui/aboutapp";
 import { ReloadPrompt } from "./ui/reload";
 import { FilePickerHost } from "./ui/filepicker";
@@ -48,6 +49,12 @@ export default function Desktop() {
         e.stopPropagation();
         toggleSpotlight();
       }
+      // F6 alone belongs to the program in a terminal
+      if (e.key === "F6" && (e.ctrlKey || !inTerminal)) {
+        e.preventDefault();
+        e.stopPropagation();
+        nextArea(e.shiftKey);
+      }
     };
     // capture phase so a focused terminal cannot swallow the shortcut
     window.addEventListener("keydown", onKey, true);
@@ -69,14 +76,14 @@ export default function Desktop() {
     <div class={["shell", wallpaperClass(uiPrefs.wallpaper), { "in-app": windows.some((w) => !w.minimized && !w.anim) }]}>
       <div class="wallpaper" style={wallpaperStyle(uiPrefs.wallpaper)} />
       {/* one scrolling page on phones */}
-      <div class="home">
+      <main class="home">
         <Show when={prefsLoaded()}>
           <DesktopIcons />
         </Show>
         <Show when={widgetsLoaded()}>
           <WidgetLayer />
         </Show>
-      </div>
+      </main>
       <div class="window-layer">
         <For each={windows} keyed={(w) => w.id}>
           {(w) => <Window win={w()} />}

@@ -3,6 +3,7 @@ import type { AppItem } from "../applist";
 import { apps } from "../apps/registry";
 import { session } from "../state";
 import { t } from "../i18n";
+import { useModal } from "./focus";
 
 const [shown, setShown] = createSignal<AppItem | null>(null);
 
@@ -10,6 +11,8 @@ export const showAbout = (app: AppItem) => setShown(app);
 
 function AboutPanel(props: { app: AppItem }) {
   let ok: HTMLButtonElement | undefined;
+  let box: HTMLDivElement | undefined;
+  useModal(() => box);
   const close = () => setShown(null);
   const info = () => props.app.installed;
   // only https: a manifest could hold any scheme
@@ -17,7 +20,7 @@ function AboutPanel(props: { app: AppItem }) {
   onSettled(() => ok?.focus());
   return (
     <div class="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div class="modal about-app" role="dialog" aria-label={t("menubar.aboutApp", { name: props.app.name })} onKeyDown={(e) => (e.key === "Escape" || e.key === "Enter") && close()}>
+      <div ref={box} class="modal about-app" role="dialog" aria-modal="true" aria-label={t("menubar.aboutApp", { name: props.app.name })} onKeyDown={(e) => (e.key === "Escape" || e.key === "Enter") && close()}>
         <span class="about-app-icon">{props.app.icon(72)}</span>
         <h3>{props.app.name}</h3>
         <p class="about-app-version">

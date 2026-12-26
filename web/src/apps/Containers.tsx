@@ -29,6 +29,7 @@ import { ensureAdmin, requestAdmin, withAdmin } from "../admin";
 import { homeDir } from "../state";
 import { Field, Sheet, TextInput, errText } from "../ui/form";
 import { ContainersAppIcon, IconBox, IconCheck, IconChevronDown, IconCylinder, IconLayers, IconLock, IconPlay, IconPlus, IconSearch, IconStack, IconStop, IconWarning } from "../ui/icons";
+import { rowKeys } from "../ui/focus";
 import { askText, confirmAction, openMenu, openMenuAt, toast, toastError, type MenuItem } from "../ui/overlays";
 import { pickFile, pickFolder } from "../ui/filepicker";
 import { Sidebar, SideItem, SideTitle, Toolbar } from "../ui/frame";
@@ -757,10 +758,10 @@ function ContainersView(props: {
         subtitle={props.list ? `${t("ctr.runningOf", { n: (props.list ?? []).filter(isUp).length, count: (props.list ?? []).length })}${props.version ? ` · Docker ${props.version}` : ""}` : t("common.loading")}
       >
         <div class="segmented segmented-text">
-          <button class={{ on: filter() === "all" }} onClick={() => setFilter("all")}>
+          <button class={{ on: filter() === "all" }} aria-pressed={filter() === "all" ? "true" : "false"} onClick={() => setFilter("all")}>
             {t("services.all")}
           </button>
-          <button class={{ on: filter() === "running" }} onClick={() => setFilter("running")}>
+          <button class={{ on: filter() === "running" }} aria-pressed={filter() === "running" ? "true" : "false"} onClick={() => setFilter("running")}>
             {t("services.running")}
           </button>
         </div>
@@ -871,7 +872,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
 
   return (
     <div class={["ctr-split", { "has-pane": !!current() }]}>
-      <div class="ctr-list">
+      <div class="ctr-list" onKeyDown={rowKeys}>
         <Show when={!props.loading} fallback={<div class="placeholder">{t("common.loading")}</div>}>
           <Show when={props.containers.length} fallback={<div class="placeholder">{props.empty}</div>}>
             <For each={groups()} keyed={(g) => g.project}>
@@ -908,6 +909,10 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                         <For each={g().items} keyed={(c) => c.id}>
                           {(c) => (
                             <div
+                              data-row
+                              tabindex="0"
+                              role="group"
+                              aria-label={`${c().service ?? c().name}, ${statusText(c())}`}
                               class={["ctr-row", { selected: selected() === c().id, busy: props.ctx.busy(c().id) }]}
                               onClick={() => setSelected(selected() === c().id ? null : c().id)}
                               onContextMenu={(e) => openMenu(e, menu(c()))}
@@ -1117,10 +1122,10 @@ function ContainerPane(props: {
       </div>
       <div class="ctr-pane-tabs">
         <div class="segmented segmented-text">
-          <button class={{ on: view() === "logs" }} onClick={() => setView("logs")}>
+          <button class={{ on: view() === "logs" }} aria-pressed={view() === "logs" ? "true" : "false"} onClick={() => setView("logs")}>
             {t("apps.logs.name")}
           </button>
-          <button class={{ on: view() === "details" }} onClick={() => setView("details")}>
+          <button class={{ on: view() === "details" }} aria-pressed={view() === "details" ? "true" : "false"} onClick={() => setView("details")}>
             {t("ctr.details")}
           </button>
         </div>
@@ -1545,19 +1550,19 @@ function ProjectView(props: {
         }
       >
         <div class="segmented segmented-text">
-          <button class={{ on: tab() === "services" }} onClick={() => setTab("services")}>
+          <button class={{ on: tab() === "services" }} aria-pressed={tab() === "services" ? "true" : "false"} onClick={() => setTab("services")}>
             {t("ctr.services")}
           </button>
-          <button class={{ on: tab() === "logs" }} onClick={() => setTab("logs")}>
+          <button class={{ on: tab() === "logs" }} aria-pressed={tab() === "logs" ? "true" : "false"} onClick={() => setTab("logs")}>
             {t("apps.logs.name")}
           </button>
-          <button class={{ on: tab() === "file" }} disabled={!spec()} onClick={() => setTab("file")}>
+          <button class={{ on: tab() === "file" }} aria-pressed={tab() === "file" ? "true" : "false"} disabled={!spec()} onClick={() => setTab("file")}>
             {fileName()}
             <Show when={composeDirty()}>
               <span class="ctr-unsaved" title={t("editor.edited")} />
             </Show>
           </button>
-          <button class={{ on: tab() === "env" }} disabled={!spec()} onClick={() => setTab("env")}>
+          <button class={{ on: tab() === "env" }} aria-pressed={tab() === "env" ? "true" : "false"} disabled={!spec()} onClick={() => setTab("env")}>
             .env
             <Show when={envDirty()}>
               <span class="ctr-unsaved" title={t("editor.edited")} />
@@ -1851,19 +1856,19 @@ function StackLogs(props: { name: string; services: string[] }) {
           <Show
             when={services().length <= 3}
             fallback={
-              <select class="select select-small" value={only()} onChange={(e) => setOnly(e.currentTarget.value)}>
+              <select class="select select-small" aria-label={t("ctr.service")} value={only()} onChange={(e) => setOnly(e.currentTarget.value)}>
                 <option value="">{t("services.all")}</option>
                 <For each={services()}>{(s) => <option value={s}>{s}</option>}</For>
               </select>
             }
           >
             <div class="segmented segmented-text">
-              <button class={{ on: !only() }} onClick={() => setOnly("")}>
+              <button class={{ on: !only() }} aria-pressed={!only() ? "true" : "false"} onClick={() => setOnly("")}>
                 {t("services.all")}
               </button>
               <For each={services()}>
                 {(s) => (
-                  <button class={{ on: only() === s }} onClick={() => setOnly(s)}>
+                  <button class={{ on: only() === s }} aria-pressed={only() === s ? "true" : "false"} onClick={() => setOnly(s)}>
                     {s}
                   </button>
                 )}
@@ -2304,7 +2309,7 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
                 <input class="input mono ctr-run-port" inputmode="numeric" placeholder="8080" value={p().host} onInput={(e) => setPort(p().id, "host", e.currentTarget.value.trim())} aria-label={t("ctr.hostPort")} />
                 <span class="muted">→</span>
                 <input class="input mono ctr-run-port" inputmode="numeric" placeholder="80" value={p().container} onInput={(e) => setPort(p().id, "container", e.currentTarget.value.trim())} aria-label={t("ctr.innerPort")} />
-                <select class="select select-small" value={p().proto} onChange={(e) => setPort(p().id, "proto", e.currentTarget.value)}>
+                <select class="select select-small" aria-label={t("ctr.protocol")} value={p().proto} onChange={(e) => setPort(p().id, "proto", e.currentTarget.value)}>
                   <option value="tcp">TCP</option>
                   <option value="udp">UDP</option>
                 </select>

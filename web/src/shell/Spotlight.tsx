@@ -5,6 +5,7 @@ import { visibleApps, type AppItem } from "../applist";
 import { openEntry } from "../fileops";
 import { homeDir } from "../state";
 import { EntryIcon } from "../ui/fileicon";
+import { useModal } from "../ui/focus";
 import { IconSearch } from "../ui/icons";
 import { t } from "../i18n";
 
@@ -22,6 +23,8 @@ function Panel() {
   const [files, setFiles] = createSignal<Entry[]>([]);
   const [index, setIndex] = createSignal(0);
   let input: HTMLInputElement | undefined;
+  let box: HTMLDivElement | undefined;
+  useModal(() => box);
   let timer = 0;
   let seq = 0;
 
@@ -85,16 +88,16 @@ function Panel() {
   }
 
   return (
-    <div class="spotlight" onKeyDown={onKeyDown}>
+    <div ref={box} class="spotlight" role="dialog" aria-modal="true" aria-label={t("menubar.searchLabel")} onKeyDown={onKeyDown}>
       <div class="spot-input">
         <IconSearch size={22} />
-        <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" ref={input} placeholder={t("shortcuts.search")} value={query()} onInput={(e) => onInput(e.currentTarget.value)} spellcheck={false} />
+        <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" ref={input} role="combobox" aria-expanded={results().length ? "true" : "false"} aria-controls="spot-results" aria-activedescendant={results().length ? `spot-${index()}` : undefined} placeholder={t("shortcuts.search")} value={query()} onInput={(e) => onInput(e.currentTarget.value)} spellcheck={false} />
       </div>
       <Show when={results().length}>
-        <div class="spot-results">
+        <div class="spot-results" id="spot-results" role="listbox" aria-label={t("menubar.searchLabel")}>
           <For each={results()} keyed={(r) => r.key}>
             {(r, i) => (
-              <button class={["spot-row", { on: i() === index() }]} onPointerMove={() => setIndex(i())} onClick={() => run(r())}>
+              <button id={`spot-${i()}`} role="option" aria-selected={i() === index() ? "true" : "false"} tabindex="-1" class={["spot-row", { on: i() === index() }]} onPointerMove={() => setIndex(i())} onClick={() => run(r())}>
                 <span class="spot-icon">
                   {(() => {
                     const x = r();

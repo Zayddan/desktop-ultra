@@ -18,6 +18,7 @@ import { clipboard, desktopPrefs, homeDir, onFsChange, saveDesktopPrefs, setDesk
 import { EntryIcon, InlineRename } from "../ui/fileicon";
 import { IconCopy, IconCut, IconDownload, IconNewFolder, IconOpen, IconPaste, IconPrompt, IconRename, IconTrash, IconUpload } from "../ui/icons";
 import { startMarquee } from "../ui/marquee";
+import { menuOfSelected, usingKeyboard } from "../ui/focus";
 import { openMenu, toastError, type MenuItem } from "../ui/overlays";
 import { activeId, blurWindows, DOCK_RESERVE, MENUBAR_H, type AppId } from "../wm/store";
 import { setEditingWidgets, setIconRects, widgetRects } from "../widgets";
@@ -325,6 +326,30 @@ export default function DesktopIcons() {
     ]);
   }
 
+  const optionId = (key: string) => `desk-${encodeURIComponent(key)}`;
+  const current = () => [...selected()].at(-1);
+
+  /** the arrows go to the nearest icon on that side */
+  function moveSelection(key: string) {
+    const lay = layout();
+    const from = lay[current() ?? ""];
+    let best: { key: string; far: number } | undefined;
+    for (const it of items()) {
+      const at = lay[it.key];
+      if (!at) continue;
+      let far = at.x + at.y * 10;
+      if (from) {
+        const dx = at.x - from.x;
+        const dy = at.y - from.y;
+        const [ahead, aside] = { ArrowLeft: [-dx, dy], ArrowRight: [dx, dy], ArrowUp: [-dy, dx], ArrowDown: [dy, dx] }[key]!;
+        if (ahead < 10) continue;
+        far = ahead + Math.abs(aside) * 3;
+      }
+      if (!best || far < best.far) best = { key: it.key, far };
+    }
+    if (best) setSelected(new Set([best.key]));
+  }
+
   function onKeyDown(e: KeyboardEvent) {
     if ((e.target as HTMLElement).tagName === "TEXTAREA") return;
     const mod = e.ctrlKey || e.metaKey;
@@ -342,6 +367,7 @@ export default function DesktopIcons() {
     else if (mod && k === "c") copyToClipboard(files.map((f) => f.path), "copy");
     else if (mod && k === "x") copyToClipboard(files.map((f) => f.path), "cut");
     else if (mod && k === "v") paste(homeDir());
+    else if (e.key.startsWith("Arrow")) moveSelection(e.key);
     else if (e.key === "Escape") setSelected(new Set<string>());
     else handled = false;
     if (handled) e.preventDefault();
@@ -439,6 +465,15 @@ export default function DesktopIcons() {
       ref={el}
       class={["desktop-icons", { focused: activeId() === null }]}
       tabindex="0"
+      role={items().length ? "listbox" : "group"}
+      aria-label={t("menubar.desktop")}
+      aria-multiselectable={items().length ? "true" : undefined}
+      aria-activedescendant={current() ? optionId(current()!) : undefined}
+      onFocus={() => {
+        if (!usingKeyboard()) return;
+        blurWindows();
+        if (!selected().size) moveSelection("ArrowDown");
+      }}
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest("[data-key]")) return;
@@ -450,7 +485,7 @@ export default function DesktopIcons() {
         startMarquee(e, el!, (keys) => setSelected(keys), { additive });
       }}
       onContextMenu={(e) => {
-        if ((e.target as HTMLElement).closest("[data-key]")) return;
+        if (menuOfSelected(e, ".selected") || (e.target as HTMLElement).closest("[data-key]")) return;
         blurWindows();
         setSelected(new Set<string>());
         backgroundMenu(e);
@@ -461,6 +496,9 @@ export default function DesktopIcons() {
       <For each={items()} keyed={(it) => it.key}>
         {(it) => (
           <div
+            id={optionId(it().key)}
+            role="option"
+            aria-selected={selected().has(it().key) ? "true" : "false"}
             class={["desk-item", { selected: selected().has(it().key), droptarget: dropTarget() === it().key, cut: isCut(it()) }]}
             style={{ left: `${layout()[it().key]?.x ?? 0}px`, top: `${layout()[it().key]?.y ?? 0}px` }}
             data-key={it().key}

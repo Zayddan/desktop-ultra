@@ -286,7 +286,7 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
 - [x] .deb and .rpm packages
 - [x] Every release tested on Debian, Ubuntu, Fedora and AlmaLinux, updates
       from the previous version included
-- [ ] Everything reachable with the keyboard and readable by a screen reader
+- [x] Everything reachable with the keyboard and readable by a screen reader
 - [ ] A security review by someone outside the project
 - [ ] The app API settled, with what 1.0 will keep
 
