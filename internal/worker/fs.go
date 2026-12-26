@@ -612,18 +612,6 @@ func (h *handler) fsCopy(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *handler) fsDelete(w http.ResponseWriter, r *http.Request) {
-	h.batch(w, r, func(src, _ string) error {
-		if src == "/" {
-			return badCode("delete_root", "refusing to delete /")
-		}
-		if _, err := os.Lstat(src); err != nil {
-			return err
-		}
-		return os.RemoveAll(src)
-	})
-}
-
 // batch applies op to every path; it keeps going on errors and reports them.
 func (h *handler) batch(w http.ResponseWriter, r *http.Request, op func(src, dest string) error) {
 	var req batchReq

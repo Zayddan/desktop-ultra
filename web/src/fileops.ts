@@ -3,6 +3,7 @@
 import { createSignal } from "solid-js";
 import { api, baseName, dirName, isArchive, joinPath, previewKind, type Entry, type UploadItem } from "./api";
 import { bumpFs, clipboard, setClipboard, trashDir } from "./state";
+import { withAdmin } from "./admin";
 import { confirmAction, toast, toastError } from "./ui/overlays";
 import { launch } from "./apps/registry";
 import { t } from "./i18n";
@@ -98,7 +99,7 @@ export async function deleteForever(paths: string[]) {
   if (!paths.length) return;
   const title = paths.length === 1 ? t("fileops.deleteOne", { name: baseName(paths[0]) }) : t("fileops.deleteMany", { count: paths.length });
   const ok = await confirmAction(title, t("fileops.cantUndo"), t("common.delete"), true);
-  if (ok) await run(() => api.remove(paths));
+  if (ok) await run(() => withAdmin(() => api.deleteTrashed(paths)));
 }
 
 export const putBack = (paths: string[]) => run(() => api.restore(paths));
@@ -110,7 +111,7 @@ export async function emptyTrash() {
     t("dock.emptyTrashButton"),
     true
   );
-  if (ok) await run(() => api.emptyTrash());
+  if (ok) await run(() => withAdmin(() => api.emptyTrash()));
 }
 
 export function copyToClipboard(paths: string[], mode: "copy" | "cut") {

@@ -1580,7 +1580,8 @@
     "unit_created": "A créé {unit}",
     "unit_edited": "A modifié {unit}",
     "unit_deleted": "A supprimé {unit}",
-    "container_rollback": "A remis le conteneur {name} à sa version précédente"
+    "container_rollback": "A remis le conteneur {name} à sa version précédente",
+    "trash_delete": "A supprimé de la corbeille : {names}"
   },
   "network": {
     "linkLocal": "lien local",

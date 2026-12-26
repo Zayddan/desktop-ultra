@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"desktop-ultra/internal/docker"
 )
 
 type sink struct {
@@ -168,14 +170,20 @@ func TestRestartIsNotResolved(t *testing.T) {
 }
 
 func TestContainerAlerts(t *testing.T) {
+	exit := func(code int, oom bool) *docker.Exit {
+		var e docker.Exit
+		e.State.ExitCode, e.State.OOMKilled = code, oom
+		return &e
+	}
 	list := []containerInfo{
-		{Names: []string{"/web"}, State: "exited", Status: "Exited (1) 2 minutes ago"},
+		{Names: []string{"/web"}, State: "exited", Status: "Exited (1) 2 minutes ago", exit: exit(1, false)},
 		{Names: []string{"/db"}, State: "exited", Status: "Exited (0) 1 hour ago"},
 		{Names: []string{"/cache"}, State: "exited", Status: "Exited (143) 1 hour ago"},
 		{Names: []string{"/api"}, State: "restarting", Status: "Restarting (1) 3 seconds ago"},
 		{Names: []string{"/app"}, State: "running", Status: "Up 2 hours (unhealthy)"},
 		{Names: []string{"/ok"}, State: "running", Status: "Up 2 hours (healthy)"},
-		{Names: []string{"/big"}, State: "exited", Status: "Exited (137) 5 minutes ago"},
+		{Names: []string{"/big"}, State: "exited", Status: "Exited (137) 5 minutes ago", exit: exit(137, true)},
+		{Names: []string{"/slow"}, State: "exited", Status: "Exited (137) 5 minutes ago", exit: exit(137, false)},
 	}
 	var got []string
 	for _, a := range containerAlerts(list) {

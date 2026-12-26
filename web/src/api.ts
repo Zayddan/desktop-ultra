@@ -143,6 +143,8 @@ export interface Container {
   workingDir?: string;
   /** the project's compose files, comma-separated */
   configFiles?: string;
+  /** stopped on an error, rather than by someone */
+  failed?: boolean;
 }
 
 export interface ComposeProject {
@@ -957,9 +959,9 @@ export const api = {
   copy: (paths: string[], dest: string) => json("POST", "/api/fs/copy", { paths, dest }),
   compress: (paths: string[]) => json<Entry>("POST", "/api/fs/compress", { paths }),
   extract: (path: string) => json<Entry>("POST", "/api/fs/extract", { path }),
-  remove: (paths: string[]) => json("POST", "/api/fs/delete", { paths }),
   trash: (paths: string[]) => json("POST", "/api/fs/trash", { paths }),
   restore: (paths: string[]) => json("POST", "/api/fs/restore", { paths }),
+  deleteTrashed: (paths: string[]) => json("POST", "/api/fs/trash/delete", { paths }),
   emptyTrash: () => json("POST", "/api/fs/trash/empty", {}),
   trashInfo: () => json<{ path: string; count: number }>("GET", "/api/fs/trash"),
   /** how many items each folder in path holds */

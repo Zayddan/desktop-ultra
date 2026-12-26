@@ -471,7 +471,7 @@ function ctrProblem(c: Container) {
   if (c.state === "dead") return t("widgets.state.dead");
   if (c.state === "restarting") return t("widgets.state.restarting");
   if (c.health === "unhealthy") return t("widgets.state.unhealthy");
-  if (c.state === "exited" && !/^Exited \(0\)/.test(c.status)) return t("widgets.state.failed");
+  if (c.failed) return t("widgets.state.failed");
   return "";
 }
 
