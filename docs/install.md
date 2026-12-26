@@ -477,8 +477,9 @@ server. It can also offer itself in **Open With** for some file types.
   It has no access to the session, the API or the desktop. It goes through an
   SDK (`du-app.js`), and the desktop checks every call against the permissions
   declared in its `manifest.json`.
-- **Before installing**, you see the list of those permissions. An app with a
-  server program (the `backend` permission) runs it with the user's rights.
+- **Before installing**, you see the list of those permissions. A program an
+  app brings (the `backend` permission) is kept to its own data, unless the app
+  asks for the whole account (`account`).
 - **Where they go.** In `~/.local/share/desktop-ultra/apps`. An app placed by
   root in `/usr/local/share/desktop-ultra/apps` is seen by every account.
 - **Where they come from:**

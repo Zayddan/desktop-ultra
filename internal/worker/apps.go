@@ -710,7 +710,7 @@ const appSDK = `// Desktop Ultra app SDK: talks to the desktop through postMessa
       const p = pending.get(m.reply);
       if (!p) return;
       pending.delete(m.reply);
-      m.error ? p.reject(new Error(m.error)) : p.resolve(m.result);
+      "error" in m ? p.reject(Object.assign(new Error(m.error), m.code ? { code: m.code } : {})) : p.resolve(m.result);
     } else if (m.event) {
       (handlers[m.event] || []).forEach((f) => f(m.data));
     }

@@ -288,7 +288,7 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
       from the previous version included
 - [x] Everything reachable with the keyboard and readable by a screen reader
 - [ ] A security review by someone outside the project
-- [ ] The app API settled, with what 1.0 will keep
+- [x] The app API settled, with what 1.0 will keep
 
 ### 1.0: Stable
 

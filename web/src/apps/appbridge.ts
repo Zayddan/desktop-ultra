@@ -21,15 +21,23 @@ export interface BridgeContext {
   widget?: () => { id: string; size: string };
 }
 
+/** code: what an app may rely on, see "Errors" in docs/apps.md */
+class BridgeError extends Error {
+  constructor(public code: "no_permission" | "not_saved" | "invalid" | "unavailable", message: string) {
+    super(message);
+  }
+}
+const invalid = (message: string) => new BridgeError("invalid", message);
+
 const str = (v: unknown, max = 4096) => {
-  if (typeof v !== "string" || v.length > max) throw new Error("invalid argument");
+  if (typeof v !== "string" || v.length > max) throw invalid("invalid argument");
   return v;
 };
 const absPath = (v: unknown) => {
   const p = str(v);
-  if (!p.startsWith("/")) throw new Error("paths must be absolute");
+  if (!p.startsWith("/")) throw invalid("paths must be absolute");
   // no "." or ".." (access checks compare paths as written)
-  if (p.split("/").slice(1).some((seg, i, all) => seg === "." || seg === ".." || (seg === "" && i < all.length - 1))) throw new Error("use a plain absolute path, without . or ..");
+  if (p.split("/").slice(1).some((seg, i, all) => seg === "." || seg === ".." || (seg === "" && i < all.length - 1))) throw invalid("use a plain absolute path, without . or ..");
   return p.length > 1 ? p.replace(/\/$/, "") : p;
 };
 
@@ -37,9 +45,9 @@ const absPath = (v: unknown) => {
 export const backendURL = (id: string, raw: unknown) => {
   const path = str(raw, 2000).replace(/^\/+/, "");
   const base = `/api/apps/${encodeURIComponent(id)}/backend/`;
-  if (/(^|\/)(\.|%2e){1,2}(\/|\?|#|$)|%2f|%5c|\\/i.test(path)) throw new Error("invalid backend path");
+  if (/(^|\/)(\.|%2e){1,2}(\/|\?|#|$)|%2f|%5c|\\/i.test(path)) throw invalid("invalid backend path");
   const url = new URL(base + path, location.origin);
-  if (url.origin !== location.origin || !url.pathname.startsWith(base)) throw new Error("invalid backend path");
+  if (url.origin !== location.origin || !url.pathname.startsWith(base)) throw invalid("invalid backend path");
   return url.pathname + url.search;
 };
 
@@ -74,16 +82,16 @@ interface MenuSpec {
 const RESERVED_MENUS = new Set(["window", "help"]);
 
 function itemSpecs(v: unknown, depth: number): ItemSpec[] {
-  if (!Array.isArray(v) || v.length > 60) throw new Error("menus: items is a list of at most 60");
+  if (!Array.isArray(v) || v.length > 60) throw invalid("menus: items is a list of at most 60");
   return v.map((it): ItemSpec => {
     if (it === "-") return "-";
-    if (!it || typeof it !== "object") throw new Error('menus: an item is "-" or { id, label }');
+    if (!it || typeof it !== "object") throw invalid('menus: an item is "-" or { id, label }');
     const o = it as Record<string, unknown>;
     const label = str(o.label, 60).trim();
-    if (!label) throw new Error("menus: every item needs a label");
+    if (!label) throw invalid("menus: every item needs a label");
     const sub = o.items !== undefined;
-    if (sub && depth > 0) throw new Error("menus: submenus can't have submenus");
-    if (!sub && (typeof o.id !== "string" || !o.id || o.id.length > 100)) throw new Error(`menus: "${label}" needs an id`);
+    if (sub && depth > 0) throw invalid("menus: submenus can't have submenus");
+    if (!sub && (typeof o.id !== "string" || !o.id || o.id.length > 100)) throw invalid(`menus: "${label}" needs an id`);
     return {
       id: sub ? undefined : (o.id as string),
       label,
@@ -96,12 +104,12 @@ function itemSpecs(v: unknown, depth: number): ItemSpec[] {
 }
 
 function menuSpecs(v: unknown): MenuSpec[] {
-  if (!Array.isArray(v) || v.length > 8) throw new Error("menus: a list of at most 8 menus");
+  if (!Array.isArray(v) || v.length > 8) throw invalid("menus: a list of at most 8 menus");
   return v.map((m) => {
-    if (!m || typeof m !== "object") throw new Error("menus: a menu is { label, items }");
+    if (!m || typeof m !== "object") throw invalid("menus: a menu is { label, items }");
     const label = str((m as Record<string, unknown>).label, 30).trim();
-    if (!label) throw new Error("menus: every menu needs a label");
-    if (RESERVED_MENUS.has(label.toLowerCase()) || [t("menus.window"), t("menus.help")].some((r) => r.toLowerCase() === label.toLowerCase())) throw new Error(`menus: the ${label} menu belongs to the desktop`);
+    if (!label) throw invalid("menus: every menu needs a label");
+    if (RESERVED_MENUS.has(label.toLowerCase()) || [t("menus.window"), t("menus.help")].some((r) => r.toLowerCase() === label.toLowerCase())) throw invalid(`menus: the ${label} menu belongs to the desktop`);
     return { label, items: itemSpecs((m as Record<string, unknown>).items, 0) };
   });
 }
@@ -117,7 +125,7 @@ function toMenuItems(items: ItemSpec[], click: (id: string) => void): MenuItem[]
 /** versions: what this frame last read or wrote, by path; menus: the window's menus, set by menus.set */
 async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record<string, unknown>, versions: Map<string, string>, setMenus: (m: MenuSpec[] | null) => void): Promise<unknown> {
   const need = (perm: string) => {
-    if (!pl.permissions?.includes(perm)) throw new Error(`permission "${perm}" not declared in manifest.json`);
+    if (!pl.permissions?.includes(perm)) throw new BridgeError("no_permission", `permission "${perm}" not declared in manifest.json`);
   };
   /** fs.read / fs.write, or the user picked this path for the app */
   const allowed = async (path: string, write: boolean) => {
@@ -132,13 +140,13 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
       g.real ??= await realOf(g.path);
       if (covers(g.real, g.tree, real)) return;
     }
-    throw new Error(`${path} is a link to ${real}, outside what you chose for ${pl.name}`);
+    throw new BridgeError("no_permission", `${path} is a link to ${real}, outside what you chose for ${pl.name}`);
   };
   const title = (fallback: string) => (typeof p.title === "string" && p.title ? str(p.title, 200) : fallback);
   const file = () => ctx.win?.file?.();
   const startDir = () => (typeof p.directory === "string" && p.directory ? absPath(p.directory) : undefined);
   const inWindow = () => {
-    if (!ctx.win) throw new Error(`${method} is only available in the app's window`);
+    if (!ctx.win) throw new BridgeError("unavailable", `${method} is only available in the app's window`);
     return ctx.win;
   };
   switch (method) {
@@ -164,7 +172,7 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
       return null;
     }
     case "widget.info":
-      if (!ctx.widget) throw new Error("widget.info is only available in a widget");
+      if (!ctx.widget) throw new BridgeError("unavailable", "widget.info is only available in a widget");
       return ctx.widget();
     case "fs.list": {
       const path = absPath(p.path);
@@ -196,7 +204,7 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
           return r.entry;
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 412)) throw e;
-          if (!(await confirmOverwrite(path, e.code, { by: pl.name }))) throw new Error(`not saved: ${e.message}`);
+          if (!(await confirmOverwrite(path, e.code, { by: pl.name }))) throw new BridgeError("not_saved", `not saved: ${e.message}`);
           expect = undefined;
         }
       }
@@ -247,7 +255,7 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
       need("backend");
       const url = backendURL(pl.id, p.path);
       const m = typeof p.method === "string" ? p.method.toUpperCase() : "GET";
-      if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(m)) throw new Error("invalid method");
+      if (!["GET", "POST", "PUT", "PATCH", "DELETE"].includes(m)) throw invalid("invalid method");
       const headers: Record<string, string> = { "X-Desktop-Ultra": "1" };
       if (typeof p.contentType === "string") headers["Content-Type"] = p.contentType;
       // a redirect from the backend would carry the session elsewhere in the API
@@ -261,7 +269,7 @@ async function handle(ctx: BridgeContext, pl: AppInfo, method: string, p: Record
       return { status: res.status, contentType: res.headers.get("Content-Type") ?? "", body: await res.text() };
     }
   }
-  throw new Error(`unknown method ${method}`);
+  throw new BridgeError("unavailable", `unknown method ${method}`);
 }
 
 /** Post an event or reply to the frame (opaque origin: "*" is the only target). */
@@ -293,7 +301,7 @@ export function connectFrame(frame: () => HTMLIFrameElement | undefined, ctx: Br
       const result = await handle(ctx, pl, m.method, m.params && typeof m.params === "object" ? m.params : {}, versions, setMenus);
       postToFrame(f, { du: 1, reply: m.id, result });
     } catch (err) {
-      postToFrame(f, { du: 1, reply: m.id, error: err instanceof ApiError || err instanceof Error ? err.message : String(err) });
+      postToFrame(f, { du: 1, reply: m.id, error: err instanceof Error ? err.message : String(err), code: err instanceof ApiError || err instanceof BridgeError ? err.code : undefined });
     }
   };
   window.addEventListener("message", onMessage);
