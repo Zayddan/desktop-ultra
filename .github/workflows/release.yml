@@ -46,6 +46,9 @@ jobs:
           mkdir check && tar -xzf desktop-ultra-linux-amd64.tar.gz -C check
           docker run --rm -v "$PWD/check:/r:ro" almalinux:8 /r/desktop-ultra -version
 
+      - name: Install, update and use it on each distribution
+        run: bash scripts/test-distros.sh check
+
       # A draft: it is signed and published from the maintainer's machine
       # (scripts/sign-release.sh), so the signing key never reaches GitHub.
       - name: Draft the release
