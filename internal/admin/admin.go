@@ -484,6 +484,21 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		name := sysmgr.TimerName(ctx, a.ID)
 		did(ctx, act.code, A{"name": name}, "%s the task %s", act.verb, name)
 		return nil, act.do(ctx, a.ID)
+	case "trash-delete":
+		var a struct {
+			Dir   string
+			Names []string
+		}
+		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Dir) || len(a.Names) == 0 {
+			return nil, errors.New("bad arguments")
+		}
+		owner, _ := strconv.ParseUint(os.Getenv("SUDO_UID"), 10, 32) // unset: already root
+		names := strings.Join(a.Names[:min(3, len(a.Names))], ", ")
+		if len(a.Names) > 3 {
+			names += "…"
+		}
+		did(ctx, "trash_delete", A{"names": names}, "Deleted from the Trash: %s", names)
+		return nil, sysmgr.DeleteTrashed(a.Dir, uint32(owner), a.Names)
 	case "usage":
 		var a struct{ Path string }
 		if err := json.Unmarshal(args, &a); err != nil || !filepath.IsAbs(a.Path) {

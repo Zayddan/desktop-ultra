@@ -1574,7 +1574,8 @@
     "unit_created": "Created {unit}",
     "unit_edited": "Edited {unit}",
     "unit_deleted": "Deleted {unit}",
-    "container_rollback": "Put container {name} back to its previous version"
+    "container_rollback": "Put container {name} back to its previous version",
+    "trash_delete": "Deleted from the Trash: {names}"
   },
   "network": {
     "ethernet": "Ethernet",

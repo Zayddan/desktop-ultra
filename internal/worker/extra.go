@@ -107,16 +107,80 @@ func readTrashInfo(p string) (string, error) {
 	return "", errors.New("no Path in " + p)
 }
 
+// fsTrashDelete deletes trashed items (given by their path in Trash/files).
+func (h *handler) fsTrashDelete(w http.ResponseWriter, r *http.Request) {
+	var req batchReq
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, err)
+		return
+	}
+	files, _ := h.trashDirs()
+	var names []string
+	for _, p := range req.Paths {
+		src, err := absPath(p)
+		if err != nil {
+			writeErr(w, err)
+			return
+		}
+		if filepath.Dir(src) != files {
+			writeErr(w, badCode("not_in_trash", "not in the Trash: "+src, "path", src))
+			return
+		}
+		names = append(names, filepath.Base(src))
+	}
+	h.deleteTrashed(w, r, names)
+}
+
 func (h *handler) fsTrashEmpty(w http.ResponseWriter, r *http.Request) {
 	files, info := h.trashDirs()
-	var errs []string
-	for _, dir := range []string{files, info} {
-		des, _ := os.ReadDir(dir)
-		for _, de := range des {
-			if err := os.RemoveAll(filepath.Join(dir, de.Name())); err != nil {
-				errs = append(errs, cleanErr(err))
-			}
+	var names []string
+	des, _ := os.ReadDir(files)
+	for _, de := range des {
+		names = append(names, de.Name())
+	}
+	// what is left of items deleted by other means
+	des, _ = os.ReadDir(info)
+	for _, de := range des {
+		name := strings.TrimSuffix(de.Name(), ".trashinfo")
+		if _, err := os.Lstat(filepath.Join(files, name)); errors.Is(err, fs.ErrNotExist) {
+			os.Remove(filepath.Join(info, de.Name()))
 		}
+	}
+	h.deleteTrashed(w, r, names)
+}
+
+// deleteTrashed deletes what the account can, then the rest with
+// administrative access: a folder in the Trash may hold files of root or of
+// a container. An item already gone is not an error, as the page asks again
+// for the same ones once access is unlocked.
+func (h *handler) deleteTrashed(w http.ResponseWriter, r *http.Request, names []string) {
+	files, info := h.trashDirs()
+	var errs, denied []string
+	for _, name := range names {
+		err := os.RemoveAll(filepath.Join(files, name))
+		switch {
+		case errors.Is(err, fs.ErrPermission):
+			denied = append(denied, name)
+		case err != nil:
+			errs = append(errs, cleanErr(err))
+		}
+	}
+	var adminErr error
+	if len(denied) > 0 {
+		adminErr = h.adminCall(r.Context(), "trash-delete", map[string]any{"dir": files, "names": denied}, nil)
+	}
+	for _, name := range names {
+		// kept with an item that is still there, to put it back
+		if _, err := os.Lstat(filepath.Join(files, name)); errors.Is(err, fs.ErrNotExist) {
+			os.Remove(filepath.Join(info, name+".trashinfo"))
+		}
+	}
+	if errors.Is(adminErr, errAdminRequired) {
+		writeErr(w, adminErr)
+		return
+	}
+	if adminErr != nil {
+		errs = append(errs, cleanErr(adminErr))
 	}
 	if len(errs) > 0 {
 		writeJSON(w, http.StatusMultiStatus, map[string]any{"error": strings.Join(errs, "\n")})
