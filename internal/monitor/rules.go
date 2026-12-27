@@ -53,18 +53,35 @@ func DefaultRules() Rules {
 	}
 }
 
+func validThreshold(n int) bool { return n >= 50 && n <= 99 }
+func validMinutes(n int) bool   { return n >= 1 && n <= 120 }
+
 func (r Rules) Validate() error {
 	for name, x := range map[string]Rule{"CPU": r.CPU, "memory": r.Memory, "temperature": r.Temp, "disk": r.Disk} {
-		if x.Threshold < 50 || x.Threshold > 99 {
+		if !validThreshold(x.Threshold) {
 			return fmt.Errorf("%s: a threshold between 50 and 99", name)
 		}
 	}
 	for name, x := range map[string]Rule{"CPU": r.CPU, "memory": r.Memory, "temperature": r.Temp} {
-		if x.Minutes < 1 || x.Minutes > 120 {
+		if !validMinutes(x.Minutes) {
 			return fmt.Errorf("%s: between 1 and 120 minutes", name)
 		}
 	}
 	return nil
+}
+
+// orDefaults replaces the values that aren't valid, and only those.
+func (r Rules) orDefaults() Rules {
+	def := DefaultRules()
+	for _, x := range []struct{ rule, def *Rule }{{&r.CPU, &def.CPU}, {&r.Memory, &def.Memory}, {&r.Temp, &def.Temp}, {&r.Disk, &def.Disk}} {
+		if !validThreshold(x.rule.Threshold) {
+			x.rule.Threshold = x.def.Threshold
+		}
+		if x.def.Minutes != 0 && !validMinutes(x.rule.Minutes) {
+			x.rule.Minutes = x.def.Minutes
+		}
+	}
+	return r
 }
 
 // rule is the one an alert comes from, by the start of its ID.
@@ -126,9 +143,7 @@ func LoadFile(path string) (File, error) {
 	if err := json.Unmarshal(b, &f); err != nil {
 		return File{Rules: DefaultRules()}, fmt.Errorf("%s: %w", path, err)
 	}
-	if f.Rules.Validate() != nil {
-		f.Rules = DefaultRules()
-	}
+	f.Rules = f.Rules.orDefaults()
 	return f, nil
 }
 

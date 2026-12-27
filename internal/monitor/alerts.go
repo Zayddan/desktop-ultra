@@ -167,7 +167,9 @@ func (w *Watcher) reload() bool {
 	w.fileMod = mod
 	f, lerr := LoadFile(w.path)
 	if lerr != nil {
+		// a slip in the file doesn't stop the alerts already set up
 		log.Printf("alerts: %v", lerr)
+		return false
 	}
 	changed := f.Webhook != w.hook || f.Rules != w.rules
 	w.hook, w.rules = f.Webhook, f.Rules
