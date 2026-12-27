@@ -475,7 +475,10 @@ func CopyTree(src, dst string) error {
 		}
 		switch {
 		case info.IsDir():
-			return os.MkdirAll(target, 0o755)
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
+			return os.Chmod(target, 0o755) // umask
 		case info.Mode().IsRegular():
 			if files++; files > MaxFiles {
 				return errors.New("too many files")

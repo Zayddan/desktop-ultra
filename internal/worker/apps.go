@@ -35,6 +35,8 @@ type appState struct {
 	stageDir string               // private folder for downloads being reviewed
 	stages   map[string]stagedApp // by stage id
 	backends map[string]*appBackend
+	starting map[string]*sync.Mutex // by app id: one start at a time
+	closed   int                    // times everything was stopped
 
 	catMu    sync.Mutex
 	catalog  []byte
@@ -57,13 +59,14 @@ type stagedApp struct {
 }
 
 func newAppState() *appState {
-	return &appState{stages: map[string]stagedApp{}, backends: map[string]*appBackend{}, catIcons: map[string]catIcon{}}
+	return &appState{stages: map[string]stagedApp{}, backends: map[string]*appBackend{}, starting: map[string]*sync.Mutex{}, catIcons: map[string]catIcon{}}
 }
 
 func (p *appState) close() {
 	p.mu.Lock()
 	bs := p.backends
 	p.backends = map[string]*appBackend{}
+	p.closed++
 	dir := p.stageDir
 	p.stageDir = ""
 	p.mu.Unlock()
@@ -76,6 +79,7 @@ func (p *appState) close() {
 }
 
 func (p *appState) stopBackend(id string) {
+	defer p.lockStart(id)()
 	p.mu.Lock()
 	b := p.backends[id]
 	delete(p.backends, id)
@@ -83,6 +87,18 @@ func (p *appState) stopBackend(id string) {
 	if b != nil {
 		b.stop()
 	}
+}
+
+func (p *appState) lockStart(id string) (unlock func()) {
+	p.mu.Lock()
+	m := p.starting[id]
+	if m == nil {
+		m = &sync.Mutex{}
+		p.starting[id] = m
+	}
+	p.mu.Unlock()
+	m.Lock()
+	return m.Unlock
 }
 
 type appInfo struct {
@@ -321,7 +337,15 @@ func (h *handler) fetchCatalog(ctx context.Context, url string, refresh bool) ([
 	return body, nil
 }
 
-var httpClient = &http.Client{Timeout: 5 * time.Minute}
+var httpClient = &http.Client{Timeout: 5 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	if req.URL.Scheme != "https" {
+		return errors.New("sent to an address that isn't https://")
+	}
+	if len(via) >= 10 {
+		return errors.New("too many redirects")
+	}
+	return nil
+}}
 
 func download(ctx context.Context, url string, limit int64) ([]byte, error) {
 	if !strings.HasPrefix(url, "https://") {
@@ -525,7 +549,6 @@ func (h *handler) appRemove(w http.ResponseWriter, r *http.Request) {
 
 type appBackend struct {
 	cmd   *exec.Cmd
-	dir   string
 	done  chan struct{}
 	out   *tailBuffer
 	proxy *httputil.ReverseProxy
@@ -550,15 +573,29 @@ func (b *appBackend) stop() {
 			<-b.done
 		}
 	}
-	os.RemoveAll(b.dir)
 }
 
 func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend, error) {
 	ps := h.apps
+	defer ps.lockStart(p.ID)()
 	ps.mu.Lock()
-	defer ps.mu.Unlock()
-	if b := ps.backends[p.ID]; b != nil && b.alive() {
+	b, closed := ps.backends[p.ID], ps.closed
+	ps.mu.Unlock()
+	if b != nil && b.alive() {
 		return b, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// false when everything was stopped meanwhile
+	keep := func(b *appBackend) bool {
+		ps.mu.Lock()
+		defer ps.mu.Unlock()
+		if ps.closed != closed {
+			return false
+		}
+		ps.backends[p.ID] = b
+		return true
 	}
 	dir, err := os.MkdirTemp("", "desktop-ultra-app-") // 0700
 	if err != nil {
@@ -603,12 +640,17 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 	out := &tailBuffer{max: 64 << 10}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = codeSysProcAttr()
+	cmd.WaitDelay = waitDelay
 	if err := cmd.Start(); err != nil {
 		os.RemoveAll(dir)
 		return nil, fmt.Errorf("could not start the app's program: %w", err)
 	}
-	b := &appBackend{cmd: cmd, dir: dir, done: make(chan struct{}), out: out}
-	go func() { cmd.Wait(); close(b.done) }()
+	b = &appBackend{cmd: cmd, done: make(chan struct{}), out: out}
+	go func() {
+		cmd.Wait()
+		os.RemoveAll(dir)
+		close(b.done)
+	}()
 	b.proxy = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "http", "app", "app"
@@ -630,13 +672,15 @@ func (h *handler) backendFor(ctx context.Context, p apps.Installed) (*appBackend
 	for {
 		if c, err := net.DialTimeout("unix", sock, time.Second); err == nil {
 			c.Close()
-			ps.backends[p.ID] = b
+			if !keep(b) {
+				b.stop()
+				return nil, errors.New("the session is closing")
+			}
 			return b, nil
 		}
 		select {
 		case <-b.done:
-			os.RemoveAll(dir)
-			ps.backends[p.ID] = b // for its log
+			keep(b) // for its log
 			return nil, fmt.Errorf("the app's program stopped: %s", lastLines(out.String(), 5))
 		case <-ctx.Done():
 			b.stop()
