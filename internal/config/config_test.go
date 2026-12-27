@@ -81,3 +81,16 @@ func TestApplyConfirmRevert(t *testing.T) {
 		t.Fatal("invalid settings applied")
 	}
 }
+
+// a change that can't be marked as pending would never come back by itself
+func TestApplyMarksFirst(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(path, []byte(`{"listen":":8443"}`), 0o644)
+	os.MkdirAll(filepath.Join(path+".pending", "x"), 0o755) // can't be replaced by a file
+	if Apply(path, Settings{Listen: ":9000"}, "ada") == nil {
+		t.Fatal("applied without its mark")
+	}
+	if s, _ := Load(path); s.Listen != ":8443" {
+		t.Fatalf("settings changed to %q", s.Listen)
+	}
+}

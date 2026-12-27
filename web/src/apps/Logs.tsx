@@ -11,6 +11,7 @@ import { editMenu, useMenus } from "../wm/menus";
 import type { WinState } from "../wm/store";
 import { launch } from "./registry";
 import { hasText, locale, t } from "../i18n";
+import { timeFormat } from "../clock";
 
 type View = "journal" | "signins" | "actions";
 
@@ -20,9 +21,9 @@ const VIEWS: { id: View; label: string }[] = [
   { id: "actions", label: t("logs.actions") },
 ];
 
-const timeFmt = new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit", hour12: false });
+const timeFmt = timeFormat({ hour: "2-digit", minute: "2-digit" });
 const dayFmt = new Intl.DateTimeFormat(locale(), { weekday: "long", month: "long", day: "numeric" });
-const shortFmt = new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const shortFmt = timeFormat({ month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
 function dayLabel(ms: number) {
   const d = new Date(ms);
@@ -242,7 +243,7 @@ export default function Logs(props: { win: WinState }) {
             </Toolbar>
             <Locked unlock={unlock}>
               <Show when={sshError()}>
-                <p class="sec-note">SSH sign-ins can't be read: {sshError()}</p>
+                <p class="sec-note">{t("logs.sshUnreadable", { error: sshError() })}</p>
               </Show>
               <Show
                 when={refused()}

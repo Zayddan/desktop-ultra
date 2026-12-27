@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"desktop-ultra/internal/safefile"
 )
 
 // Task is something the server runs on a schedule: a task made here (a
@@ -360,11 +362,7 @@ func taskFiles(id string) (timer, service string) {
 }
 
 func writeUnit(path, text string) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return safefile.Write(path, []byte(text), 0o644)
 }
 
 // SaveTask creates or changes a task, and returns its ID. Needs root.

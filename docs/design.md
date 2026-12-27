@@ -97,6 +97,8 @@ its own menus, then Window and Help. Every app gives its menus with
 - The menu bar adds Close Window (to File) and Enter Full Screen (to View) when
   an app doesn't have them.
 - Show a shortcut (`hint`) only when the key really works in the app.
+  Write it `keys("Ctrl S")` (`ui/keys.ts`), which shows ⌘S on a Mac. Give the
+  Mac's keys when they aren't the same: `keys("Delete", "⌘⌫")`.
 
 ## Keyboard and screen readers
 
@@ -104,7 +106,7 @@ Everything a pointer can do, the keyboard can too. The pieces in `ui/` do most
 of it; the rest is up to each app:
 
 - F6 goes from the window in front to the menu bar, the Dock and the desktop,
-  Shift F6 back. In a terminal, which keeps its keys, it's Ctrl F6.
+  Shift F6 back. In a terminal, which keeps its keys, it's Ctrl F6 (⌘F6 on a Mac).
 - A list is one stop for Tab, and the arrows move in it. Put `data-focus-first`
   on the app's main list: that is where the focus lands when it opens. Rows of
   a table take `data-row` and `rowKeys` (`ui/focus.ts`).

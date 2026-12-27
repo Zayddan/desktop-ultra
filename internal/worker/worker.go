@@ -234,10 +234,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 // writeErr sends the error in English, with a code the interface
 // translates ("errors.<code>" in web/src/locales) when it has one.
-func writeErr(w http.ResponseWriter, err error) {
-	status := http.StatusInternalServerError
-	code := ""
-	var args map[string]any
+// errCode is what the page needs to say err in its own words.
+func errCode(err error) (status int, code string, args map[string]any) {
+	status = http.StatusInternalServerError
 	var he httpError
 	switch {
 	case errors.As(err, &he):
@@ -258,6 +257,11 @@ func writeErr(w http.ResponseWriter, err error) {
 			args = map[string]any{"path": p}
 		}
 	}
+	return status, code, args
+}
+
+func writeErr(w http.ResponseWriter, err error) {
+	status, code, args := errCode(err)
 	body := map[string]any{"error": cleanErr(err)}
 	if code != "" {
 		body["code"] = code

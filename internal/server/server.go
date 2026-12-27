@@ -196,6 +196,11 @@ func Run(cfg Config) error {
 			return err
 		}
 		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+		if cfg.TLSCert != "" {
+			files := &certFiles{certFile: cfg.TLSCert, keyFile: cfg.TLSKey, cert: &cert}
+			files.stamp = fileStamp(cfg.TLSCert) + fileStamp(cfg.TLSKey)
+			srv.TLSConfig = &tls.Config{GetCertificate: files.get, MinVersion: tls.VersionTLS12}
+		}
 		ln = tls.NewListener(ln, srv.TLSConfig)
 	}
 	log.Printf("desktop-ultra %s listening on %s://%s", cfg.Version, scheme, displayAddr(cfg.Listen))
@@ -275,11 +280,13 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := s.clientIP(r)
 	start := time.Now()
-	if wait := s.limiter.blocked(ip, req.Username); wait > 0 {
+	wait, done := s.limiter.begin(ip, req.Username)
+	if wait > 0 {
 		w.Header().Set("Retry-After", itoa(int(wait.Seconds())+1))
 		tooMany(w, wait)
 		return
 	}
+	defer done()
 
 	fail := func(reason string) {
 		log.Printf("login failed for %q from %s: %s", req.Username, ip, reason)
@@ -289,6 +296,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		}
 		s.audit(e)
 		s.limiter.fail(ip, req.Username)
+		done()
 		time.Sleep(time.Until(start.Add(failTime)))
 		apiErr(w, http.StatusUnauthorized, "bad_credentials", "incorrect username or password")
 	}

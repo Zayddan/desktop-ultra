@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -67,6 +68,8 @@ type Watcher struct {
 	updatesAt  time.Time
 	images     map[string]imageCheck
 	heat       heatWatch
+	// what the last check couldn't look at: an alert ID, or a kind ("disk:")
+	missed []string
 
 	// what the webhook was told, so a restart doesn't tell it again
 	sent sentState
@@ -164,7 +167,9 @@ func (w *Watcher) reload() bool {
 	w.fileMod = mod
 	f, lerr := LoadFile(w.path)
 	if lerr != nil {
+		// a slip in the file doesn't stop the alerts already set up
 		log.Printf("alerts: %v", lerr)
+		return false
 	}
 	changed := f.Webhook != w.hook || f.Rules != w.rules
 	w.hook, w.rules = f.Webhook, f.Rules
@@ -172,27 +177,42 @@ func (w *Watcher) reload() bool {
 	return changed
 }
 
-func (w *Watcher) check(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+func (w *Watcher) check(parent context.Context) {
+	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
 	defer cancel()
 	w.mu.Lock()
-	rules := w.rules
+	rules, before := w.rules, w.current
 	firing := map[string]bool{}
-	for _, a := range w.current {
+	for _, a := range before {
 		firing[a.ID] = true
 	}
 	w.mu.Unlock()
 
 	var next []Alert
 	now := time.Now()
+	// no answer isn't good news: what was wrong still is
+	w.missed = nil
+	miss := func(what string) {
+		w.missed = append(w.missed, what)
+		for _, a := range before {
+			found := slices.ContainsFunc(next, func(n Alert) bool { return n.ID == a.ID })
+			if !found && covers(what, a.ID) && rules.rule(a.ID).On {
+				next = append(next, a)
+			}
+		}
+	}
 	if rules.CPU.On {
-		if a, ok := w.sustained("cpu", "cpu", "cpu_high", "CPU at %d%% for %d minutes", rules.CPU, 100, firing["cpu"], now); ok {
+		if a, ok, known := w.sustained("cpu", "cpu", "cpu_high", "CPU at %d%% for %d minutes", rules.CPU, 100, firing["cpu"], now); ok {
 			next = append(next, a)
+		} else if !known {
+			miss("cpu")
 		}
 	}
 	if rules.Memory.On {
-		if a, ok := w.sustained("mem", "memory", "memory_high", "Memory %d%% used for %d minutes", rules.Memory, float64(sysmgr.ReadCounters().MemTotal), firing["memory"], now); ok {
+		if a, ok, known := w.sustained("mem", "memory", "memory_high", "Memory %d%% used for %d minutes", rules.Memory, float64(sysmgr.ReadCounters().MemTotal), firing["memory"], now); ok {
 			next = append(next, a)
+		} else if !known {
+			miss("memory")
 		}
 	}
 	if rules.Temp.On {
@@ -203,6 +223,13 @@ func (w *Watcher) check(ctx context.Context) {
 	if rules.Disk.On {
 		if fss, err := sysmgr.Filesystems(); err == nil {
 			next = append(next, diskAlerts(fss, rules.Disk.Threshold)...)
+			for _, f := range fss {
+				if f.Offline {
+					miss("disk:" + f.Mount)
+				}
+			}
+		} else {
+			miss("disk:")
 		}
 	}
 	if rules.Drives.On && w.drives != nil {
@@ -219,19 +246,34 @@ func (w *Watcher) check(ctx context.Context) {
 					next = append(next, a)
 				}
 			}
+		} else {
+			miss("service:")
+			miss("task:")
 		}
 	}
 	if rules.Containers.On || rules.Images.On {
 		if list, ok := listContainers(ctx); ok {
 			if rules.Containers.On {
 				next = append(next, containerAlerts(list)...)
+				for _, c := range list {
+					if c.unread {
+						miss("container:" + c.name())
+					}
+				}
 			}
 			if rules.Images.On {
-				next = append(next, w.imageAlerts(ctx, list)...)
+				next = append(next, w.imageAlerts(ctx, list, miss)...)
 			}
+		} else {
+			miss("container:")
+			miss("image:")
 		}
 	}
-	for _, a := range w.updateAlerts(ctx) {
+	updates, known := w.updateAlerts(ctx)
+	if !known {
+		miss("updates:")
+	}
+	for _, a := range updates {
 		if rules.rule(a.ID).On {
 			next = append(next, a)
 		}
@@ -239,20 +281,29 @@ func (w *Watcher) check(ctx context.Context) {
 	w.mu.Lock()
 	w.current, w.checkedAt = next, time.Now()
 	w.mu.Unlock()
-	w.deliver(ctx)
+	// its own time: a slow check must not leave none to tell about it
+	send, stop := context.WithTimeout(parent, time.Minute)
+	defer stop()
+	w.deliver(send)
+}
+
+// covers: what is the alert ID itself, or its kind ("disk:").
+func covers(what, id string) bool {
+	return what == id || strings.HasSuffix(what, ":") && strings.HasPrefix(id, what)
 }
 
 // sustained: the average over the rule's minutes is above its threshold. Once
 // on, an alert stays until the average is 5 points below, so that a value
-// hovering around the threshold doesn't send it again and again.
-func (w *Watcher) sustained(metric, id, code, text string, r Rule, total float64, on bool, now time.Time) (Alert, bool) {
+// hovering around the threshold doesn't send it again and again. known is false
+// when too little was measured to tell.
+func (w *Watcher) sustained(metric, id, code, text string, r Rule, total float64, on bool, now time.Time) (a Alert, ok, known bool) {
 	if w.history == nil || total <= 0 {
-		return Alert{}, false
+		return Alert{}, false, false
 	}
 	avg, n := w.history.Average(metric, time.Duration(r.Minutes)*time.Minute, now)
 	// most of the window must be there: just after a start it isn't
 	if n < max(1, r.Minutes*4/5) {
-		return Alert{}, false
+		return Alert{}, false, false
 	}
 	pct := avg / total * 100
 	limit := float64(r.Threshold)
@@ -260,7 +311,7 @@ func (w *Watcher) sustained(metric, id, code, text string, r Rule, total float64
 		limit -= 5
 	}
 	if pct < limit {
-		return Alert{}, false
+		return Alert{}, false, true
 	}
 	return Alert{
 		ID:       id,
@@ -269,7 +320,7 @@ func (w *Watcher) sustained(metric, id, code, text string, r Rule, total float64
 		Critical: pct >= 98,
 		Code:     code,
 		Args:     map[string]any{"pct": int(pct), "minutes": r.Minutes},
-	}, true
+	}, true, true
 }
 
 // serviceAlerts: the failed services; one that belongs to a scheduled task is
@@ -314,8 +365,8 @@ func diskAlerts(fss []sysmgr.Filesystem, threshold int) []Alert {
 }
 
 // updateAlerts reads the package lists again only once they changed (a
-// refresh, an install) or every few hours: it takes a second or two.
-func (w *Watcher) updateAlerts(ctx context.Context) []Alert {
+// refresh, an install) or every few hours: it takes a second or two. False when they were never read.
+func (w *Watcher) updateAlerts(ctx context.Context) ([]Alert, bool) {
 	key := ""
 	for _, p := range []string{"/var/lib/dpkg/status", "/var/lib/apt/lists", "/var/lib/rpm", "/var/cache/dnf", "/run/reboot-required"} {
 		if st, err := os.Stat(p); err == nil {
@@ -323,11 +374,11 @@ func (w *Watcher) updateAlerts(ctx context.Context) []Alert {
 		}
 	}
 	if key == w.updatesKey && time.Since(w.updatesAt) < 6*time.Hour {
-		return w.updates
+		return w.updates, true
 	}
 	info, err := sysmgr.ListUpdates(ctx)
 	if err != nil {
-		return w.updates
+		return w.updates, !w.updatesAt.IsZero()
 	}
 	var out []Alert
 	if n := len(info.Updates); n > 0 {
@@ -354,7 +405,7 @@ func (w *Watcher) updateAlerts(ctx context.Context) []Alert {
 		out = append(out, Alert{ID: "updates:reboot", Text: "Restart the server to finish updating", App: "updates", Code: "updates_reboot"})
 	}
 	w.updates, w.updatesKey, w.updatesAt = out, key, time.Now()
-	return out
+	return out, true
 }
 
 func hookID(u string) string {
@@ -480,10 +531,16 @@ func (w *Watcher) resolved(texts []string, lang string) Message {
 }
 
 // unsure: just after a restart, an alert sent before may be missing only
-// because its problem wasn't looked at for long enough yet.
+// because its problem wasn't looked at for long enough yet, and later because
+// the last check got no answer about it.
 func (w *Watcher) unsure(id string) bool {
 	if _, hot := w.heat[id]; hot {
 		return true
+	}
+	for _, what := range w.missed {
+		if covers(what, id) {
+			return true
+		}
 	}
 	return strings.HasPrefix(id, "pool:") && w.pools != nil && !w.pools.ready()
 }

@@ -20,12 +20,13 @@ type failRecord struct {
 }
 
 type limiter struct {
-	mu   sync.Mutex
-	recs map[string]*failRecord
+	mu      sync.Mutex
+	recs    map[string]*failRecord
+	pending map[string]int // attempts being checked
 }
 
 func newLimiter() *limiter {
-	l := &limiter{recs: map[string]*failRecord{}}
+	l := &limiter{recs: map[string]*failRecord{}, pending: map[string]int{}}
 	go func() {
 		for range time.Tick(time.Minute) {
 			l.mu.Lock()
@@ -54,6 +55,39 @@ func (l *limiter) blocked(ip, user string) time.Duration {
 		}
 	}
 	return wait
+}
+
+// begin counts an attempt while its password is checked, which takes a
+// moment: guesses sent all at once would otherwise pass before the first one
+// failed. It returns how long to wait, or 0 and what ends the attempt.
+func (l *limiter) begin(ip, user string) (time.Duration, func()) {
+	if wait := l.blocked(ip, user); wait > 0 {
+		return wait, nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	ks := keys(ip, user)
+	for _, k := range ks {
+		n := l.pending[k]
+		if r := l.recs[k]; r != nil && time.Since(r.first) <= window {
+			n += r.count
+		}
+		if n >= maxFails {
+			return failTime, nil
+		}
+	}
+	for _, k := range ks {
+		l.pending[k]++
+	}
+	return 0, sync.OnceFunc(func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		for _, k := range ks {
+			if l.pending[k]--; l.pending[k] <= 0 {
+				delete(l.pending, k)
+			}
+		}
+	})
 }
 
 func (l *limiter) fail(ip, user string) {

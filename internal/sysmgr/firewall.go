@@ -124,7 +124,8 @@ func coveredWithout(rules []FwRule, skip, port int) bool {
 	return false
 }
 
-var sshPortRE = regexp.MustCompile(`(?im)^\s*Port\s+(\d+)`)
+// "Port 22", "Port=22", and the port a ListenAddress gives itself
+var sshPortRE = regexp.MustCompile(`(?im)^\s*(?:Port[\s=]+"?|ListenAddress[\s=]+"?(?:\[[^\]\n]+\]|[^\s:"]+):)(\d+)`)
 
 func portsOf(keep []KeepPort) []int {
 	var out []int

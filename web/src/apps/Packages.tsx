@@ -27,6 +27,7 @@ export default function Packages(props: { win: WinState }) {
   const [results, setResults] = createSignal<Package[] | null>(null);
   const [searching, setSearching] = createSignal(false);
   const [error, setError] = createSignal("");
+  const [searchError, setSearchError] = createSignal("");
   const [planning, setPlanning] = createSignal(""); // the package being looked at
   const [pending, setPending] = createSignal<Pending | null>(null);
 
@@ -48,6 +49,8 @@ export default function Packages(props: { win: WinState }) {
   function onQuery(q: string) {
     setQuery(q);
     clearTimeout(searchTimer);
+    searchSeq++;
+    setSearchError("");
     if (q.trim().length < 2) {
       setResults(null);
       setSearching(false);
@@ -60,11 +63,13 @@ export default function Packages(props: { win: WinState }) {
     const seq = ++searchSeq;
     try {
       const d = await api.searchPackages(q.trim());
-      if (seq === searchSeq) setResults(d.packages);
+      if (seq !== searchSeq) return;
+      setResults(d.packages);
+      setSearchError("");
     } catch (e) {
       if (seq === searchSeq) {
         setResults([]);
-        setError(errText(e));
+        setSearchError(errText(e));
       }
     } finally {
       if (seq === searchSeq) setSearching(false);
@@ -165,10 +170,10 @@ export default function Packages(props: { win: WinState }) {
         <JobCard />
       </div>
 
-      <Show when={error() && manager() !== ""}>
+      <Show when={searchError() || (error() && manager() !== "")}>
         <div class="banner banner-err">
           <IconWarning size={16} />
-          <span>{error()}</span>
+          <span>{searchError() || error()}</span>
         </div>
       </Show>
 
@@ -224,7 +229,7 @@ export default function Packages(props: { win: WinState }) {
                 </For>
               </div>
               <Show when={listed().length > SHOWN}>
-                <p class="muted pkgs-more">{listed().length - SHOWN} more: refine the search to see them.</p>
+                <p class="muted pkgs-more">{t("packages.moreResults", { n: listed().length - SHOWN })}</p>
               </Show>
             </Show>
           </Show>

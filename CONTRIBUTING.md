@@ -80,7 +80,12 @@ Then open http://localhost:5173 and sign in with **demo / demo**.
 
 Open a shell in the dev server with `docker compose exec backend bash`.
 Run the tests (vet and unit tests, on Linux with cgo) with
-`docker build --target test .`.
+`docker build --target test .`, and those of the frontend with `npm test` in
+`web/` (the frontend build runs them too).
+
+Files saved by an older version must stay readable: settings, alerts, passkeys,
+preferences. The `compat_test.go` files and `web/test/saved.test.mjs` hold what
+older versions wrote. When you change a saved format, add the old form there.
 
 What changes from one distribution to another (the installer, the packages, updating from
 the latest release, signing in, sudo, services, the journal, packages, tasks)
@@ -234,7 +239,7 @@ internal/selfupdate/   updating Desktop Ultra from GitHub releases
 internal/sysuser/      account lookup (NSS, shell)
 web/                   SolidJS 2 frontend (embedded in the binary)
 packaging/             systemd unit, PAM files, nginx/Caddy/Traefik examples (proxy/)
-docs/                  installation guide, app developer guide, design rules, logo, screenshots
+docs/                  user guide, installation guide, app developer guide, design rules, logo, screenshots
 docker/                entrypoint and systemd units of the dev container; distros/: the test of each distribution
 Dockerfile             web + Go build (cgo/PAM), release, demo, dev
 compose.yaml           dev environment (docker compose up --watch)
@@ -295,9 +300,9 @@ an app for the [catalog](https://github.com/Zayddan/desktop-ultra-apps).
 
 No new features: fixes from 0.9, then a promise.
 
-- [ ] Settings and apps made for 1.0 keep working in every 1.x
+- [x] Settings and apps made for 1.0 keep working in every 1.x
 - [ ] No known bug that loses data or locks you out
-- [ ] Guides complete: installing, updating, going back, writing an app
+- [x] Guides complete: installing, updating, going back, writing an app
 
 ### After 1.0
 

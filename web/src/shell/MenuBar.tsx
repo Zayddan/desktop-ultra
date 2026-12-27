@@ -21,7 +21,9 @@ import { openSpotlight } from "./Spotlight";
 import { openSwitcher } from "./Switcher";
 import { phone } from "../phone";
 import { customId, wallpaperClass, wallpaperName, wallpaperStyle, WALLPAPERS } from "./wallpapers";
+import { timeFormat } from "../clock";
 import { locale, t } from "../i18n";
+import { keys } from "../ui/keys";
 
 export async function logout() {
   try {
@@ -32,6 +34,8 @@ export async function logout() {
 }
 
 const dateFmt = new Intl.DateTimeFormat(locale(), { weekday: "short", month: "short", day: "numeric" });
+
+const fullFmt = timeFormat({ dateStyle: "full", timeStyle: "medium" });
 
 /** The menu bar clock, as set in Settings > Date & Time. */
 function Clock() {
@@ -56,7 +60,7 @@ function Clock() {
     return () => clearTimeout(t);
   });
   return (
-    <span class="mb-clock" title={now().toLocaleString(locale())}>
+    <span class="mb-clock" title={fullFmt.format(now())}>
       <Show when={uiPrefs.clockDate}>
         {dateFmt.format(now())}&nbsp;&nbsp;
       </Show>
@@ -133,20 +137,19 @@ function ControlCenter(props: { onClose: () => void }) {
 }
 
 const SHORTCUTS = [
-  [t("shortcuts.search"), "Ctrl Space  ·  Ctrl K"],
-  [t("shortcuts.area"), t("shortcuts.areaKeys")],
-  [t("shortcuts.menu"), "Shift F10"],
+  [t("shortcuts.search"), keys("Ctrl Space  ·  Ctrl K", "⌘K  ·  ⌥Space")],
+  [t("shortcuts.area"), t("shortcuts.areaKeys", { keys: keys("Ctrl F6") })],
+  [t("shortcuts.menu"), keys("Shift F10")],
   [t("shortcuts.open"), t("shortcuts.openKeys")],
   [t("common.rename"), "F2"],
-  [t("shortcuts.trash"), "Delete"],
-  [t("shortcuts.deleteNow"), "Shift Delete"],
-  [t("shortcuts.copyFiles"), "Ctrl C / X / V"],
-  [t("shortcuts.selectAll"), "Ctrl A"],
-  [t("shortcuts.up"), "Backspace"],
-  [t("shortcuts.backForward"), "Alt ← / Alt →"],
-  [t("shortcuts.hidden"), "Ctrl H"],
-  [t("shortcuts.save"), "Ctrl S"],
-  [t("shortcuts.dragCopy"), t("shortcuts.dragCopyKeys")],
+  [t("shortcuts.trash"), keys("Delete", "⌘⌫")],
+  [t("shortcuts.copyFiles"), keys("Ctrl C / X / V")],
+  [t("shortcuts.selectAll"), keys("Ctrl A")],
+  [t("shortcuts.up"), keys("Backspace", "⌘↑")],
+  [t("shortcuts.backForward"), keys("Alt ← / Alt →")],
+  [t("shortcuts.hidden"), keys("Ctrl H", "⌃H")],
+  [t("shortcuts.save"), keys("Ctrl S")],
+  [t("shortcuts.dragCopy"), t("shortcuts.dragCopyKeys", { key: keys("Alt", "⌥") })],
 ];
 
 export default function MenuBar() {
@@ -310,7 +313,7 @@ export default function MenuBar() {
     { label: t("menubar.settings"), action: () => launch("settings") },
     { label: t("menubar.apps"), action: () => launch("apps") },
     "separator",
-    { label: t("menubar.search"), action: openSpotlight, hint: "Ctrl Space" },
+    { label: t("menubar.search"), action: openSpotlight, hint: keys("Ctrl Space", "⌘K") },
     { label: darkMode() ? t("menubar.toLight") : t("menubar.toDark"), action: () => setTheme(darkMode() ? "light" : "dark") },
     "separator",
     ...(adminStatus().root

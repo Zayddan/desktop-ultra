@@ -38,32 +38,37 @@ var realFS = map[string]bool{
 
 var networkFS = map[string]bool{"nfs": true, "nfs4": true, "cifs": true, "smb3": true, "fuse.sshfs": true}
 
+type networkAnswer struct {
+	done chan struct{}
+	f    Filesystem
+}
+
 var (
 	askingMu sync.Mutex
-	asking   = map[string]bool{}
+	asking   = map[string]*networkAnswer{}
 )
 
 // statNetwork gives up after a moment: when the other computer is off, the
-// question can hang for minutes. It isn't asked again until it returned.
+// question can hang for minutes. It isn't asked
+// again until it returned: those who ask meanwhile wait for the same answer.
 func statNetwork(f Filesystem) Filesystem {
 	askingMu.Lock()
-	busy := asking[f.Mount]
-	asking[f.Mount] = true
-	askingMu.Unlock()
-	if busy {
-		f.Offline = true
-		return f
+	a := asking[f.Mount]
+	if a == nil {
+		a = &networkAnswer{done: make(chan struct{}), f: f}
+		asking[f.Mount] = a
+		go func() {
+			statfs(&a.f)
+			askingMu.Lock()
+			delete(asking, f.Mount)
+			askingMu.Unlock()
+			close(a.done)
+		}()
 	}
-	answer := make(chan Filesystem, 1)
-	go func(f Filesystem) {
-		statfs(&f)
-		askingMu.Lock()
-		delete(asking, f.Mount)
-		askingMu.Unlock()
-		answer <- f
-	}(f)
+	askingMu.Unlock()
 	select {
-	case f = <-answer:
+	case <-a.done:
+		f = a.f
 		f.Offline = f.Size == 0
 	case <-time.After(2 * time.Second):
 		f.Offline = true
@@ -170,7 +175,11 @@ func (f *flexStr) UnmarshalJSON(b []byte) error {
 	if string(b) == "null" {
 		return nil
 	}
-	*f = flexStr(strings.TrimSpace(strings.Trim(string(b), `"`)))
+	var s string
+	if json.Unmarshal(b, &s) != nil {
+		s = string(b) // a number
+	}
+	*f = flexStr(strings.TrimSpace(s))
 	return nil
 }
 

@@ -75,8 +75,12 @@ func (h *handler) fsCompress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	zw := zip.NewWriter(f)
+	skipped := 0
 	for _, src := range srcs {
-		if err = zipTree(zw, src, filepath.Dir(src), dst); err != nil {
+		var n int
+		n, err = zipTree(zw, src, dst, true)
+		skipped += n
+		if err != nil {
 			break
 		}
 	}
@@ -91,43 +95,68 @@ func (h *handler) fsCompress(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, makeEntry(dir, filepath.Base(dst)))
+	writeJSON(w, http.StatusOK, struct {
+		entry
+		Skipped int `json:"skipped,omitempty"`
+	}{makeEntry(dir, filepath.Base(dst)), skipped})
 }
 
-// zipTree adds root to zw, named relative to base. Links, sockets and
-// devices are left out, and so is skip (the archive being written).
-func zipTree(zw *zip.Writer, root, base, skip string) error {
-	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+// zipTree adds root to zw under its name; a link chosen on purpose stands
+// for what it leads to. It leaves out skip (the archive being written) and
+// what a zip can't hold, and counts the items it couldn't read. Links inside
+// are kept as links, or left out.
+func zipTree(zw *zip.Writer, root, skip string, links bool) (skipped int, err error) {
+	name := filepath.Base(root)
+	if root, err = filepath.EvalSymlinks(root); err != nil {
+		return 0, err
+	}
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if p == root {
 				return err
 			}
-			return nil // an unreadable item inside: keep the rest
+			skipped++ // an unreadable item inside: keep the rest
+			return nil
 		}
 		if p == skip {
 			return nil
 		}
 		info, err := d.Info()
 		if err != nil {
+			skipped++
 			return nil
 		}
-		if !d.IsDir() && !info.Mode().IsRegular() {
+		link := info.Mode()&fs.ModeSymlink != 0
+		if !d.IsDir() && !info.Mode().IsRegular() && !(link && links) {
 			return nil
 		}
 		hdr, err := zip.FileInfoHeader(info)
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(base, p)
-		hdr.Name = filepath.ToSlash(rel)
+		rel, _ := filepath.Rel(root, p)
+		hdr.Name = filepath.ToSlash(filepath.Join(name, rel))
 		if d.IsDir() {
 			hdr.Name += "/"
 			_, err = zw.CreateHeader(hdr)
 			return err
 		}
+		if link {
+			target, err := os.Readlink(p)
+			if err != nil {
+				skipped++
+				return nil
+			}
+			out, err := zw.CreateHeader(hdr)
+			if err == nil {
+				_, err = io.WriteString(out, target)
+			}
+			return err
+		}
 		hdr.Method = zip.Deflate
 		in, err := os.Open(p)
 		if err != nil {
+			skipped++
 			return nil
 		}
 		defer in.Close()
@@ -138,6 +167,7 @@ func zipTree(zw *zip.Writer, root, base, skip string) error {
 		_, err = io.Copy(out, in)
 		return err
 	})
+	return skipped, err
 }
 
 func (h *handler) fsExtract(w http.ResponseWriter, r *http.Request) {

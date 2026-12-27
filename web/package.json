@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && node scripts/check-locales.mjs && vite build && node -e \"require('fs').writeFileSync('dist/.gitkeep','')\"",
+    "build": "tsc --noEmit && node scripts/check-locales.mjs && npm test && vite build && node -e \"require('fs').writeFileSync('dist/.gitkeep','')\"",
+    "test": "node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "check:locales": "node scripts/check-locales.mjs"
   },

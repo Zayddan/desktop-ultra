@@ -192,13 +192,17 @@ func Run(ctx context.Context, dataDir, user, op string, args json.RawMessage) (a
 	return data, err
 }
 
+// Timeout is how long an operation may take.
+func Timeout(op string) time.Duration {
+	if op == "docker-pull" || op == "docker-update" {
+		return 30 * time.Minute // a big image on a slow link
+	}
+	return 2 * time.Minute
+}
+
 // Dispatch runs one operation.
 func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error) {
-	timeout := 2 * time.Minute
-	if op == "docker-pull" || op == "docker-update" {
-		timeout = 30 * time.Minute // a big image on a slow link
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(ctx, Timeout(op))
 	defer cancel()
 	switch op {
 	case "docker", "docker-pull":

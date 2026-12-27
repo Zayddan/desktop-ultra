@@ -1,6 +1,7 @@
 // Thin client for the desktop-ultra API. Every request goes to the daemon,
 // which forwards session requests to the user's worker process.
 import { hasText, pickTranslation, t, type Vars, locale } from "./i18n";
+import { timeFormat } from "./clock";
 
 export interface UserInfo {
   name: string;
@@ -915,6 +916,24 @@ async function json<T>(method: string, url: string, body?: unknown, signal?: Abo
 
 const q = (path: string) => encodeURIComponent(path);
 
+// Preferences are saved whole: saving over those that couldn't be read would
+// replace them with the defaults.
+const unreadPrefs = new Set<string>();
+
+async function getPref<T>(name: string): Promise<T> {
+  for (let wait = 300; ; wait *= 3) {
+    try {
+      const value = await json<T>("GET", `/api/prefs/${name}`);
+      unreadPrefs.delete(name);
+      return value;
+    } catch (e) {
+      unreadPrefs.add(name);
+      if (wait > 3000 || (e instanceof ApiError && e.status < 500)) throw e;
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+}
+
 export const api = {
   hello: () => json<{ dev: boolean }>("GET", "/api/hello"),
   session: () => json<SessionInfo>("GET", "/api/session"),
@@ -940,9 +959,10 @@ export const api = {
   realPath: (path: string) => json<{ path: string }>("GET", `/api/fs/realpath?path=${q(path)}`),
   read: async (path: string) => (await request("GET", `/api/fs/read?path=${q(path)}`)).text(),
   /** the text and its version, to save it back with writeVersion */
-  readVersion: async (path: string) => {
+  readVersion: async (path: string, opts: { keepBom?: boolean } = {}) => {
     const res = await request("GET", `/api/fs/read?path=${q(path)}`);
-    return { text: await res.text(), version: res.headers.get("ETag") ?? "" };
+    const text = opts.keepBom ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(await res.arrayBuffer()) : await res.text();
+    return { text, version: res.headers.get("ETag") ?? "" };
   },
   write: (path: string, text: string, mode: "overwrite" | "create" | "unique" = "overwrite") =>
     json<Entry>("PUT", `/api/fs/write?path=${q(path)}${mode === "create" ? "&create=1" : mode === "unique" ? "&unique=1" : ""}`, text),
@@ -957,7 +977,7 @@ export const api = {
   rename: (from: string, to: string) => json<Entry>("POST", "/api/fs/rename", { from, to }),
   move: (paths: string[], dest: string) => json("POST", "/api/fs/move", { paths, dest }),
   copy: (paths: string[], dest: string) => json("POST", "/api/fs/copy", { paths, dest }),
-  compress: (paths: string[]) => json<Entry>("POST", "/api/fs/compress", { paths }),
+  compress: (paths: string[]) => json<Entry & { skipped?: number }>("POST", "/api/fs/compress", { paths }),
   extract: (path: string) => json<Entry>("POST", "/api/fs/extract", { path }),
   trash: (paths: string[]) => json("POST", "/api/fs/trash", { paths }),
   restore: (paths: string[]) => json("POST", "/api/fs/restore", { paths }),
@@ -973,11 +993,13 @@ export const api = {
   downloadUrl: (path: string) => `/api/fs/download?path=${q(path)}`,
   thumbUrl: (e: Entry) => `/api/fs/thumb?path=${q(e.path)}&v=${e.mtime}`,
 
-  getPref: <T>(name: string) => json<T>("GET", `/api/prefs/${name}`),
-  putPref: (name: string, value: unknown) => json("PUT", `/api/prefs/${name}`, value),
+  getPref,
+  putPref: async (name: string, value: unknown) => {
+    if (!unreadPrefs.has(name)) await json("PUT", `/api/prefs/${name}`, value);
+  },
   /** sent while the page closes */
   putPrefNow: (name: string, value: unknown) =>
-    fetch(`/api/prefs/${name}`, { method: "PUT", keepalive: true, headers: { ...CSRF, "Content-Type": "application/json" }, body: JSON.stringify(value) }).catch(() => {}),
+    unreadPrefs.has(name) ? undefined : fetch(`/api/prefs/${name}`, { method: "PUT", keepalive: true, headers: { ...CSRF, "Content-Type": "application/json" }, body: JSON.stringify(value) }).catch(() => {}),
   getDraft: (id: string) => json<Draft>("GET", `/api/drafts/${id}`),
   putDraft: (id: string, d: Draft) => json("PUT", `/api/drafts/${id}`, d),
   deleteDraft: (id: string) => json("DELETE", `/api/drafts/${id}`),
@@ -1175,8 +1197,8 @@ export function formatSize(n: number): string {
   return t(`units.${units[i]}`, { n: new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n) });
 }
 
-const dateFmt = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeStyle: "short" });
-const timeFmt = new Intl.DateTimeFormat(locale(), { timeStyle: "short" });
+const dateFmt = timeFormat({ dateStyle: "medium", timeStyle: "short" });
+const timeFmt = timeFormat({ timeStyle: "short" });
 
 export function formatDate(ms: number): string {
   if (!ms) return "—";

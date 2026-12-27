@@ -145,9 +145,35 @@ func (c *codeServer) runningLocked() bool {
 func (c *codeServer) start(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.runningLocked() {
-		return nil
+	// running: maybe still starting, for a page that was closed meanwhile
+	if !c.runningLocked() {
+		if err := c.launchLocked(); err != nil {
+			return err
+		}
 	}
+	sock, done, out := c.sock, c.done, c.out
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		if conn, err := net.DialTimeout("unix", sock, time.Second); err == nil {
+			conn.Close()
+			return nil
+		}
+		select {
+		case <-done:
+			c.lastErr = lastLines(out.String(), 6)
+			return fmt.Errorf("code-server stopped while starting: %s", c.lastErr)
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			c.stopLocked()
+			return errors.New("code-server did not start within a minute")
+		}
+	}
+}
+
+func (c *codeServer) launchLocked() error {
 	c.cleanupLocked()
 	bin := c.find()
 	if bin == "" {
@@ -173,6 +199,7 @@ func (c *codeServer) start(ctx context.Context) error {
 	out := &tailBuffer{}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.SysProcAttr = codeSysProcAttr()
+	cmd.WaitDelay = waitDelay
 	if err := cmd.Start(); err != nil {
 		os.RemoveAll(dir)
 		return fmt.Errorf("could not start code-server: %w", err)
@@ -181,27 +208,12 @@ func (c *codeServer) start(ctx context.Context) error {
 	go func() { cmd.Wait(); close(done) }()
 	c.cmd, c.dir, c.sock, c.done, c.out, c.lastErr = cmd, dir, sock, done, out, ""
 	c.proxy = newCodeProxy(sock)
-
-	deadline := time.Now().Add(60 * time.Second)
-	for {
-		if conn, err := net.DialTimeout("unix", sock, time.Second); err == nil {
-			conn.Close()
-			return nil
-		}
-		select {
-		case <-done:
-			c.lastErr = lastLines(out.String(), 6)
-			return fmt.Errorf("code-server stopped while starting: %s", c.lastErr)
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(200 * time.Millisecond):
-		}
-		if time.Now().After(deadline) {
-			c.stopLocked()
-			return errors.New("code-server did not start within a minute")
-		}
-	}
+	return nil
 }
+
+// waitDelay: a program can leave children that keep its output open, and
+// Wait would wait for them.
+const waitDelay = 5 * time.Second
 
 var errCodeMissing = errors.New("code-server is not installed")
 

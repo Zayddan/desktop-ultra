@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -25,7 +26,8 @@ import (
 //   - text frames, client → server: JSON control, {"type":"resize","cols":N,"rows":N}
 //     or {"type":"close"} (the window was closed: end the shell)
 //   - text frames, server → client: {"type":"dir","dir":"/path"} when the
-//     shell changes folder
+//     shell changes folder; {"type":"replay"} before the output of a shell
+//     connected again
 //
 // A shell outlives its WebSocket: the browser names it with ?key=, and
 // connecting again with that key (after a reload) gets the same shell back,
@@ -66,14 +68,19 @@ const (
 var termKeyRe = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 
 type termConn struct {
-	ws  *websocket.Conn
-	wmu sync.Mutex // gorilla allows one concurrent writer
+	ws       *websocket.Conn
+	wmu      sync.Mutex // gorilla allows one concurrent writer
+	replaced atomic.Bool
 }
 
 func (c *termConn) write(mt int, data []byte) error {
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
-	c.ws.SetWriteDeadline(time.Now().Add(30 * time.Second))
+	limit := 30 * time.Second
+	if c.replaced.Load() {
+		limit = time.Second
+	}
+	c.ws.SetWriteDeadline(time.Now().Add(limit))
 	return c.ws.WriteMessage(mt, data)
 }
 
@@ -86,7 +93,8 @@ type termSession struct {
 	key string
 	p   ptySession
 
-	mu       sync.Mutex
+	live     atomic.Pointer[termConn] // conn, to read without mu
+	mu       sync.Mutex               // held while the browser is written to
 	out      []byte
 	conn     *termConn
 	detached time.Time
@@ -175,6 +183,11 @@ func (s *termSession) kill() { s.p.Close() }
 // attach makes c the session's connection, sending what the shell printed so
 // far first. False when the shell has ended.
 func (s *termSession) attach(c *termConn) bool {
+	// the old browser may be gone with output on its way: don't wait for it
+	if old := s.live.Load(); old != nil {
+		old.replaced.Store(true)
+		old.ws.NetConn().SetWriteDeadline(time.Now().Add(time.Second))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.exited {
@@ -184,7 +197,9 @@ func (s *termSession) attach(c *termConn) bool {
 		go old.end("elsewhere")
 	}
 	s.conn = c
+	s.live.Store(c)
 	if len(s.out) > 0 {
+		c.write(websocket.TextMessage, []byte(`{"type":"replay"}`))
 		c.write(websocket.BinaryMessage, s.out)
 	}
 	return true
@@ -210,7 +225,9 @@ func (t *terminals) sweep(now time.Time) {
 	var alone []*termSession
 	expired := map[*termSession]bool{}
 	for _, s := range t.byKey {
-		s.mu.Lock()
+		if !s.mu.TryLock() {
+			continue // in use
+		}
 		if away := now.Sub(s.detached); s.conn == nil && away > termRootGrace {
 			alone = append(alone, s)
 			expired[s] = away > termDetachedTTL
@@ -281,6 +298,9 @@ func (h *handler) term(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dir := h.env.Home
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		dir = "/"
+	}
 	if c := q.Get("cwd"); c != "" {
 		if st, err := os.Stat(c); err == nil && st.IsDir() {
 			dir = c

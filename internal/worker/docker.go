@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -625,7 +626,7 @@ func logsQuery(r *http.Request) (url.Values, time.Time, error) {
 		if afterT, err = time.Parse(time.RFC3339Nano, after); err != nil {
 			return nil, afterT, badRequest("invalid cursor")
 		}
-		q.Set("since", strconv.FormatInt(afterT.Unix(), 10)+"."+strconv.Itoa(afterT.Nanosecond()))
+		q.Set("since", fmt.Sprintf("%d.%09d", afterT.Unix(), afterT.Nanosecond()))
 	} else {
 		q.Set("tail", strconv.Itoa(logsTail(r)))
 	}
@@ -661,12 +662,15 @@ func (h *handler) projectLogs(w http.ResponseWriter, r *http.Request) {
 	all := []logLine{}
 	cursor := r.URL.Query().Get("after")
 	last := afterT
+	// the containers are read one after the other: what is newer than this
+	// waits for the next time, or the cursor would pass lines not read yet
+	until := time.Now()
 	for _, c := range list {
 		res, err := h.dockerDo(r.Context(), docker.Request{Method: "GET", Path: "/containers/" + c.ID + "/logs", Query: q})
 		if err != nil {
 			continue // removed meanwhile
 		}
-		lines, cur := parseLogs(res.Body, afterT)
+		lines, cur := parseLogsUntil(res.Body, afterT, until)
 		service := c.Service
 		if service == "" {
 			service = c.Name
@@ -687,6 +691,10 @@ func (h *handler) projectLogs(w http.ResponseWriter, r *http.Request) {
 // size) when the container has no TTY, plain text when it has one. Each line
 // starts with its timestamp; lines not after `after` are dropped.
 func parseLogs(b []byte, after time.Time) ([]logLine, string) {
+	return parseLogsUntil(b, after, time.Time{})
+}
+
+func parseLogsUntil(b []byte, after, until time.Time) ([]logLine, string) {
 	type chunk struct {
 		err  bool
 		data []byte
@@ -715,7 +723,7 @@ func parseLogs(b []byte, after time.Time) ([]logLine, string) {
 			if err != nil {
 				continue
 			}
-			if !after.IsZero() && !t.After(after) {
+			if !after.IsZero() && !t.After(after) || !until.IsZero() && t.After(until) {
 				continue
 			}
 			lines = append(lines, logLine{T: t.UnixMilli(), Err: c.err, Text: strings.TrimRight(text, "\r")})
@@ -875,6 +883,7 @@ func (h *handler) pullImage(w http.ResponseWriter, r *http.Request) {
 	if len(h.docker.pulls) > 20 {
 		h.docker.pulls = h.docker.pulls[len(h.docker.pulls)-20:]
 	}
+	view := *p // before the pull changes it
 	h.docker.mu.Unlock()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
@@ -890,7 +899,7 @@ func (h *handler) pullImage(w http.ResponseWriter, r *http.Request) {
 		p.Running, p.Error, p.Finished = false, msg, time.Now().UnixMilli()
 		h.docker.mu.Unlock()
 	}()
-	writeJSON(w, http.StatusAccepted, p)
+	writeJSON(w, http.StatusAccepted, view)
 }
 
 func (h *handler) pulls(w http.ResponseWriter, r *http.Request) {

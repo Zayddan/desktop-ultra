@@ -3,6 +3,7 @@
 // Saved as the "folders" preference.
 import { createSignal } from "solid-js";
 import { api } from "./api";
+import { savedFolders } from "./saved";
 import { accentHex, accentName, homeDir, uiPrefs } from "./state";
 import { t } from "./i18n";
 
@@ -95,8 +96,7 @@ export const FOLDER_GLYPHS: Record<string, { name: string; d: string }> = {
 const [prefs, setPrefs] = createSignal<FolderPrefs>({ sections: null, looks: {} });
 
 export async function loadFolderPrefs() {
-  const p = await api.getPref<Partial<FolderPrefs>>("folders").catch(() => ({}) as Partial<FolderPrefs>);
-  setPrefs({ sections: Array.isArray(p.sections) ? p.sections : null, looks: p.looks ?? {} });
+  setPrefs(savedFolders(await api.getPref<unknown>("folders").catch(() => null)));
 }
 
 let saveTimer = 0;
@@ -111,10 +111,11 @@ const defaultSections = (): SidebarSection[] => [
   { id: "system", name: t("sidebar.system"), items: ["/etc", "/var/log", "/tmp"] },
 ];
 
-// the default sections keep their English names in prefs saved before translations
-const DEFAULT_NAMES: Record<string, string> = { favorites: t("sidebar.favorites"), system: t("sidebar.system") };
+// the default sections are saved with the name they had in the language of the
+// moment: not renamed by the user, they follow the language
+const DEFAULT_NAMES: Record<string, string[]> = { favorites: ["Favorites", "Favoris"], system: ["System", "Système"] };
 export const sidebarSections = () =>
-  (prefs().sections ?? defaultSections()).map((s) => (DEFAULT_NAMES[s.id] === s.name ? { ...s, name: t(`sidebar.${s.id}`) } : s));
+  (prefs().sections ?? defaultSections()).map((s) => (DEFAULT_NAMES[s.id]?.includes(s.name) ? { ...s, name: t(`sidebar.${s.id}`) } : s));
 
 function setSections(fn: (s: SidebarSection[]) => SidebarSection[]) {
   update((p) => ({ ...p, sections: fn(structuredClone(p.sections ?? defaultSections())) }));

@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -83,6 +84,44 @@ func loadOrCreateCert(cfg Config) (tls.Certificate, error) {
 		logFingerprint(c)
 	}
 	return c, err
+}
+
+// certFiles serves the configured certificate, read again once its files
+// change: a renewed one must not wait for a restart.
+type certFiles struct {
+	certFile, keyFile string
+
+	mu    sync.Mutex
+	cert  *tls.Certificate
+	stamp string
+}
+
+func (c *certFiles) get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	stamp := fileStamp(c.certFile) + fileStamp(c.keyFile)
+	if stamp == c.stamp {
+		return c.cert, nil
+	}
+	c.stamp = stamp
+	// the two files are replaced one after the other: until they match, the
+	// certificate in use stays
+	fresh, err := tls.LoadX509KeyPair(c.certFile, c.keyFile)
+	if err != nil {
+		log.Printf("TLS certificate changed, keeping the one in use: %v", err)
+		return c.cert, nil
+	}
+	log.Printf("TLS certificate reloaded from %s", c.certFile)
+	c.cert = &fresh
+	return c.cert, nil
+}
+
+func fileStamp(path string) string {
+	st, err := os.Stat(path)
+	if err != nil {
+		return "missing;"
+	}
+	return fmt.Sprintf("%d %d;", st.ModTime().UnixNano(), st.Size())
 }
 
 func logFingerprint(c tls.Certificate) {

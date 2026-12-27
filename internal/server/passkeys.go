@@ -23,6 +23,7 @@ import (
 
 	"desktop-ultra/internal/audit"
 	"desktop-ultra/internal/auth"
+	"desktop-ultra/internal/safefile"
 	"desktop-ultra/internal/spawn"
 	"desktop-ultra/internal/sysuser"
 )
@@ -110,11 +111,7 @@ func (p *passkeyStore) save() error {
 	if err := os.MkdirAll(filepath.Dir(p.path), 0o700); err != nil {
 		return err
 	}
-	tmp := p.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, p.path)
+	return safefile.Write(p.path, b, 0o600)
 }
 
 func (p *passkeyStore) addCeremony(c *ceremony) (string, error) {

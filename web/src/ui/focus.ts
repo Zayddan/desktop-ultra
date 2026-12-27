@@ -88,10 +88,16 @@ export function menuOfSelected(e: MouseEvent, selected: string) {
   if (!el) return false;
   e.preventDefault();
   e.stopPropagation();
-  const r = el.getBoundingClientRect();
-  el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + Math.min(r.width / 2, 120), clientY: r.top + r.height / 2 }));
+  menuOf(el);
   return true;
 }
+
+function menuOf(el: Element) {
+  const r = el.getBoundingClientRect();
+  el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + Math.min(r.width / 2, 120), clientY: r.top + r.height / 2 }));
+}
+
+export const openMenuOfFocus = () => document.activeElement && menuOf(document.activeElement);
 
 /** Arrows go from one [data-row] to the next, Enter or Space does what a click does. */
 export function rowKeys(e: KeyboardEvent) {

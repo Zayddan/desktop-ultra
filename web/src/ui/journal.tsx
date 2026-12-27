@@ -5,7 +5,8 @@ import { api, type JournalEntry, type JournalQuery } from "../api";
 import { adminUnlocked, requestAdmin } from "../admin";
 import { IconFollow, IconLock, IconSearch } from "./icons";
 import { toastError, type MenuItem } from "./overlays";
-import { locale, t } from "../i18n";
+import { timeFormat } from "../clock";
+import { t } from "../i18n";
 
 export const PRIORITIES = [
   { value: -1, label: t("journal.allLevels") },
@@ -24,7 +25,7 @@ export const RANGES = [
 ];
 
 const MAX = 2000;
-const timeFmt = new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const timeFmt = timeFormat({ month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export function priorityClass(p: number) {
   return p <= 3 ? "p-err" : p === 4 ? "p-warn" : p === 5 ? "p-notice" : p >= 7 ? "p-debug" : "p-info";

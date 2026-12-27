@@ -22,14 +22,7 @@ export function stateTone(active: string) {
 
 const short = (name: string) => name.replace(/\.service$/, "");
 
-/** "Thu 2026-12-17 21:07:20 UTC" → Date (best effort). */
-function parseTs(s: unknown): Date | null {
-  if (typeof s !== "string" || !s) return null;
-  const m = s.match(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?: (\S+))?/);
-  if (!m) return null;
-  const d = new Date(`${m[1]}T${m[2]}${m[3] === "UTC" ? "Z" : ""}`);
-  return isNaN(d.getTime()) ? null : d;
-}
+const toDate = (ms: unknown) => (typeof ms === "number" ? new Date(ms) : null);
 
 function ago(d: Date) {
   const s = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
@@ -91,8 +84,8 @@ export default function Services(props: { win: WinState }) {
 
   // initial unit (opened from elsewhere) and list
   createEffect(
-    () => props.win.props.unit as string | undefined,
-    (unit) => {
+    () => ({ unit: props.win.props.unit as string | undefined, asked: props.win.asked }),
+    ({ unit }) => {
       if (unit) {
         setFilter("all");
         select(unit);
@@ -226,7 +219,7 @@ export default function Services(props: { win: WinState }) {
   const enabledState = () => String(detail()?.UnitFileState ?? "");
   const canToggleBoot = () => enabledState() === "enabled" || enabledState() === "disabled";
   const isActive = () => detail()?.ActiveState === "active" || detail()?.ActiveState === "activating";
-  const since = () => parseTs(isActive() ? detail()?.ActiveEnterTimestamp : detail()?.InactiveEnterTimestamp);
+  const since = () => toDate(isActive() ? detail()?.ActiveEnterTimestamp : detail()?.InactiveEnterTimestamp);
 
   let search: HTMLInputElement | undefined;
   useMenus(() => props.win, () => {
@@ -316,8 +309,8 @@ export default function Services(props: { win: WinState }) {
                 {t("services.failedCount", { count: counts().failed })}
               </button>
             </Show>
-            <button class="btn btn-small" onClick={() => setSheet("new")}>
-              <IconPlus size={12} /> {t("services.new")}
+            <button class="btn btn-small" title={t("services.new")} onClick={() => setSheet("new")}>
+              <IconPlus size={12} /> {t("services.newShort")}
             </button>
           </>
         }

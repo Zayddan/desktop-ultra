@@ -7,6 +7,7 @@ import { errText, Field, Sheet } from "../ui/form";
 import { IconLock, IconPlus } from "../ui/icons";
 import { confirmAction, toast, toastError } from "../ui/overlays";
 import { t } from "../i18n";
+import { launch } from "./registry";
 
 const ACTION: Record<string, string> = { allow: t("firewall.allow"), deny: t("firewall.deny"), reject: t("firewall.reject"), limit: t("firewall.limit") };
 
@@ -92,6 +93,11 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
           <span class={["dot", props.fw.active ? "ok" : "warn"]} />
           {props.fw.active ? t("firewall.activeState") : t("firewall.inactive")}
         </span>
+        <Show when={!props.fw.tool}>
+          <button class="btn" onClick={() => launch("packages", { query: "ufw" })}>
+            {t("disks.findSmart")}
+          </button>
+        </Show>
         <Show when={ufw()}>
           <button class={["btn", { "btn-primary": !props.fw.active }]} onClick={toggle}>
             {props.fw.active ? t("firewall.turnOffEllipsis") : t("firewall.turnOnEllipsis")}

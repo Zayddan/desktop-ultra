@@ -43,7 +43,7 @@ export default function DesktopIcons() {
   const [area, setArea] = createSignal({ w: window.innerWidth, h: window.innerHeight - MENUBAR_H });
   let el: HTMLDivElement | undefined;
 
-  async function load() {
+  async function load(polling = false) {
     try {
       const l = await api.list(homeDir());
       const visible = l.entries.filter((e) => !e.name.startsWith("."));
@@ -58,15 +58,15 @@ export default function DesktopIcons() {
         saveDesktopPrefs();
       }
     } catch (e) {
-      toastError(e);
+      if (!polling) toastError(e);
     }
   }
 
   onSettled(() => {
     load();
-    const off = onFsChange(load);
+    const off = onFsChange(() => load());
     const poll = setInterval(() => {
-      if (document.visibilityState === "visible" && !renaming()) load();
+      if (document.visibilityState === "visible" && !renaming()) load(true);
     }, 6000);
     const onResize = () => setArea({ w: window.innerWidth, h: window.innerHeight - MENUBAR_H });
     window.addEventListener("resize", onResize);

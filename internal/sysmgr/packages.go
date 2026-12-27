@@ -144,6 +144,8 @@ func StartPackageJob(ctx context.Context, kind string, packages []string) error 
 			return err
 		}
 	}
+	starting.Lock()
+	defer starting.Unlock()
 	if j, _ := PackageJobStatus(ctx, -1); j != nil && j.Running {
 		return errors.New("the package manager is busy with another job: wait for it to finish")
 	}

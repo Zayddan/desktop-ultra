@@ -9,6 +9,7 @@ import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 import { pickFile } from "../ui/filepicker";
 import { t } from "../i18n";
+import { keys } from "../ui/keys";
 
 const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 
@@ -85,7 +86,7 @@ export default function Preview(props: { win: WinState }) {
             items: () => [
               {
                 label: t("editor.open"),
-                hint: "Ctrl O",
+                hint: keys("Ctrl O"),
                 action: async () => {
                   const p = await pickFile({ directory: path() ? dirName(path()) : undefined, accept: (e) => !!previewKind(e.name) });
                   if (p) setPath(p);
@@ -171,13 +172,13 @@ export default function Preview(props: { win: WinState }) {
     <div class="preview" tabindex={0} onKeyDown={onKeyDown} ref={(el) => setTimeout(() => el.focus())}>
       <div class="editor-bar" data-drag-region>
         <div class="editor-actions">
-          <button class="seg" onClick={() => step(-1)} disabled={siblings().length < 2} title="Previous (←)">
+          <button class="seg" onClick={() => step(-1)} disabled={siblings().length < 2} title={`${t("preview.previous")} (←)`}>
             <IconBack size={14} />
           </button>
-          <button class="seg" onClick={() => step(1)} disabled={siblings().length < 2} title="Next (→)">
+          <button class="seg" onClick={() => step(1)} disabled={siblings().length < 2} title={`${t("preview.next")} (→)`}>
             <IconForward size={14} />
           </button>
-          <span class="editor-path">{index() >= 0 && siblings().length > 1 ? `${index() + 1} of ${siblings().length}` : ""}</span>
+          <span class="editor-path">{index() >= 0 && siblings().length > 1 ? t("preview.position", { n: index() + 1, count: siblings().length }) : ""}</span>
         </div>
         <div class="editor-actions">
           <Show when={kind() === "image" && !failed()}>

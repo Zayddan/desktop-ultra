@@ -19,6 +19,7 @@ import { closeWindow, MENUBAR_H, provideState, type WinState } from "../wm/store
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
 import { hasText, t, tAround } from "../i18n";
+import { phone } from "../phone";
 
 type Tab = "apps" | "builtin" | "installed" | "catalog";
 const tabOf = (t: unknown): Tab => (t === "installed" || t === "builtin" ? t : "apps");
@@ -209,7 +210,9 @@ export default function AppsApp(props: { win: WinState }) {
       <div class="apps-scroll">
         <Show when={tab() === "apps"}>
           <div class="apps-grid-wrap">
-            <p class="apps-hint drag-hint muted">{t("appsapp.dragHint")}</p>
+            <Show when={phone()} fallback={<p class="apps-hint drag-hint muted">{t("appsapp.dragHint")}</p>}>
+              <p class="apps-hint muted">{t("appsapp.touchHint")}</p>
+            </Show>
             <div class="apps-grid">
               <For each={shown()} keyed={(a) => a.key}>
                 {(a) => tile(a, false)}
@@ -381,13 +384,18 @@ export default function AppsApp(props: { win: WinState }) {
                             </>
                           }
                         >
-                          <button
-                            class="btn btn-small btn-primary"
-                            disabled={!!busy() || installedVersion(c().id) === c().version}
-                            onClick={() => stage({ url: c().download, sha256: c().sha256, id: c().id }, c().id)}
+                          <Show
+                            when={installedVersion(c().id) !== c().version}
+                            fallback={
+                              <span class="apps-have">
+                                <IconCheck size={13} /> {t("appsapp.installedOne")}
+                              </span>
+                            }
                           >
-                            {busy() === c().id ? t("appsapp.downloading") : installedVersion(c().id) === c().version ? t("appsapp.installedOne") : installedVersion(c().id) ? t("appsapp.updateEllipsis") : t("appsapp.installEllipsis")}
-                          </button>
+                            <button class="btn btn-small btn-primary" disabled={!!busy()} onClick={() => stage({ url: c().download, sha256: c().sha256, id: c().id }, c().id)}>
+                              {busy() === c().id ? t("appsapp.downloading") : installedVersion(c().id) ? t("appsapp.updateEllipsis") : t("appsapp.installEllipsis")}
+                            </button>
+                          </Show>
                         </Show>
                       </div>
                     </article>
@@ -477,7 +485,9 @@ function BuiltinList(props: { match: (a: AppItem) => boolean }) {
                         </p>
                       </Show>
                     </div>
-                    <Switch on={!isHidden(a().key)} disabled={a().required} label={a().required ? t("appsapp.alwaysShown") : t("appsapp.shown")} onChange={(on) => (on ? setHidden(a().key, false) : hideApp(a()))} />
+                    <Show when={!a().required}>
+                      <Switch on={!isHidden(a().key)} label={t("appsapp.shown")} onChange={(on) => (on ? setHidden(a().key, false) : hideApp(a()))} />
+                    </Show>
                   </div>
                 )}
               </For>

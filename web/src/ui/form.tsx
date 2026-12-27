@@ -34,13 +34,15 @@ export function Tile(props: { glyph: string; tone?: Tone; big?: boolean }) {
 }
 
 /** the card on top of a pane: where things stand, in a line or two */
-export function Hero(props: { glyph?: string; tone?: Tone; media?: JSX.Element; title: JSX.Element; subtitle?: JSX.Element; children?: JSX.Element }) {
+export function Hero(props: { glyph?: string; tone?: Tone; media?: JSX.Element; title?: JSX.Element; subtitle?: JSX.Element; children?: JSX.Element }) {
   return (
     <section class={["pref-hero", props.tone]}>
       <div class="pref-hero-head">
         {props.media ?? (props.glyph ? <Tile glyph={props.glyph} tone={props.tone} big /> : null)}
         <div class="pref-label">
-          <strong>{props.title}</strong>
+          <Show when={props.title}>
+            <strong>{props.title}</strong>
+          </Show>
           <Show when={props.subtitle}>
             <small>{props.subtitle}</small>
           </Show>

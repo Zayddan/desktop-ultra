@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"desktop-ultra/internal/sysmgr"
 )
 
 const (
@@ -221,7 +223,7 @@ func attachment(name string) string {
 func zipDir(w io.Writer, root string) {
 	zw := zip.NewWriter(w)
 	defer zw.Close()
-	_ = zipTree(zw, root, filepath.Dir(root), "")
+	_, _ = zipTree(zw, root, "", false)
 }
 
 func (h *handler) fsRead(w http.ResponseWriter, r *http.Request) {
@@ -281,23 +283,22 @@ func fileETag(p string) (string, error) {
 // Latin-1...) is refused by the editor: saving it back as UTF-8 would
 // silently corrupt the file.
 func isText(data []byte) bool {
-	sample := data
-	if len(sample) > 64<<10 {
-		sample = sample[:64<<10]
-		// don't fail on a rune cut by the sampling
-		for i := 0; i < 3 && len(sample) > 0 && !utf8.RuneStart(sample[len(sample)-1]); i++ {
-			sample = sample[:len(sample)-1]
-		}
-		if len(sample) > 0 && sample[len(sample)-1] >= 0xC0 {
-			sample = sample[:len(sample)-1]
-		}
-	}
-	return bytes.IndexByte(sample, 0) < 0 && utf8.Valid(sample)
+	return bytes.IndexByte(data, 0) < 0 && utf8.Valid(data)
 }
 
 func (h *handler) fsWrite(w http.ResponseWriter, r *http.Request) {
 	p, err := absPath(r.URL.Query().Get("path"))
 	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	// all of it first: a connection that drops must not leave half a file
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxWriteSize))
+	if err != nil {
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			err = httpError{status: http.StatusRequestEntityTooLarge, msg: "file too large for the editor", code: "file_too_large"}
+		}
 		writeErr(w, err)
 		return
 	}
@@ -332,15 +333,14 @@ func (h *handler) fsWrite(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		// Truncate in place (not temp+rename) to keep owner, mode and links.
-		f, err = os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+		// in place (not temp+rename) to keep owner, mode and links
+		f, err = os.OpenFile(p, os.O_WRONLY|os.O_CREATE, 0o644)
 	}
 	if err != nil {
 		writeErr(w, err)
 		return
 	}
-	sum := sha256.New()
-	_, err = io.Copy(io.MultiWriter(f, sum), http.MaxBytesReader(w, r.Body, maxWriteSize))
+	err = replaceContent(f, data)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -348,10 +348,44 @@ func (h *handler) fsWrite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	var digest [sha256.Size]byte
-	sum.Sum(digest[:0])
-	w.Header().Set("ETag", etag(digest))
+	w.Header().Set("ETag", etag(sha256.Sum256(data)))
 	writeJSON(w, http.StatusOK, makeEntry(filepath.Dir(p), filepath.Base(p)))
+}
+
+// replaceContent makes data the content of f. What makes the file longer is
+// written first: on a full disk it fails there, and the file is as it was.
+func replaceContent(f *os.File, data []byte) error {
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() {
+		_, err := f.Write(data)
+		return err
+	}
+	old, n := st.Size(), int64(len(data))
+	if n > old {
+		if _, err := f.WriteAt(data[old:], old); err != nil {
+			f.Truncate(old)
+			return err
+		}
+	}
+	if head := data[:min(old, n)]; len(head) > 0 {
+		if _, err := f.WriteAt(head, 0); err != nil {
+			return err
+		}
+	}
+	if n < old {
+		if err := f.Truncate(n); err != nil {
+			return err
+		}
+	}
+	// some file systems only find out now that they are full; those of the
+	// kernel (/proc, /sys) have nothing to sync
+	if err := f.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) {
+		return err
+	}
+	return nil
 }
 
 // A dropped folder arrives as "dir" fields and "path" fields naming the next
@@ -595,7 +629,7 @@ func (h *handler) fsMove(w http.ResponseWriter, r *http.Request) {
 		if dst == src {
 			return nil
 		}
-		if isWithin(dst, src) {
+		if isWithin(dst, src) || leadsInto(dest, src) {
 			return badCode("move_into_itself", "cannot move a folder into itself")
 		}
 		return moveOne(src, dst)
@@ -605,10 +639,16 @@ func (h *handler) fsMove(w http.ResponseWriter, r *http.Request) {
 func (h *handler) fsCopy(w http.ResponseWriter, r *http.Request) {
 	h.batch(w, r, func(src, dest string) error {
 		dst := uniquePath(dest, filepath.Base(src))
-		if isWithin(dst, src) {
+		if isWithin(dst, src) || leadsInto(dest, src) {
 			return badCode("copy_into_itself", "cannot copy a folder into itself")
 		}
-		return copyTree(src, dst)
+		if err := copyTree(src, dst, false); err != nil {
+			if !errors.Is(err, fs.ErrExist) {
+				os.RemoveAll(dst) // half a copy looks like a whole one
+			}
+			return err
+		}
+		return nil
 	})
 }
 
@@ -629,6 +669,7 @@ func (h *handler) batch(w http.ResponseWriter, r *http.Request, op func(src, des
 		dest = d
 	}
 	var errs []string
+	var last error
 	for _, p := range req.Paths {
 		src, err := absPath(p)
 		if err == nil {
@@ -636,10 +677,19 @@ func (h *handler) batch(w http.ResponseWriter, r *http.Request, op func(src, des
 		}
 		if err != nil {
 			errs = append(errs, cleanErr(err))
+			last = err
 		}
 	}
 	if len(errs) > 0 {
-		writeJSON(w, http.StatusMultiStatus, map[string]any{"error": strings.Join(errs, "\n"), "errors": errs})
+		body := map[string]any{"error": strings.Join(errs, "\n"), "errors": errs}
+		if len(errs) == 1 {
+			// the page has its own words for these
+			_, code, args := errCode(last)
+			if code != "" {
+				body["code"], body["args"] = code, args
+			}
+		}
+		writeJSON(w, http.StatusMultiStatus, body)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -647,6 +697,21 @@ func (h *handler) batch(w http.ResponseWriter, r *http.Request, op func(src, des
 
 func isWithin(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, dir+string(filepath.Separator))
+}
+
+// leadsInto: dest is src or a folder in it, links followed.
+func leadsInto(dest, src string) bool {
+	st, err := os.Lstat(src)
+	if err != nil || !st.IsDir() {
+		return false
+	}
+	d, err1 := filepath.EvalSymlinks(dest)
+	s, err2 := filepath.EvalSymlinks(src)
+	return err1 == nil && err2 == nil && isWithin(d, s)
+}
+
+func stillMounted(mount string) error {
+	return badCode("still_mounted", mount+" is still mounted: unmount it first", "path", mount)
 }
 
 // moveOne renames src to dst without ever overwriting dst, falling back to
@@ -658,8 +723,13 @@ func moveOne(src, dst string) error {
 	err := os.Rename(src, dst)
 	var le *os.LinkError
 	if errors.As(err, &le) && errors.Is(le.Err, syscall.EXDEV) {
-		if err := copyTree(src, dst); err != nil {
-			os.RemoveAll(dst)
+		if m := sysmgr.MountUnder(src); m != "" {
+			return stillMounted(m)
+		}
+		if err := copyTree(src, dst, true); err != nil {
+			if !errors.Is(err, fs.ErrExist) { // someone else's, made meanwhile
+				os.RemoveAll(dst)
+			}
 			return err
 		}
 		return os.RemoveAll(src)
@@ -667,7 +737,9 @@ func moveOne(src, dst string) error {
 	return err
 }
 
-func copyTree(src, dst string) error {
+// copyTree copies src to dst. Whole: src is deleted next, so what can't be
+// copied is an error, and as root the owners are kept.
+func copyTree(src, dst string, whole bool) error {
 	st, err := os.Lstat(src)
 	if err != nil {
 		return err
@@ -678,7 +750,10 @@ func copyTree(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		return os.Symlink(target, dst)
+		if err := os.Symlink(target, dst); err != nil {
+			return err
+		}
+		return keepOwner(dst, st, whole)
 	case st.IsDir():
 		if err := os.Mkdir(dst, st.Mode().Perm()|0o700); err != nil {
 			return err
@@ -688,11 +763,17 @@ func copyTree(src, dst string) error {
 			return err
 		}
 		for _, de := range des {
-			if err := copyTree(filepath.Join(src, de.Name()), filepath.Join(dst, de.Name())); err != nil {
+			if err := copyTree(filepath.Join(src, de.Name()), filepath.Join(dst, de.Name()), whole); err != nil {
 				return err
 			}
 		}
-		_ = os.Chmod(dst, st.Mode().Perm())
+		if err := keepOwner(dst, st, whole); err != nil {
+			return err
+		}
+		_ = os.Chmod(dst, keptMode(st, whole))
+		if whole {
+			_ = os.Chtimes(dst, time.Now(), st.ModTime())
+		}
 		return nil
 	case st.Mode().IsRegular():
 		in, err := os.Open(src)
@@ -708,13 +789,36 @@ func copyTree(src, dst string) error {
 			out.Close()
 			return err
 		}
+		if whole {
+			if err := out.Sync(); err != nil {
+				out.Close()
+				return err
+			}
+		}
 		if err := out.Close(); err != nil {
 			return err
 		}
+		if err := keepOwner(dst, st, whole); err != nil {
+			return err
+		}
+		if whole {
+			_ = os.Chmod(dst, keptMode(st, true))
+		}
 		return os.Chtimes(dst, time.Now(), st.ModTime())
-	default:
-		return nil // skip sockets, devices, fifos
+	default: // sockets, devices, fifos
+		if whole {
+			return badCode("cant_move_special", src+" can't be moved to another drive", "path", src)
+		}
+		return nil
 	}
+}
+
+func keptMode(st fs.FileInfo, whole bool) fs.FileMode {
+	if !whole || os.Geteuid() != 0 {
+		// with setuid, a file of someone else would now run as this account
+		return st.Mode().Perm()
+	}
+	return st.Mode() & (fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky)
 }
 
 // viewable lists what the Preview app shows, by extension. The browser gets

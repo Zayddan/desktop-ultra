@@ -2,6 +2,8 @@
 import { requestedLocale, resolveLocale, t, type LanguagePref } from "./i18n";
 import { createEffect, createMemo, createRoot, createSignal, createStore, snapshot } from "solid-js";
 import { api, type SessionInfo } from "./api";
+import { clockFrom } from "./clock";
+import { savedDesktop, savedUi } from "./saved";
 
 /** undefined = still checking, null = logged out. */
 export const [session, setSession] = createSignal<SessionInfo | null | undefined>(undefined);
@@ -73,7 +75,7 @@ const defaultUi: UiPrefs = {
   customWallpapers: [],
   dockMagnify: true,
   dockSize: 50,
-  clock24: false,
+  clock24: /^h2/.test(new Intl.DateTimeFormat(navigator.language, { hour: "numeric" }).resolvedOptions().hourCycle ?? ""),
   clockSeconds: false,
   clockDate: true,
   weekStart: "auto",
@@ -81,7 +83,6 @@ const defaultUi: UiPrefs = {
   language: "auto",
   restoreWindows: true,
 };
-const defaultDesktop: DesktopPrefs = { positions: {}, apps: [] };
 
 // The sign-in screen comes before the preferences can be read (they're the
 // account's, on the server): the browser keeps a copy of how things look.
@@ -110,23 +111,21 @@ function rememberLook(p: UiPrefs) {
 }
 
 export const [uiPrefs, setUiPrefs] = createStore<UiPrefs>({ ...defaultUi, ...cachedLook() });
+clockFrom(() => uiPrefs.clock24);
 export const [desktopPrefs, setDesktopPrefs] = createStore<DesktopPrefs>({ positions: {}, apps: [] });
 export const [prefsLoaded, setPrefsLoaded] = createSignal(false);
 
 export async function loadPrefs() {
   const [ui, desk] = await Promise.all([
-    api.getPref<Partial<UiPrefs>>("ui").catch((): Record<string, never> => ({})),
-    api.getPref<Partial<DesktopPrefs>>("desktop").catch((): Record<string, never> => ({})),
+    api.getPref<unknown>("ui").catch(() => null),
+    api.getPref<unknown>("desktop").catch(() => null),
   ]);
-  const merged = { ...defaultUi, ...ui };
+  const merged = savedUi(ui, defaultUi);
   rememberLook(merged);
   // chosen on another device, or in another browser than this one
   if (resolveLocale(merged.language) !== requestedLocale()) return location.reload();
   setUiPrefs(() => merged);
-  setDesktopPrefs(() => ({
-    positions: { ...(desk.positions ?? {}) },
-    apps: [...(desk.apps ?? defaultDesktop.apps)],
-  }));
+  setDesktopPrefs(() => savedDesktop(desk));
   setPrefsLoaded(true);
 }
 

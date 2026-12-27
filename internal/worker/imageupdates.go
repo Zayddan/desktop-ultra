@@ -98,6 +98,9 @@ func (h *handler) checkImages(ctx context.Context) (imageUpdates, error) {
 		}()
 	}
 	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return out, err // left before the end: keep the last check
+	}
 	out.Checked = time.Now().UnixMilli()
 	return out, nil
 }

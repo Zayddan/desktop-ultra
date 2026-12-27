@@ -169,6 +169,46 @@ func TestRestartIsNotResolved(t *testing.T) {
 	}
 }
 
+func TestNoAnswerIsNotResolved(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config.json")
+	sk := &sink{}
+	srv := httptest.NewServer(sk)
+	defer srv.Close()
+	SaveFile(FilePath(cfg), File{Webhook: Webhook{URL: srv.URL, Format: "json", Resolved: true}, Rules: DefaultRules()})
+	w := NewWatcher(cfg, dir, "", nil, nil, nil)
+	w.reload()
+	w.current, w.checkedAt = []Alert{{ID: "container:web", Text: "web"}, {ID: "disk:/mnt/nas", Text: "nas"}}, time.Now()
+	w.deliver(context.Background())
+	w.current, w.missed = nil, []string{"container:", "disk:/mnt/nas"}
+	w.deliver(context.Background())
+	if len(sk.got) != 1 {
+		t.Fatalf("resolved without an answer: %+v", sk.got)
+	}
+	w.missed = []string{"disk:/mnt/nas"}
+	w.deliver(context.Background())
+	if len(sk.got) != 2 || !sk.got[1].Resolved || !strings.Contains(sk.got[1].Text, "web") {
+		t.Fatalf("not resolved: %+v", sk.got)
+	}
+}
+
+func TestRedirectIsNotSent(t *testing.T) {
+	sk := &sink{}
+	to := httptest.NewServer(sk)
+	defer to.Close()
+	code := http.StatusMovedPermanently
+	from := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, to.URL, code) }))
+	defer from.Close()
+	hook := Webhook{URL: from.URL, Format: "json"}
+	if err := Send(context.Background(), hook, Message{Title: "x"}); err == nil || !strings.Contains(err.Error(), "new address") {
+		t.Fatalf("a redirect that drops the message counted as sent: %v", err)
+	}
+	code = http.StatusPermanentRedirect // keeps the POST
+	if err := Send(context.Background(), hook, Message{Title: "x"}); err != nil || len(sk.got) != 1 || sk.got[0].Title != "x" {
+		t.Fatalf("308: %v, %+v", err, sk.got)
+	}
+}
+
 func TestContainerAlerts(t *testing.T) {
 	exit := func(code int, oom bool) *docker.Exit {
 		var e docker.Exit
@@ -226,12 +266,15 @@ func TestSustained(t *testing.T) {
 	w := &Watcher{history: h}
 	r := Rule{On: true, Threshold: 90, Minutes: 10}
 	cpu := func(on bool) bool {
-		_, ok := w.sustained("cpu", "cpu", "cpu_high", "CPU at %d%% for %d minutes", r, 100, on, now)
+		_, ok, _ := w.sustained("cpu", "cpu", "cpu_high", "CPU at %d%% for %d minutes", r, 100, on, now)
 		return ok
 	}
 	add(95, 3)
 	if cpu(false) {
 		t.Error("3 minutes of samples fired a 10-minute rule")
+	}
+	if _, _, known := w.sustained("cpu", "cpu", "cpu_high", "CPU at %d%% for %d minutes", r, 100, true, now); known {
+		t.Error("3 minutes of samples settled a 10-minute rule")
 	}
 	add(95, 15)
 	if !cpu(false) {

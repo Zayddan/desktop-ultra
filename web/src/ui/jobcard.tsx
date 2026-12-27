@@ -44,7 +44,7 @@ export default function JobCard() {
             <strong class="upd-job-title">{title(j())}</strong>
             <span class="muted upd-phase">
               {j().running ? j().phase : j().finished ? formatDate(j().finished) : ""}
-              <Show when={!j().running && !j().success && j().exitCode}> · exit code {j().exitCode}</Show>
+              <Show when={!j().running && !j().success && j().exitCode}> · {t("jobs.exitCode", { code: j().exitCode! })}</Show>
             </span>
             <span class="toolbar-spacer" />
             <button
@@ -74,7 +74,7 @@ export default function JobCard() {
               when={adminUnlocked()}
               fallback={
                 <p class="muted upd-nolog">
-                  The details are in the system journal.{" "}
+                  {t("jobs.inJournal")}{" "}
                   <button class="link-btn" onClick={() => requestAdmin().then((ok) => void (ok && loadFullJobLog()))}>
                     {t("jobs.unlockToSee")}
                   </button>

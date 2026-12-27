@@ -12,6 +12,7 @@ import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 import { touchScreen } from "../phone";
 import { t } from "../i18n";
+import { isMac, keys } from "../ui/keys";
 
 // keep in step with --term-bg in styles.css
 const BG = "#14131a";
@@ -40,7 +41,6 @@ const FONT = '"JetBrains Mono Variable"';
 const FALLBACK = '"Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace';
 const fontSize = () => Math.max(9, Math.min(28, uiPrefs.termFontSize || 13));
 
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** keys a phone's keyboard lacks: what they send, the arrows' last letter */
 const KEYS: { label: string; name: string; send?: string; arrow?: string }[] = [
@@ -168,6 +168,7 @@ export default function Terminal(props: { win: WinState }) {
     let ended = false;
     let retry = 0;
     let retryTimer = 0;
+    let replaying = false;
     const enc = new TextEncoder();
     const endWith = (text: string) => {
       ended = true;
@@ -178,6 +179,7 @@ export default function Terminal(props: { win: WinState }) {
       const sock = new WebSocket(api.terminalUrl({ cols: xt.cols, rows: xt.rows, cwd: (untrack(() => props.win.props.cwd) as string | undefined) ?? cwd, key, container }));
       ws = sock;
       sock.binaryType = "arraybuffer";
+      let replay = false;
       sock.onopen = () => {
         retry = 0;
         // the server sends the shell's recent output again
@@ -189,9 +191,14 @@ export default function Terminal(props: { win: WinState }) {
         if (typeof e.data === "string") {
           const msg = JSON.parse(e.data) as { type: string; dir?: string };
           if (msg.type === "dir" && msg.dir) setWindowProps(id, { cwd: msg.dir });
+          if (msg.type === "replay") replay = true;
           return;
         }
-        xt.write(new Uint8Array(e.data));
+        const data = new Uint8Array(e.data);
+        if (!replay) return xt.write(data);
+        replay = false;
+        replaying = true;
+        xt.write(data, () => (replaying = false));
       };
       sock.onclose = (e) => {
         if (ended || ws !== sock) return;
@@ -208,6 +215,8 @@ export default function Terminal(props: { win: WinState }) {
     };
     xt.onData((d) => {
       if (ended) return closeWindow(id);
+      // answers to questions programs asked before the reload, asked again by the replay
+      if (replaying && /^\x1b[[\]P]/.test(d)) return;
       if (ctrlNext && d.length === 1) {
         holdCtrl(false);
         if (/[@-_a-z ]/.test(d)) d = String.fromCharCode(d.toUpperCase().charCodeAt(0) & 0x1f);
@@ -294,7 +303,7 @@ export default function Terminal(props: { win: WinState }) {
           items: () => [
             {
               label: t("edit.copy"),
-              hint: isMac ? "⌘C" : "Ctrl C",
+              hint: keys("Ctrl C"),
               disabled: !term?.hasSelection(),
               action: () => {
                 if (term) copySelection(term);
@@ -303,7 +312,7 @@ export default function Terminal(props: { win: WinState }) {
             },
             {
               label: t("edit.paste"),
-              hint: isMac ? "⌘V" : "Ctrl V",
+              hint: keys("Ctrl V"),
               action: async () => {
                 try {
                   term?.paste(await navigator.clipboard.readText());
@@ -319,9 +328,9 @@ export default function Terminal(props: { win: WinState }) {
         {
           label: t("menus.view"),
           items: () => [
-            { label: t("terminal.bigger"), hint: isMac ? "⌘+" : "Ctrl +", action: () => setFontSize(fontSize() + 1) },
-            { label: t("terminal.smaller"), hint: isMac ? "⌘-" : "Ctrl -", action: () => setFontSize(fontSize() - 1) },
-            { label: t("terminal.actual"), hint: isMac ? "⌘0" : "Ctrl 0", action: () => setFontSize(13) },
+            { label: t("terminal.bigger"), hint: keys("Ctrl +"), action: () => setFontSize(fontSize() + 1) },
+            { label: t("terminal.smaller"), hint: keys("Ctrl -"), action: () => setFontSize(fontSize() - 1) },
+            { label: t("terminal.actual"), hint: keys("Ctrl 0"), action: () => setFontSize(13) },
           ],
         },
       ])

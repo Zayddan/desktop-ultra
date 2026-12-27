@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // UnitJob is a command run as a transient systemd unit (root): it keeps
@@ -22,11 +23,17 @@ type UnitJob struct {
 	Total       int      `json:"total"`
 }
 
+// starting: between "none is running" and the start, another start would stop
+// the job that just began.
+var starting sync.Mutex
+
 // StartUnitJob runs argv as the transient unit (which must not be running).
 func StartUnitJob(ctx context.Context, unit, description string, env []string, argv []string) error {
 	if !systemdRunning() {
 		return ErrNoSystemd
 	}
+	starting.Lock()
+	defer starting.Unlock()
 	if j, _ := UnitJobStatus(ctx, unit, -1); j != nil && j.Running {
 		return errors.New("another job of this kind is still running: wait for it to finish")
 	}

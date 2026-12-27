@@ -12,6 +12,8 @@ interface DialogReq {
   input?: { value: string; select?: [number, number] };
   confirm: string;
   danger?: boolean;
+  /** a third button, between the two */
+  other?: string;
   resolve: (v: string | boolean | null) => void;
 }
 
@@ -37,6 +39,13 @@ export function askText(title: string, value = "", opts: { confirm?: string; mes
 export function confirmAction(title: string, message: string, confirm = t("common.ok"), danger = false) {
   return new Promise<boolean>((resolve) => {
     setDialog({ title, message, confirm, danger, resolve: (v) => resolve(v === true) });
+  });
+}
+
+/** closing something with unsaved changes: null keeps it open */
+export function askToSave(title: string, message: string) {
+  return new Promise<"save" | "discard" | null>((resolve) => {
+    setDialog({ title, message, confirm: t("common.save"), other: t("editor.dontSave"), resolve: (v) => resolve(v === true ? "save" : v === "other" ? "discard" : null) });
   });
 }
 
@@ -81,10 +90,15 @@ function Dialog(props: { req: DialogReq }) {
         <Show when={props.req.input}>
           <input data-bwignore="true" data-1p-ignore="true" data-lpignore="true" ref={input} class="input" aria-label={props.req.title} value={value()} onInput={(e) => setValue(e.currentTarget.value)} spellcheck={false} />
         </Show>
-        <div class="modal-actions">
+        <div class={["modal-actions", { stacked: !!props.req.other }]}>
           <button type="button" class="btn" onClick={() => close(null)}>
             {t("common.cancel")}
           </button>
+          <Show when={props.req.other}>
+            <button type="button" class="btn" onClick={() => close("other")}>
+              {props.req.other}
+            </button>
+          </Show>
           <button ref={okBtn} type="submit" class={["btn", props.req.danger ? "btn-danger" : "btn-primary"]}>
             {props.req.confirm}
           </button>

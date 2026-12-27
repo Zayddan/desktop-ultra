@@ -80,7 +80,20 @@ type Message struct {
 
 const sendTimeout = 10 * time.Second
 
-var client = &http.Client{Timeout: sendTimeout}
+var client = &http.Client{Timeout: sendTimeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	// most redirects turn the POST into a GET: answered, but without the alert
+	if req.Method != http.MethodPost {
+		return movedError(req.URL.Host)
+	}
+	if len(via) >= 5 {
+		return errors.New("too many redirects")
+	}
+	return nil
+}}
+
+type movedError string
+
+func (e movedError) Error() string { return "moved to " + string(e) + ": use its new address" }
 
 func Send(ctx context.Context, w Webhook, m Message) error {
 	if m.Time == 0 {
@@ -150,6 +163,10 @@ func Send(ctx context.Context, w Webhook, m Message) error {
 				return fmt.Errorf("the webhook at %s didn't answer within %d seconds: can this server reach the Internet?", req.URL.Host, int(sendTimeout.Seconds()))
 			}
 			err = ue.Err
+		}
+		var moved movedError
+		if errors.As(err, &moved) {
+			return fmt.Errorf("the webhook at %s %w", req.URL.Host, moved)
 		}
 		return fmt.Errorf("the webhook at %s can't be reached: %v", req.URL.Host, err)
 	}

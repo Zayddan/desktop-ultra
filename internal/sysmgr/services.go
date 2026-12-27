@@ -181,6 +181,10 @@ func ServiceDetail(ctx context.Context, name string) (map[string]any, error) {
 				continue // "[not set]" or UINT64_MAX: unknown
 			}
 			props[k] = n
+		case "ActiveEnterTimestamp", "InactiveEnterTimestamp":
+			if ms := parseSystemdTime(v); ms > 0 {
+				props[k] = ms // written in the server's time zone, not the browser's
+			}
 		default:
 			props[k] = v
 		}

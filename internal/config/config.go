@@ -19,6 +19,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"desktop-ultra/internal/safefile"
 )
 
 const (
@@ -172,11 +174,7 @@ func writeAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return safefile.Write(path, data, 0o644)
 }
 
 // Apply saves new settings, keeping the current ones to come back to.
@@ -200,12 +198,20 @@ func Apply(path string, s Settings, by string) error {
 			return err
 		}
 	}
-	b, _ := json.MarshalIndent(s, "", "  ")
-	if err := writeAtomic(path, append(b, '\n')); err != nil {
+	// marked before it is made: a change that isn't marked never comes back
+	already := Pending(path)
+	m, _ := json.Marshal(map[string]any{"by": by, "at": time.Now().UTC()})
+	if err := writeAtomic(pendingPath(path), m); err != nil {
 		return err
 	}
-	m, _ := json.Marshal(map[string]any{"by": by, "at": time.Now().UTC()})
-	return writeAtomic(pendingPath(path), m)
+	b, _ := json.MarshalIndent(s, "", "  ")
+	if err := writeAtomic(path, append(b, '\n')); err != nil {
+		if !already {
+			Confirm(path)
+		}
+		return err
+	}
+	return nil
 }
 
 func Pending(path string) bool {

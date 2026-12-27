@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { activateApp, openWindow, setWindowProps, windowsOf, type AppId } from "../wm/store";
+import { activateApp, askWindow, openWindow, windowsOf, type AppId } from "../wm/store";
 import { AppsAppIcon, GenericAppIcon, CodeAppIcon, DisksAppIcon, NetworkAppIcon, SettingsAppIcon, UsersAppIcon, PreviewAppIcon, AboutAppIcon, ActivityAppIcon, EditorAppIcon, FilesAppIcon, LogsAppIcon, ServicesAppIcon, TasksAppIcon, TerminalAppIcon, UpdatesAppIcon, PackagesAppIcon, ContainersAppIcon } from "../ui/icons";
 import { baseName } from "../api";
 import { t } from "../i18n";
@@ -210,7 +210,7 @@ export function launch(app: AppId, props: Record<string, any> = {}) {
   const def = apps[app];
   if (def.single && activateApp(app)) {
     const w = windowsOf(app)[0];
-    if (w && Object.keys(props).length) setWindowProps(w.id, props);
+    if (w && Object.keys(props).length) askWindow(w.id, props);
     return;
   }
   return openWindow(app, def.title(props), props, def.size);

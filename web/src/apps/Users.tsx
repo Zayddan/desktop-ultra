@@ -9,7 +9,9 @@ import { confirmAction, openMenu, toast, toastError } from "../ui/overlays";
 import type { WinState } from "../wm/store";
 import { Sidebar, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
-import { t } from "../i18n";
+import { locale, t } from "../i18n";
+
+const dayFmt = new Intl.DateTimeFormat(locale(), { dateStyle: "medium", timeZone: "UTC" });
 
 type Tab = "users" | "groups";
 type SheetKind = null | "new-user" | "new-group" | "password" | "edit" | "delete-user";
@@ -93,9 +95,24 @@ export default function Users(props: { win: WinState }) {
 
   const changeUser = (u: SysUser, c: UserChange, done: string) => change(() => api.changeUser(u.name, c), done);
 
-  function setGroups(u: SysUser, groups: string[], done: string) {
-    return changeUser(u, { groups }, done);
+  // The whole list is sent: it's made from the groups as they are now, or one
+  // given in a terminal since this window opened would be taken away.
+  function setGroups(u: SysUser, edit: (groups: string[]) => string[], done: string) {
+    return change(async () => {
+      const now = (await api.accounts()).users.find((x) => x.name === u.name) ?? u;
+      await api.changeUser(u.name, { groups: edit(now.groups) });
+    }, done);
   }
+
+  function setMembers(g: SysGroup, edit: (members: string[]) => string[], done: string) {
+    return change(async () => {
+      const now = (await api.accounts()).groups.find((x) => x.name === g.name) ?? g;
+      await api.setGroupMembers(g.name, edit(now.members));
+    }, done);
+  }
+
+  const without = (name: string) => (l: string[]) => l.filter((x) => x !== name);
+  const including = (name: string) => (l: string[]) => [...without(name)(l), name];
 
   async function toggleAdmin(u: SysUser) {
     const g = data()?.adminGroup;
@@ -107,14 +124,14 @@ export default function Users(props: { win: WinState }) {
         t("common.remove"),
         true
       );
-      if (ok) setGroups(u, u.groups.filter((x) => x !== g), t("users.unadminDone", { name: u.name }));
+      if (ok) setGroups(u, without(g), t("users.unadminDone", { name: u.name }));
     } else {
       const ok = await confirmAction(
         t("users.adminTitle", { name: u.name }),
         t("users.adminText", { name: u.name }),
         t("users.makeAdmin")
       );
-      if (ok) setGroups(u, [...u.groups, g], t("users.adminDone", { name: u.name }));
+      if (ok) setGroups(u, including(g), t("users.adminDone", { name: u.name }));
     }
   }
 
@@ -134,7 +151,7 @@ export default function Users(props: { win: WinState }) {
 
   async function removeFromGroup(g: SysGroup, member: string) {
     const ok = await confirmAction(t("users.removeMemberTitle", { member, group: g.name }), "", t("common.remove"), true);
-    if (ok) change(() => api.setGroupMembers(g.name, g.members.filter((m) => m !== member)), t("users.memberRemoved", { member, group: g.name }));
+    if (ok) setMembers(g, without(member), t("users.memberRemoved", { member, group: g.name }));
   }
 
   async function deleteGroup(g: SysGroup) {
@@ -201,7 +218,7 @@ export default function Users(props: { win: WinState }) {
   const passwordLabel = (u: SysUser) => {
     const s = u.shadow;
     if (!s) return "—";
-    if (s.password === "set") return s.lastChanged ? t("users.pwSetChanged", { date: s.lastChanged }) : t("users.pwSet");
+    if (s.password === "set") return s.lastChanged ? t("users.pwSetChanged", { date: dayFmt.format(Date.parse(s.lastChanged)) }) : t("users.pwSet");
     if (s.password === "none") return t("users.pwNone");
     return t("users.pwLocked");
   };
@@ -238,7 +255,7 @@ export default function Users(props: { win: WinState }) {
               <input type="checkbox" checked={showSystem()} onChange={(e) => setShowSystem(e.currentTarget.checked)} /> {t("users.systemAccounts")}
             </label>
             <button class="btn btn-small" onClick={() => setSheet(tab() === "users" ? "new-user" : "new-group")}>
-              <IconPlus size={12} /> {tab() === "users" ? t("users.newUser") : t("users.newGroup")}
+              <IconPlus size={12} /> {tab() === "users" ? t("users.newUserEllipsis") : t("users.newGroupEllipsis")}
             </button>
           </>
         }
@@ -324,7 +341,7 @@ export default function Users(props: { win: WinState }) {
                 >
                   <Show when={u().shadow?.disabled}>
                     <span class="pill err">
-                      <span class="dot err" /> Disabled
+                      <span class="dot err" /> {t("users.disabledPill")}
                     </span>
                   </Show>
                   <button class="btn btn-small" disabled={busy()} onClick={() => setSheet("edit")}>
@@ -404,7 +421,7 @@ export default function Users(props: { win: WinState }) {
                               disabled={busy() || (isMe(u()) && g() === data()?.adminGroup)}
                               onClick={async () => {
                                 const ok = await confirmAction(t("users.removeUserFromTitle", { member: u().name, group: g() }), "", t("common.remove"), true);
-                                if (ok) setGroups(u(), u().groups.filter((x) => x !== g()), t("users.userRemovedFrom", { member: u().name, group: g() }));
+                                if (ok) setGroups(u(), without(g()), t("users.userRemovedFrom", { member: u().name, group: g() }));
                               }}
                             >
                               ×
@@ -453,7 +470,7 @@ export default function Users(props: { win: WinState }) {
         onChange={(e) => {
           const g = e.currentTarget.value;
           e.currentTarget.value = "";
-          if (g) setGroups(p.user, [...p.user.groups, g], t("users.addedTo", { member: p.user.name, group: g }));
+          if (g) setGroups(p.user, including(g), t("users.addedTo", { member: p.user.name, group: g }));
         }}
       >
         <option value="">{t("users.addToGroup")}</option>
@@ -513,7 +530,7 @@ export default function Users(props: { win: WinState }) {
                     onChange={(e) => {
                       const m = e.currentTarget.value;
                       e.currentTarget.value = "";
-                      if (m) change(() => api.setGroupMembers(g().name, [...g().members, m]), t("users.memberAdded", { member: m, group: g().name }));
+                      if (m) setMembers(g(), including(m), t("users.memberAdded", { member: m, group: g().name }));
                     }}
                   >
                     <option value="">{t("users.addMember")}</option>

@@ -3,6 +3,7 @@
 // declared by an app) lives in shell/widgets/.
 import { createSignal } from "solid-js";
 import { api } from "./api";
+import { savedWidgets } from "./saved";
 import { phone } from "./phone";
 import { DOCK_RESERVE, MENUBAR_H } from "./wm/store";
 import { t } from "./i18n";
@@ -47,8 +48,8 @@ export const widgetsLoaded = loaded;
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 export async function loadWidgetPrefs() {
-  const p = await api.getPref<{ items?: WidgetInst[] }>("widgets").catch(() => ({}) as { items?: WidgetInst[] });
-  setItems(Array.isArray(p.items) ? p.items.filter((w) => w && typeof w.kind === "string" && WIDGET_SIZES.includes(w.size)) : DEFAULTS.map((d) => ({ ...d, id: newId() })));
+  const saved = savedWidgets(await api.getPref<unknown>("widgets").catch(() => null), WIDGET_SIZES);
+  setItems(saved ?? DEFAULTS.map((d) => ({ ...d, id: newId() })));
   setLoaded(true);
 }
 
