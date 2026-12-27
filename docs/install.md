@@ -1,8 +1,24 @@
 # Installing and running Desktop Ultra
 
 The short version is in the [README](../README.md#try-it). This page
-covers the details: updates, how Desktop Ultra is reached, settings, signing
-in and security.
+covers the details. Once it runs, the [user guide](guide.md) shows what you can
+do with it.
+
+- [Install](#install)
+- [Updates](#updates), and [going back](#going-back-to-an-earlier-version)
+- [Back up, restore, move to another server](#back-up-restore-move-to-another-server)
+- [Uninstall](#uninstall)
+- [When something goes wrong](#when-something-goes-wrong)
+- [Where to expose it](#where-to-expose-it): VPN, reverse proxy, direct access
+- [The Code app](#the-code-app-code-server)
+- [Settings](#settings)
+- [Drives and network shares](#drives-and-network-shares)
+- [Alerts and history](#alerts-and-history)
+- [Signing in](#signing-in): passwords, links, passkeys, administrative access
+- [Apps](#apps)
+- [What stays the same](#what-stays-the-same)
+
+## Install
 
 One command, on a Linux server with systemd (amd64 or arm64):
 
@@ -69,8 +85,8 @@ keeps the settings and data. Updates come from **Software Update** or
   *Update to …* button when a new version is out (it checks GitHub at most
   every six hours). The update runs as root in its own systemd unit, then
   Desktop Ultra restarts and the page reloads.
-- From a shell: `sudo desktop-ultra update` (`-check` only looks,
-  `-version 0.2.0` installs a given version, `-y` doesn't ask).
+- From a shell: `sudo desktop-ultra update` (`-check` only looks). It doesn't ask
+  for confirmation.
 - Running the install command again does the same.
 
 An update keeps `/etc/desktop-ultra/config.json`, the PAM file (it only adds
@@ -80,6 +96,66 @@ release is signed by the Desktop Ultra key built into the installed version
 ([minisign](https://jedisct1.github.io/minisign/)), then the download's
 SHA-256. The first install trusts the download from GitHub; with `minisign`
 installed on the server, the installer checks the signature too.
+
+### Going back to an earlier version
+
+If an update causes a problem, install the version you had before. The
+[releases page](https://github.com/Zayddan/desktop-ultra/releases) lists them all:
+
+```sh
+sudo desktop-ultra update -version 0.9.0
+```
+
+Your settings and data are kept, and the signature is checked as for an update.
+Everyone is signed out, like after an update. A setting that the earlier version
+doesn't know is ignored.
+
+With the `.deb` or `.rpm`, 0.9.0 is the earliest version you can go back to:
+there was no package before.
+
+Software Update keeps offering the newer version: nothing is installed until you
+ask for it. Please also
+[report the problem](https://github.com/Zayddan/desktop-ultra/issues), so it can
+be fixed.
+
+To take a container back to its previous image, see the
+[user guide](guide.md#going-back-after-an-update).
+
+## Back up, restore, move to another server
+
+Everything Desktop Ultra needs is in two folders:
+
+| Folder | Holds |
+|---|---|
+| `/etc/desktop-ultra` | settings, alerts and webhook, passwords of network shares |
+| `/var/lib/desktop-ultra` | certificate, passkeys, activity history, record of admin actions |
+
+```sh
+sudo tar -czpf desktop-ultra-backup.tar.gz /etc/desktop-ultra /var/lib/desktop-ultra
+sudo chmod 600 desktop-ultra-backup.tar.gz
+```
+
+This file holds secrets (the certificate's key, passwords): keep it private.
+
+To restore it, on the same server or another one, install Desktop Ultra, then:
+
+```sh
+sudo systemctl stop desktop-ultra
+sudo tar -xzpf desktop-ultra-backup.tar.gz -C /
+sudo systemctl start desktop-ultra
+```
+
+On another server, also check:
+
+- **The address.** If the listen address or the domain name isn't the same,
+  change it in `/etc/desktop-ultra/config.json` before starting. Open the port in
+  the firewall if the installer didn't.
+- **Passkeys** work if the domain name is the same and each account has the same
+  user number (`id -u`) as before. Otherwise, sign in another way and add new ones.
+- **What the backup doesn't hold:** scheduled tasks
+  (`/etc/systemd/system/desktop-ultra-task-*`), the drives and shares of
+  `/etc/fstab`, and each account's preferences (`~/.config/desktop-ultra`) and
+  apps (`~/.local/share/desktop-ultra`).
 
 ## Uninstall
 
@@ -105,6 +181,67 @@ What you made with it stays, since it works without Desktop Ultra:
 - in each home folder, preferences (`~/.config/desktop-ultra`) and the user's own
   apps with their data (`~/.local/share/desktop-ultra`);
 - programs installed separately, such as code-server.
+
+## When something goes wrong
+
+Start with the service and its journal, over SSH:
+
+```sh
+systemctl status desktop-ultra
+sudo journalctl -u desktop-ultra -n 50
+```
+
+### The page doesn't open
+
+- The journal says which address and port it listens on:
+  `listening on https://0.0.0.0:8443`. Type `https://`, not `http://`.
+- Check that the port is open in the server's firewall, and in your hosting
+  provider's.
+- **The service restarts in a loop** after you edited
+  `/etc/desktop-ultra/config.json` by hand: the journal names the mistake
+  (`invalid character…`). Fix it, then `sudo systemctl restart desktop-ultra`.
+- **You changed how it is reached and can't open it any more:** wait 3 minutes.
+  A change you didn't confirm is undone.
+- **Behind a proxy,** `refused a connection from … not a trusted proxy` in the
+  journal means the proxy's address isn't in the trusted proxies: see
+  [a proxy in a Docker container](#a-proxy-in-a-docker-container).
+
+### The browser says the connection isn't private
+
+This is normal with the self-signed certificate. Compare its fingerprint with the
+one in the journal, then continue. A [domain name and a reverse
+proxy](#recommended-behind-a-reverse-proxy-with-a-domain-name) remove the warning.
+
+### The page opens, but terminals stay empty
+
+The proxy doesn't let WebSockets through. Turn them on (**Websockets Support** in
+Nginx Proxy Manager), or start from a configuration in
+`/usr/local/share/desktop-ultra/proxy/`.
+
+### You can't sign in
+
+- **The password is right, but refused:** SSH may accept only keys for this
+  account, and [Desktop Ultra follows SSH](#passwords-follow-ssh). Use a
+  [sign-in link](#without-a-password-sign-in-links):
+  `ssh me@server desktop-ultra login`.
+- **Too many attempts:** wait 5 minutes, or run `desktop-ultra unlock` over SSH.
+- **No Passkey button, or it fails:** [passkeys](#passkeys) need the domain name
+  they were made for, and a trusted certificate.
+- **As root:** root is refused by default. Sign in with your own account.
+
+The journal gives the reason of each refusal.
+
+### Start again with the default settings
+
+This keeps your passkeys, history and alerts:
+
+```sh
+sudo mv /etc/desktop-ultra/config.json /etc/desktop-ultra/config.json.old
+sudo systemctl restart desktop-ultra
+```
+
+Desktop Ultra then listens on port 8443, on every network, with a self-signed
+certificate. Open that port in the firewall if needed.
 
 ## Where to expose it
 
@@ -250,7 +387,7 @@ back on their own: a mistake doesn't lock you out.
 The file can also be edited by hand (then `systemctl restart desktop-ultra`).
 Command-line options (`-listen`, `-public-url`, `-behind-proxy`,
 `-trusted-proxies`, `-tls-cert`/`-tls-key`, `-idle-timeout`, `-allow-root`,
-`-link-socket`, `-app-catalog`) take precedence over the file: a setting fixed
+`-password-sign-in`, `-link-socket`, `-app-catalog`) take precedence over the file: a setting fixed
 that way in the systemd unit shows as locked in the app.
 
 Running the installer again keeps the file (binary update only), unless
@@ -500,3 +637,19 @@ The community catalog lives in a **separate repository**,
 default catalog. Each app has its own file there, added by its author with a
 pull request; the `index.json` servers read is built from them. Its CI checks that each archive matches its entry and the
 app's public source code, and that only the app's maintainers can change it.
+
+## What stays the same
+
+From Desktop Ultra 1.0, every 1.x version:
+
+- reads the settings, alerts, passkeys and preferences saved by the versions
+  before it, 0.x included;
+- keeps the command-line options, the `desktop-ultra` commands and the installer's
+  `DU_*` variables described here;
+- keeps the folders where settings and data are, and the placeholders of webhook
+  messages;
+- runs the apps made for 1.0 (see the [app guide](apps.md#what-stays-the-same)).
+
+New versions may add to these. Only a security problem could change one earlier,
+and the release notes would say so. The look of the desktop, the texts of the
+journal and Desktop Ultra's own `/api` may change at any time.

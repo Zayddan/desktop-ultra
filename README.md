@@ -84,6 +84,8 @@ or through a reverse proxy). Then it prints the address, `https://your-server:84
 by default. Open it, sign in with your Linux account, and you're done. You can
 change everything later in the Settings app.
 
+New here? The [user guide](docs/guide.md) shows you around.
+
 What you need:
 
 - Platform
@@ -106,7 +108,7 @@ What you need:
 Prefer a package? Each release has a `.deb` and an `.rpm`
 ([how to install them](docs/install.md#as-a-package)).
 
-Reverse proxies, VPN, certificates and every setting:
+Reverse proxies, VPN, certificates, backups, troubleshooting and every setting:
 [docs/install.md](docs/install.md).
 
 ## How to Update
@@ -117,6 +119,9 @@ You can also update from the command line:
 ```bash
 sudo desktop-ultra update
 ```
+
+If a new version causes a problem, you can
+[go back to the one before](docs/install.md#going-back-to-an-earlier-version).
 
 To uninstall, run `sudo /usr/local/share/desktop-ultra/uninstall.sh` (or remove
 the package). Your settings and data go too: see [what stays](docs/install.md#uninstall).
