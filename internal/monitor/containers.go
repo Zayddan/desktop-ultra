@@ -21,6 +21,7 @@ type containerInfo struct {
 	Status string
 	Labels map[string]string
 	exit   *docker.Exit // when it may have failed
+	unread bool         // ... and Docker didn't say
 }
 
 func (c containerInfo) name() string {
@@ -32,7 +33,7 @@ func (c containerInfo) name() string {
 
 func listContainers(ctx context.Context) ([]containerInfo, bool) {
 	if !docker.Installed() {
-		return nil, false
+		return nil, !docker.Present() // removed, or only stopped
 	}
 	res, err := docker.Do(ctx, docker.Request{Method: "GET", Path: "/containers/json", Query: url.Values{"all": {"1"}}})
 	if err != nil || res.Err() != nil {
@@ -48,11 +49,14 @@ func listContainers(ctx context.Context) ([]containerInfo, bool) {
 		}
 		res, err := docker.Do(ctx, docker.Request{Method: "GET", Path: "/containers/" + c.ID + "/json"})
 		if err != nil || res.Err() != nil {
+			list[i].unread = true
 			continue
 		}
 		var e docker.Exit
 		if json.Unmarshal(res.Body, &e) == nil {
 			list[i].exit = &e
+		} else {
+			list[i].unread = true
 		}
 	}
 	return list, true
@@ -94,12 +98,16 @@ func containerAlerts(list []containerInfo) []Alert {
 // a name to ask the registry about: not an image ID nor pinned to a digest
 var imageRefRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:-]*$`)
 
-const imagesEvery = 6 * time.Hour
+const (
+	imagesEvery = 6 * time.Hour
+	// after a registry didn't answer
+	imagesRetry = 15 * time.Minute
+)
 
 // imageAlerts asks the registries, through Docker, whether the images of
 // running containers have a newer version under the same tag. Answers are
 // kept a few hours: registries limit how often they may be asked.
-func (w *Watcher) imageAlerts(ctx context.Context, list []containerInfo) []Alert {
+func (w *Watcher) imageAlerts(ctx context.Context, list []containerInfo, miss func(string)) []Alert {
 	refs := map[string]bool{}
 	for _, c := range list {
 		if c.State == "running" && imageRefRe.MatchString(c.Image) && !strings.HasPrefix(c.Image, "sha256:") {
@@ -120,20 +128,24 @@ func (w *Watcher) imageAlerts(ctx context.Context, list []containerInfo) []Alert
 	}
 	var out []Alert
 	for _, ref := range names {
-		ch, ok := w.images[ref]
-		if !ok || time.Since(ch.at) > imagesEvery {
-			newer, err := newerImage(ctx, ref)
-			if err != nil {
-				// keep the last answer; ask again at the next check
-				if !ok {
-					continue
-				}
+		ch := w.images[ref]
+		if time.Now().After(ch.next) {
+			if digest, err := registryDigest(ctx, ref); err == nil {
+				ch = imageCheck{digest: digest, next: time.Now().Add(imagesEvery)}
 			} else {
-				ch = imageCheck{newer: newer, at: time.Now()}
-				w.images[ref] = ch
+				ch.next = time.Now().Add(imagesRetry) // with the last answer
 			}
+			w.images[ref] = ch
 		}
-		if ch.newer {
+		if ch.digest == "" {
+			miss("image:" + ref)
+			continue
+		}
+		// the image here is looked at each time: it may have been pulled since
+		newer, err := pulledOther(ctx, ref, ch.digest)
+		if err != nil {
+			miss("image:" + ref)
+		} else if newer {
 			out = append(out, Alert{ID: "image:" + ref, Text: fmt.Sprintf("A newer “%s” image is available", ref), App: "containers", Code: "image_newer", Args: map[string]any{"ref": ref}})
 		}
 	}
@@ -141,25 +153,30 @@ func (w *Watcher) imageAlerts(ctx context.Context, list []containerInfo) []Alert
 }
 
 type imageCheck struct {
-	newer bool
-	at    time.Time
+	digest string // the one the registry gives for the tag
+	next   time.Time
 }
 
-func newerImage(ctx context.Context, ref string) (bool, error) {
+func registryDigest(ctx context.Context, ref string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	res, err := docker.Do(ctx, docker.Request{Method: "GET", Path: "/distribution/" + ref + "/json"})
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	if err := res.Err(); err != nil {
-		return false, err
+		return "", err
 	}
 	var dist struct{ Descriptor struct{ Digest string } }
 	if err := json.Unmarshal(res.Body, &dist); err != nil || dist.Descriptor.Digest == "" {
-		return false, fmt.Errorf("%s: no digest from the registry", ref)
+		return "", fmt.Errorf("%s: no digest from the registry", ref)
 	}
-	res, err = docker.Do(ctx, docker.Request{Method: "GET", Path: "/images/" + ref + "/json"})
+	return dist.Descriptor.Digest, nil
+}
+
+// pulledOther: the image pulled here for ref isn't the registry's digest.
+func pulledOther(ctx context.Context, ref, digest string) (bool, error) {
+	res, err := docker.Do(ctx, docker.Request{Method: "GET", Path: "/images/" + ref + "/json"})
 	if err != nil {
 		return false, err
 	}
@@ -174,7 +191,7 @@ func newerImage(ctx context.Context, ref string) (bool, error) {
 		return false, nil // built here, never pulled
 	}
 	for _, d := range img.RepoDigests {
-		if strings.HasSuffix(d, "@"+dist.Descriptor.Digest) {
+		if strings.HasSuffix(d, "@"+digest) {
 			return false, nil
 		}
 	}
