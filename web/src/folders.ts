@@ -3,6 +3,7 @@
 // Saved as the "folders" preference.
 import { createSignal } from "solid-js";
 import { api } from "./api";
+import { savedFolders } from "./saved";
 import { accentHex, accentName, homeDir, uiPrefs } from "./state";
 import { t } from "./i18n";
 
@@ -95,8 +96,7 @@ export const FOLDER_GLYPHS: Record<string, { name: string; d: string }> = {
 const [prefs, setPrefs] = createSignal<FolderPrefs>({ sections: null, looks: {} });
 
 export async function loadFolderPrefs() {
-  const p = await api.getPref<Partial<FolderPrefs>>("folders").catch(() => ({}) as Partial<FolderPrefs>);
-  setPrefs({ sections: Array.isArray(p.sections) ? p.sections : null, looks: p.looks ?? {} });
+  setPrefs(savedFolders(await api.getPref<unknown>("folders").catch(() => null)));
 }
 
 let saveTimer = 0;

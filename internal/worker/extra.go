@@ -292,6 +292,13 @@ func (h *handler) prefPut(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
+	// prefGet answers {} for a file it can't read, and this would replace it
+	if old, err := os.ReadFile(p); err == nil && len(old) > 0 && !json.Valid(old) {
+		if err := os.Rename(p, p+".unreadable"); err != nil {
+			writeErr(w, err)
+			return
+		}
+	}
 	if err := safefile.Write(p, data, 0o600); err != nil {
 		writeErr(w, err)
 		return

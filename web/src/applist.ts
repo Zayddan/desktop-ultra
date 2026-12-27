@@ -5,6 +5,7 @@
 import { createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { api, type AppInfo } from "./api";
+import { savedApps } from "./saved";
 import { apps, launch, openApp } from "./apps/registry";
 import { installedApps, launchApp, appWindows } from "./installed";
 import { desktopPrefs, homeDir, saveDesktopPrefs, setDesktopPrefs } from "./state";
@@ -80,12 +81,7 @@ interface AppPrefs {
 const [prefs, setPrefs] = createSignal<AppPrefs>({ hidden: [], dock: null, phoneDock: null });
 
 export async function loadAppPrefs() {
-  const p = await api.getPref<Partial<AppPrefs>>("apps").catch(() => ({}) as Partial<AppPrefs>);
-  setPrefs({
-    hidden: Array.isArray(p.hidden) ? p.hidden : [],
-    dock: Array.isArray(p.dock) ? p.dock : null,
-    phoneDock: Array.isArray(p.phoneDock) ? p.phoneDock : null,
-  });
+  setPrefs(savedApps(await api.getPref<unknown>("apps").catch(() => null)));
 }
 
 let saveTimer = 0;

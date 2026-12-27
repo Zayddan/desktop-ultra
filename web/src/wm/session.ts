@@ -2,6 +2,8 @@
 // comes back to them. Untouched for SESSION_TTL: the desktop starts empty.
 import { createEffect, createSignal, onSettled } from "solid-js";
 import { api } from "../api";
+import { apps } from "../apps/registry";
+import { savedWindows } from "../saved";
 import { prefsLoaded, uiPrefs } from "../state";
 import { restoreWindows, windows, windowsSnapshot, type SavedWindow } from "./store";
 
@@ -10,7 +12,7 @@ const SESSION_TTL = 7 * 24 * 3600_000;
 
 interface Saved {
   saved?: number;
-  windows?: SavedWindow[];
+  windows?: unknown;
 }
 
 // not reopened: a command meant to run once
@@ -45,7 +47,8 @@ export function useSession() {
     () => (!ready() && prefsLoaded() ? saved() : null),
     (s) => {
       if (!s) return;
-      if (uiPrefs.restoreWindows && s.saved && Date.now() - s.saved < SESSION_TTL && s.windows?.length) restoreWindows(s.windows, windows.length === 0);
+      const list = savedWindows(s.windows, (app) => Object.hasOwn(apps, app));
+      if (uiPrefs.restoreWindows && s.saved && Date.now() - s.saved < SESSION_TTL && list.length) restoreWindows(list, windows.length === 0);
       setReady(true);
     }
   );
