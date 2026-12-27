@@ -32,3 +32,25 @@ func TestLimiterReset(t *testing.T) {
 		t.Fatal("bob is still blocked after a full reset")
 	}
 }
+
+func TestLimiterCountsAttemptsInFlight(t *testing.T) {
+	l := newLimiter()
+	var done []func()
+	for i := 0; i < maxFails; i++ {
+		wait, end := l.begin("10.0.0.1", "alice")
+		if wait != 0 {
+			t.Fatalf("attempt %d refused", i+1)
+		}
+		done = append(done, end)
+	}
+	if wait, _ := l.begin("10.0.0.2", "alice"); wait == 0 {
+		t.Fatal("more guesses than allowed at the same time")
+	}
+	for _, end := range done {
+		end()
+		end() // ending twice counts once
+	}
+	if wait, _ := l.begin("10.0.0.2", "alice"); wait != 0 {
+		t.Fatal("attempts that ended still count")
+	}
+}
