@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A question
+    url: https://github.com/Zayddan/desktop-ultra/discussions
+    about: How to do something, or whether it fits your server
+  - name: A security problem
+    url: https://github.com/Zayddan/desktop-ultra/security/advisories/new
+    about: Report it privately, not in an issue
+  - name: A community app
+    url: https://github.com/Zayddan/desktop-ultra-apps/issues
+    about: An app from Discover that is broken or looks malicious
