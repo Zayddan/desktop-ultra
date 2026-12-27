@@ -168,6 +168,7 @@ export default function Terminal(props: { win: WinState }) {
     let ended = false;
     let retry = 0;
     let retryTimer = 0;
+    let replaying = false;
     const enc = new TextEncoder();
     const endWith = (text: string) => {
       ended = true;
@@ -178,6 +179,7 @@ export default function Terminal(props: { win: WinState }) {
       const sock = new WebSocket(api.terminalUrl({ cols: xt.cols, rows: xt.rows, cwd: (untrack(() => props.win.props.cwd) as string | undefined) ?? cwd, key, container }));
       ws = sock;
       sock.binaryType = "arraybuffer";
+      let replay = false;
       sock.onopen = () => {
         retry = 0;
         // the server sends the shell's recent output again
@@ -189,9 +191,14 @@ export default function Terminal(props: { win: WinState }) {
         if (typeof e.data === "string") {
           const msg = JSON.parse(e.data) as { type: string; dir?: string };
           if (msg.type === "dir" && msg.dir) setWindowProps(id, { cwd: msg.dir });
+          if (msg.type === "replay") replay = true;
           return;
         }
-        xt.write(new Uint8Array(e.data));
+        const data = new Uint8Array(e.data);
+        if (!replay) return xt.write(data);
+        replay = false;
+        replaying = true;
+        xt.write(data, () => (replaying = false));
       };
       sock.onclose = (e) => {
         if (ended || ws !== sock) return;
@@ -208,6 +215,8 @@ export default function Terminal(props: { win: WinState }) {
     };
     xt.onData((d) => {
       if (ended) return closeWindow(id);
+      // answers to questions programs asked before the reload, asked again by the replay
+      if (replaying && /^\x1b[[\]P]/.test(d)) return;
       if (ctrlNext && d.length === 1) {
         holdCtrl(false);
         if (/[@-_a-z ]/.test(d)) d = String.fromCharCode(d.toUpperCase().charCodeAt(0) & 0x1f);
