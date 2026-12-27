@@ -4,6 +4,8 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { api, formatSize, type Container, type ContainerStats, type Filesystem, type ProcSnapshot, type Service } from "../../api";
+import { requestAdmin } from "../../admin";
+import { dockerStatus } from "../../apps/ctrstatus";
 import { launch } from "../../apps/registry";
 import { session, uiPrefs, weekStartDay } from "../../state";
 import type { MenuItem } from "../../ui/overlays";
@@ -54,7 +56,7 @@ function shared<T>(start: (set: (v: T) => void) => () => void, init: T) {
   };
 }
 
-function poll<T>(load: () => Promise<T>, ms: number) {
+function poll<T>(load: () => Promise<T>, ms: number, started?: (refresh: () => void) => void) {
   return shared<T | undefined>((set) => {
     let alive = true;
     let busy = false;
@@ -71,6 +73,7 @@ function poll<T>(load: () => Promise<T>, ms: number) {
       }
     };
     tick();
+    started?.(tick);
     const t = setInterval(tick, ms);
     const onVisible = () => document.visibilityState === "visible" && tick();
     document.addEventListener("visibilitychange", onVisible);
@@ -442,20 +445,21 @@ function Services(p: WidgetProps) {
   );
 }
 
-type DockerView = { ok: true; list: Container[] } | { ok: false; text: string };
+type DockerView = { ok: true; list: Container[] } | { ok: false; text: string; locked?: boolean };
 
 // the last list, for the menus and clicks, which aren't reactive
 let knownContainers: Container[] = [];
 
+let refreshDocker = () => {};
 const useDocker = poll<DockerView>(async () => {
   const i = await api.dockerInfo();
   if (!i.installed) return { ok: false, text: t("widgets.noDocker") };
   if (i.running === false) return { ok: false, text: t("errors.docker_down") };
-  if (i.locked) return { ok: false, text: t("widgets.dockerLocked") };
+  if (i.locked) return { ok: false, text: t("widgets.dockerLocked"), locked: true };
   if (i.error) return { ok: false, text: i.error };
   knownContainers = (await api.containers()).containers;
   return { ok: true, list: knownContainers };
-}, 10000);
+}, 10000, (refresh) => (refreshDocker = refresh));
 
 // Docker measures each container for a second: only widgets that show
 // figures ask for them.
@@ -486,11 +490,23 @@ function ctrOrder(list: Container[], stats?: Record<string, ContainerStats>) {
   return [...list].sort((a, b) => rank(a) - rank(b) || (stats?.[b.id]?.cpu ?? 0) - (stats?.[a.id]?.cpu ?? 0) || a.name.localeCompare(b.name));
 }
 
-function DockerMessage(props: { title: string; text: string }) {
+function DockerMessage(props: { title: string; text: string; locked?: boolean }) {
   return (
     <div class="wg-pad">
       <div class="wg-title">{props.title}</div>
       <div class="wg-msg">{props.text}</div>
+      <Show when={props.locked}>
+        <button
+          class="btn btn-small wg-unlock"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={async (e) => {
+            e.stopPropagation();
+            if (await requestAdmin()) refreshDocker();
+          }}
+        >
+          {t("logs.unlock")}
+        </button>
+      </Show>
     </div>
   );
 }
@@ -504,7 +520,7 @@ function CtrRows(props: { list: Container[]; max: number; mem?: boolean }) {
         {(c) => {
           const s = () => st()?.stats[c().id];
           return (
-            <div class="wg-ctr-row" title={`${c().name} · ${c().image} · ${c().status}`}>
+            <div class="wg-ctr-row" title={`${c().name} · ${c().image} · ${dockerStatus(c().status)}`}>
               <span class={["wg-dot", ctrTone(c())]} />
               <span class="wg-ctr-name">{c().name}</span>
               <Show when={c().state === "running" && !ctrProblem(c())} fallback={<span class="wg-ctr-num">{ctrLabel(c())}</span>}>
@@ -518,7 +534,7 @@ function CtrRows(props: { list: Container[]; max: number; mem?: boolean }) {
         }}
       </For>
       <Show when={props.list.length > props.max}>
-        <div class="wg-sub">and {props.list.length - props.max} more</div>
+        <div class="wg-sub">{t("widgets.andMore", { n: props.list.length - props.max })}</div>
       </Show>
     </div>
   );
@@ -529,7 +545,7 @@ function Containers(p: WidgetProps) {
   return (
     <Show when={docker()} fallback={<Waiting />}>
       {(d) => (
-        <Show when={d().ok && d()} fallback={<DockerMessage title={t("widgets.containers")} text={(d() as { text: string }).text} />}>
+        <Show when={d().ok && d()} fallback={<DockerMessage title={t("widgets.containers")} text={(d() as { text: string }).text} locked={(d() as { locked?: boolean }).locked} />}>
           {(ok) => {
             const list = () => (ok() as { list: Container[] }).list;
             const running = () => list().filter((c) => c.state === "running").length;
@@ -596,7 +612,7 @@ function OneContainer(p: WidgetProps) {
   return (
     <Show when={docker()} fallback={<Waiting />}>
       {(d) => (
-        <Show when={d().ok && d()} fallback={<DockerMessage title={t("widgets.container")} text={(d() as { text: string }).text} />}>
+        <Show when={d().ok && d()} fallback={<DockerMessage title={t("widgets.container")} text={(d() as { text: string }).text} locked={(d() as { locked?: boolean }).locked} />}>
           {(ok) => {
             const c = () => pickContainer((ok() as { list: Container[] }).list, pickedName(p.inst));
             return (
@@ -641,7 +657,7 @@ function ContainerCard(props: { c: Container; size: WidgetSize }) {
             <div class={["wg-status", ctrTone(props.c)]}>
               <span class="wg-dot" /> {ctrLabel(props.c)}
             </div>
-            <div class="wg-sub">{props.c.status}</div>
+            <div class="wg-sub">{dockerStatus(props.c.status)}</div>
           </div>
         }
       >

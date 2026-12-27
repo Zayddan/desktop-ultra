@@ -77,6 +77,8 @@
     "already_in_trash": "Déjà dans la corbeille.",
     "not_in_trash": "Pas dans la corbeille : {path}",
     "is_directory": "C'est un dossier.",
+    "still_mounted": "{path} est encore monté. Démontez-le d'abord, dans Disques.",
+    "cant_move_special": "{path} ne peut pas être déplacé sur un autre disque.",
     "move_into_itself": "Un dossier ne peut pas être déplacé dans lui-même.",
     "copy_into_itself": "Un dossier ne peut pas être copié dans lui-même.",
     "delete_root": "Le disque entier (/) ne peut pas être supprimé.",
@@ -486,6 +488,10 @@
     "emptyTrashTitle": "Voulez-vous vraiment effacer définitivement les éléments de la corbeille ?",
     "replace": "Remplacer",
     "compressingOne": "Compression de « {name} »…",
+    "compressSkipped": {
+      "one": "{count} élément n'a pas pu être lu et n'est pas dans « {name} ».",
+      "other": "{count} éléments n'ont pas pu être lus et ne sont pas dans « {name} »."
+    },
     "compressingMany": "Compression de {count} éléments…",
     "extracting": "Extraction de « {name} »…",
     "trashedOne": "« {name} » a été mis à la corbeille",
@@ -680,6 +686,7 @@
     "openWith": "Ouvrir avec {name}"
   },
   "widgets": {
+    "andMore": "et {n} de plus",
     "add": "Ajouter {name}",
     "of": "{used} sur {total}",
     "load": "Charge {load}",
@@ -866,6 +873,8 @@
     "mp4": "Vidéo MPEG-4"
   },
   "jobs": {
+    "exitCode": "code de sortie {code}",
+    "inJournal": "Les détails sont dans le journal du système.",
     "running": {
       "refresh": "Recherche de mises à jour…",
       "upgrade": "Installation des mises à jour…",
@@ -1003,7 +1012,7 @@
     "edited": "Modifié",
     "saved": "Enregistré",
     "untitled": "Sans titre",
-    "unsavedTitle": "Voulez-vous enregistrer les modifications apportées à « {name} » ?",
+    "unsavedTitle": "Voulez-vous enregistrer les modifications apportées à « {name} » ?",
     "stats": "{lines} lignes · {words} mots · {chars} caractères",
     "openFailed": "Impossible d'ouvrir le fichier : {error}",
     "lines": {
@@ -1020,6 +1029,7 @@
     }
   },
   "preview": {
+    "position": "{n} sur {count}",
     "zoomIn": "Zoom avant",
     "zoomOut": "Zoom arrière",
     "zoomFit": "Ajuster à la fenêtre",
@@ -1061,6 +1071,7 @@
     "revokedWhy": "{name} a été retirée du catalogue d'apps : {reason}. Désinstallez-la depuis l'app Apps."
   },
   "diskusage": {
+    "sizeIn": "{size} dans {path}",
     "lookInside": "Voir le contenu",
     "back": "Retour à Disques",
     "recount": "Recompter",
@@ -1228,6 +1239,7 @@
     "selected": "Sélectionné : {zone}. Pour le changer, il faut l'accès administrateur."
   },
   "packages": {
+    "moreResults": "{n} de plus : précisez la recherche pour les voir.",
     "byYou": "Installés par vous",
     "all": "Tous les paquets installés",
     "byYouTitle": "Installés volontairement, pas comme dépendance d'un autre paquet",
@@ -1300,6 +1312,7 @@
     "checkShort": "Vérifier"
   },
   "appsapp": {
+    "touchHint": "Appuyez longuement sur une app pour plus d'options.",
     "showApp": "Afficher l'app",
     "details": "Détails de l'app…",
     "show": "Afficher",
@@ -1336,7 +1349,6 @@
     "dockerStopped": "Docker est installé, mais n'est pas démarré.",
     "adminTitle": "Certaines de ses actions demandent l'accès administrateur, qui vous est demandé au moment voulu",
     "admin": "Admin",
-    "alwaysShown": "Toujours affichée",
     "noPerms": "Aucune permission spéciale",
     "fromTitle": "Installer une app depuis…",
     "getting": "Récupération…",
@@ -1447,6 +1459,7 @@
     "keptSince": "Conservé depuis {time}"
   },
   "logs": {
+    "sshUnreadable": "Les connexions SSH ne peuvent pas être lues : {error}",
     "sshKey": "clé SSH",
     "password": "mot de passe",
     "passkey": "clé d'accès",
@@ -1465,7 +1478,7 @@
     },
     "journal": "Journal système",
     "signins": "Connexions",
-    "actions": "Actions d'administration",
+    "actions": "Actions admin",
     "newWindow": "Nouvelle fenêtre Journaux",
     "accepted": "Acceptées",
     "refused": "Refusées",
@@ -1594,6 +1607,13 @@
     "trash_delete": "A supprimé de la corbeille : {names}"
   },
   "network": {
+    "state": {
+      "up": "Active",
+      "down": "Inactive",
+      "lowerlayerdown": "Inactive",
+      "unknown": "Inconnu",
+      "dormant": "En attente"
+    },
     "linkLocal": "lien local",
     "loopbackScope": "boucle locale",
     "private": "privée",
@@ -1617,7 +1637,7 @@
     "renameServerTitle": "Changer le nom de ce serveur",
     "noAddress": "Pas d'adresse",
     "sinceBoot": "Reçu / envoyé depuis le démarrage",
-    "filter": "Filtrer par port, programme ou utilisateur",
+    "filter": "Port, programme, utilisateur",
     "protocol": "Protocole",
     "port": "Port",
     "program": "Programme",
@@ -1628,6 +1648,7 @@
     "showAll": "Afficher tous les programmes"
   },
   "services": {
+    "newShort": "Nouveau…",
     "agoS": "il y a {n} s",
     "agoM": "il y a {n} min",
     "agoHm": "il y a {h} h {m} min",
@@ -1773,6 +1794,7 @@
     "activeState": "Actif"
   },
   "users": {
+    "disabledPill": "Désactivé",
     "addGroup": "Ajouter au groupe",
     "unadminTitle": "Retirer les droits d'administrateur de {name} ?",
     "unadminText": "{name} ne pourra plus utiliser sudo ni l'accès administrateur.",
@@ -1802,7 +1824,7 @@
     "editTitle": "Modifier {name}",
     "userDeleted": "Utilisateur {name} supprimé",
     "deleteTitle": "Supprimer {name} ?",
-    "systemAccounts": "Comptes système",
+    "systemAccounts": "Système",
     "adminBadge": "admin",
     "disabledBadge": "désactivé",
     "systemAccount": "compte système",
@@ -1976,6 +1998,16 @@
     "keep": "Conserver"
   },
   "ctr": {
+    "status": {
+      "up": "Actif depuis {time}",
+      "exited": "Arrêté ({code}) {ago}",
+      "restarting": "Redémarrage ({code}) {ago}"
+    },
+    "healthState": {
+      "healthy": "sain",
+      "unhealthy": "défaillant",
+      "starting": "démarrage"
+    },
     "protocol": "Protocole",
     "service": "Service",
     "removeTitle": "Supprimer {name} ?",
@@ -2263,6 +2295,8 @@
     "task_failed": "La tâche « {name} » a échoué"
   },
   "schedule": {
+    "every": "Intervalle : {time}",
+    "afterStart": "{time} après le démarrage du serveur",
     "now": "Maintenant",
     "inMinutes": "Dans {n} min",
     "tomorrowAt": "Demain à {time}",

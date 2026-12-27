@@ -10,7 +10,7 @@ import type { WinState } from "../wm/store";
 import { Sidebar, SideItem, Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
 import { FirewallPane } from "./FirewallPane";
-import { t } from "../i18n";
+import { hasText, t } from "../i18n";
 
 type Tab = "interfaces" | "ports" | "firewall";
 
@@ -169,7 +169,7 @@ export default function Network(props: { win: WinState }) {
                     <strong>{i().name}</strong>
                     <span class="badge">{KIND[i().kind] ?? i().kind}</span>
                     <span class="toolbar-spacer" />
-                    <span class="muted net-state">{i().state}</span>
+                    <span class="muted net-state">{hasText(`network.state.${i().state}`) ? t(`network.state.${i().state}`) : i().state}</span>
                   </header>
                   <div class="net-addrs">
                     <For each={i().addrs} keyed={(a) => a}>

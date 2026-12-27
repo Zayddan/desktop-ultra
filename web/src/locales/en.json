@@ -77,6 +77,8 @@
     "already_in_trash": "Already in the Trash.",
     "not_in_trash": "Not in the Trash: {path}",
     "is_directory": "This is a folder.",
+    "still_mounted": "{path} is still mounted. Unmount it first, in Disks.",
+    "cant_move_special": "{path} can't be moved to another drive.",
     "move_into_itself": "A folder can't be moved into itself.",
     "copy_into_itself": "A folder can't be copied into itself.",
     "delete_root": "The whole disk (/) can't be deleted.",
@@ -486,6 +488,10 @@
     "emptyTrashTitle": "Are you sure you want to permanently erase the items in the Trash?",
     "replace": "Replace",
     "compressingOne": "Compressing “{name}”…",
+    "compressSkipped": {
+      "one": "{count} item couldn't be read and isn't in “{name}”.",
+      "other": "{count} items couldn't be read and aren't in “{name}”."
+    },
     "compressingMany": "Compressing {count} items…",
     "extracting": "Extracting “{name}”…",
     "trashedOne": "“{name}” moved to Trash",
@@ -680,6 +686,7 @@
     "openWith": "Open With {name}"
   },
   "widgets": {
+    "andMore": "and {n} more",
     "add": "Add {name}",
     "of": "{used} of {total}",
     "load": "Load {load}",
@@ -863,6 +870,8 @@
     "mp4": "MPEG-4 Video"
   },
   "jobs": {
+    "exitCode": "exit code {code}",
+    "inJournal": "The details are in the system journal.",
     "hideDetails": "Hide Details",
     "showDetails": "Show Details",
     "unlockToSee": "Unlock to see them",
@@ -1017,6 +1026,7 @@
     }
   },
   "preview": {
+    "position": "{n} of {count}",
     "zoomIn": "Zoom In",
     "zoomOut": "Zoom Out",
     "zoomFit": "Zoom to Fit",
@@ -1058,6 +1068,7 @@
     "revokedWhy": "{name} was withdrawn from the app catalog: {reason}. Uninstall it from the Apps app."
   },
   "diskusage": {
+    "sizeIn": "{size} in {path}",
     "lookInside": "Look Inside",
     "back": "Back to Disks",
     "recount": "Count again",
@@ -1225,6 +1236,7 @@
     "selected": "Selected: {zone}. Changing it needs administrative access."
   },
   "packages": {
+    "moreResults": "{n} more: refine the search to see them.",
     "byYou": "Installed by You",
     "all": "All Installed",
     "byYouTitle": "Installed on purpose, not as a dependency of another package",
@@ -1294,6 +1306,7 @@
     "checkShort": "Check"
   },
   "appsapp": {
+    "touchHint": "Touch and hold an app for more options.",
     "showApp": "Show App",
     "details": "App Details…",
     "show": "Show",
@@ -1330,7 +1343,6 @@
     "dockerStopped": "Docker is installed, but not running.",
     "adminTitle": "Some of what it does needs administrative access, asked for when needed",
     "admin": "Admin",
-    "alwaysShown": "Always shown",
     "noPerms": "No special permissions",
     "fromTitle": "Install an App From…",
     "getting": "Getting it…",
@@ -1441,6 +1453,7 @@
     "keptSince": "Kept since {time}"
   },
   "logs": {
+    "sshUnreadable": "SSH sign-ins can't be read: {error}",
     "journal": "System Journal",
     "signins": "Sign-ins",
     "actions": "Admin Actions",
@@ -1588,6 +1601,13 @@
     "trash_delete": "Deleted from the Trash: {names}"
   },
   "network": {
+    "state": {
+      "up": "Up",
+      "down": "Down",
+      "lowerlayerdown": "Down",
+      "unknown": "Unknown",
+      "dormant": "Waiting"
+    },
     "ethernet": "Ethernet",
     "loopback": "Loopback",
     "bridge": "Bridge",
@@ -1622,6 +1642,7 @@
     "showAll": "Show all programs"
   },
   "services": {
+    "newShort": "New Service…",
     "stopText": "Anything depending on this service may stop working.",
     "maskText": "A masked service cannot be started at all, not even by other services.",
     "start": "Start",
@@ -1767,6 +1788,7 @@
     "activeState": "Active"
   },
   "users": {
+    "disabledPill": "Disabled",
     "addGroup": "Add to group",
     "unadminTitle": "Remove administrator rights from {name}?",
     "unadminText": "{name} will no longer be able to use sudo or administrative access.",
@@ -1970,6 +1992,16 @@
     "keepText": "Desktop Ultra restarted with new settings. Without an answer, the previous ones come back in {time}."
   },
   "ctr": {
+    "status": {
+      "up": "Up {time}",
+      "exited": "Exited ({code}) {ago}",
+      "restarting": "Restarting ({code}) {ago}"
+    },
+    "healthState": {
+      "healthy": "healthy",
+      "unhealthy": "unhealthy",
+      "starting": "starting"
+    },
     "protocol": "Protocol",
     "service": "Service",
     "removeUpText": "It's stopped first. Its volumes and its image are kept.",
@@ -2257,6 +2289,8 @@
     "task_failed": "Task “{name}” failed"
   },
   "schedule": {
+    "every": "Every {time}",
+    "afterStart": "{time} after the server starts",
     "now": "Now",
     "inMinutes": "In {n} min",
     "tomorrowAt": "Tomorrow at {time}",

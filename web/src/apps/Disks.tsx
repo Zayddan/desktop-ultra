@@ -54,8 +54,8 @@ export default function Disks(props: { win: WinState }) {
 
   // opened from an alert about a full disk
   createEffect(
-    () => props.win.props.usage as string | undefined,
-    (m) => {
+    () => ({ m: props.win.props.usage as string | undefined, asked: props.win.asked }),
+    ({ m }) => {
       if (m) setUsageOf(m);
     }
   );
@@ -433,10 +433,13 @@ function DevRow(props: { dev: BlockDev; depth: number; onMount: (d: BlockDev) =>
           </Show>
         </span>
         <span class="disk-dev-kind muted">{describe(props.dev)}</span>
-        <span class="disk-dev-mount">
-          <For each={props.dev.mounts} keyed={(m) => m}>
-            {(m) => <code>{m()}</code>}
-          </For>
+        <span class="disk-dev-mount" title={props.dev.mounts?.join("\n")}>
+          <Show when={props.dev.mounts?.length}>
+            <code>{props.dev.mounts![0]}</code>
+          </Show>
+          <Show when={(props.dev.mounts?.length ?? 0) > 1}>
+            <span class="muted">+{props.dev.mounts!.length - 1}</span>
+          </Show>
           <Show when={mountable(props.dev)}>
             <button class="link-btn" onClick={() => props.onMount(props.dev)}>{t("disks.mountDots")}</button>
           </Show>

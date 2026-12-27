@@ -1,14 +1,14 @@
 // Live single-series area chart (Activity): one y-axis with a fixed scale,
 // newest sample on the right, crosshair + tooltip on hover.
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { locale } from "../i18n";
+import { timeFormat } from "../clock";
 
 export interface Point {
   t: number; // ms
   v: number;
 }
 
-const timeFmt = new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const timeFmt = timeFormat({ hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 export default function AreaChart(props: {
   points: Point[];

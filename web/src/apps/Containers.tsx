@@ -37,10 +37,12 @@ import { editMenu, useMenus } from "../wm/menus";
 import { CodeArea } from "../ui/codearea";
 import { cleanError, errorLine, highlightEnv, highlightYaml } from "../ui/yaml";
 import { launch } from "./registry";
+import { dockerStatus } from "./ctrstatus";
+import { timeFormat } from "../clock";
 import { closeJob, DONE_FOR, jobClosed } from "../closedjobs";
 import { composeFile, envFile, forgetFiles } from "./projectfiles";
 import { provideState, type WinState } from "../wm/store";
-import { locale, t, tAround } from "../i18n";
+import { hasText, locale, t, tAround } from "../i18n";
 
 type View = { kind: "containers" } | { kind: "images" } | { kind: "volumes" } | { kind: "project"; name: string };
 type Action = "start" | "stop" | "restart" | "pause" | "unpause" | "kill";
@@ -68,8 +70,8 @@ function dot(c: { state: string; health?: string }) {
   return "off";
 }
 
-/** "Up 2 hours (healthy)" -> "Up 2 hours" (health has its own badge) */
-const statusText = (c: Container) => c.status.replace(/\s*\((healthy|unhealthy|health: starting)\)/, "");
+const statusText = (c: Container) => dockerStatus(c.status);
+const healthText = (h: string) => (hasText(`ctr.healthState.${h}`) ? t(`ctr.healthState.${h}`) : h);
 
 /** "My Site!" -> "my-site": what Compose accepts as a project name */
 const toProjectName = (s: string) =>
@@ -111,6 +113,13 @@ export default function Containers(props: { win: WinState }) {
   createEffect(
     () => props.win.id,
     (id) => provideState(id, () => ((v => ({ project: v.kind === "project" ? v.name : undefined, section: v.kind === "project" ? undefined : v.kind }))(view())))
+  );
+  // opened on a project while already open (the widget)
+  createEffect(
+    () => ({ project: props.win.props.project as string | undefined, asked: props.win.asked }),
+    ({ project, asked }) => {
+      if (asked && project) setView({ kind: "project", name: project });
+    }
   );
   const [list, setList] = createSignal<Container[] | null>(null);
   const [stats, setStats] = createSignal<Record<string, ContainerStats>>({});
@@ -581,6 +590,7 @@ export default function Containers(props: { win: WinState }) {
                       updatingAll={updatingAll()}
                       onUpdateAll={updateAll}
                       onRun={() => setSheet("run")}
+                      onCheckUpdates={() => checkUpdates(false)}
                       onChanged={loadList}
                     />
                   </Show>
@@ -722,6 +732,7 @@ function ContainersView(props: {
   updatingAll: { done: number; total: number; current: string } | null;
   onUpdateAll: () => void;
   onRun: () => void;
+  onCheckUpdates: () => void;
   onChanged: () => void;
 }) {
   const toUpdate = () => (props.list ?? []).filter((c) => props.ctx.hasUpdate(c.id)).length;
@@ -765,11 +776,21 @@ function ContainersView(props: {
             {t("services.running")}
           </button>
         </div>
-        <button class="btn btn-small" disabled={!stopped()} onClick={pruneStopped}>
-          {t("ctr.removeStopped")}
-        </button>
         <button class="btn btn-small btn-primary" onClick={props.onRun}>
           <IconPlus size={12} /> {t("ctr.runEllipsis")}
+        </button>
+        <button
+          class="icon-btn"
+          title={t("users.more")}
+          onClick={(e) =>
+            openMenuAt(e.currentTarget, [
+              { label: t("updates.check"), action: props.onCheckUpdates },
+              "separator",
+              { label: t("ctr.removeStopped"), disabled: !stopped(), action: pruneStopped },
+            ])
+          }
+        >
+          ⋯
         </button>
         <SearchField value={query()} onInput={setQuery} placeholder={t("ctr.search")} />
       </Toolbar>
@@ -962,7 +983,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                               <span class="ctr-status muted">
                                 {statusText(c())}
                                 <Show when={c().health}>
-                                  <span class={["badge", "ctr-health", c().health!]}>{c().health}</span>
+                                  <span class={["badge", "ctr-health", c().health!]}>{healthText(c().health!)}</span>
                                 </Show>
                               </span>
                               <span class="ctr-acts" onClick={(e) => e.stopPropagation()}>
@@ -1115,7 +1136,7 @@ function ContainerPane(props: {
           {(s) => (
             <span class="muted ctr-pane-stats">
               CPU {pct(s().cpu)} · {formatSize(s().mem)}
-              {s().memLimit ? ` of ${formatSize(s().memLimit)}` : ""}
+              {s().memLimit ? ` / ${formatSize(s().memLimit)}` : ""}
             </span>
           )}
         </Show>
@@ -1141,7 +1162,7 @@ function ContainerPane(props: {
   );
 }
 
-const timeFmt = new Intl.DateTimeFormat(locale(), { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+const timeFmt = timeFormat({ hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 function LogsView(props: { id: string }) {
   const [lines, setLines] = createSignal<LogLine[]>([]);
@@ -1642,13 +1663,13 @@ function ProjectView(props: {
       <Show when={tab() === "logs"}>
         <StackLogs name={props.name} services={[...new Set(props.containers.map((c) => c.service ?? c.name))].sort()} />
       </Show>
-      <Show when={tab() === "file" ? spec() : null}>{(p) => <ComposeEditor project={p()} deployLabel={deployLabel()} onDeploy={deploy} deploying={running() || saving()} />}</Show>
-      <Show when={tab() === "env" ? spec() : null}>{(p) => <EnvEditor project={p()} deployLabel={deployLabel()} onDeploy={deploy} deploying={running() || saving()} />}</Show>
+      <Show when={tab() === "file" ? spec() : null}>{(p) => <ComposeEditor project={p()} />}</Show>
+      <Show when={tab() === "env" ? spec() : null}>{(p) => <EnvEditor project={p()} />}</Show>
     </>
   );
 }
 
-function ComposeEditor(props: { project: ComposeProject; deploying: boolean; deployLabel: string; onDeploy: () => void }) {
+function ComposeEditor(props: { project: ComposeProject }) {
   const file = untrack(() => composeFile(props.project));
   const { text, dirty } = file;
   const [problem, setProblem] = createSignal("");
@@ -1701,7 +1722,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; dep
   }
 
   /** check with docker compose config, then write */
-  async function save(deploy: boolean) {
+  async function save() {
     const content = text();
     setBusy(true);
     setProblem("");
@@ -1714,8 +1735,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; dep
         if (l) goTo(l);
         return;
       }
-      if (dirty() && !(await file.save())) return;
-      if (deploy) props.onDeploy();
+      if (dirty()) await file.save();
     } catch (e) {
       setProblem(errText(e));
     } finally {
@@ -1738,11 +1758,8 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; dep
               {t("server.revert")}
             </button>
           </Show>
-          <button class="btn btn-small" disabled={busy() || !dirty() || check().state === "bad"} onClick={() => save(false)}>
+          <button class="btn btn-small" disabled={busy() || !dirty() || check().state === "bad"} onClick={() => save()}>
             {t("common.save")}
-          </button>
-          <button class="btn btn-small btn-primary" disabled={busy() || props.deploying || check().state === "bad"} onClick={() => save(true)}>
-            {props.deployLabel}
           </button>
         </div>
         <Show when={problem()}>
@@ -1759,7 +1776,7 @@ function ComposeEditor(props: { project: ComposeProject; deploying: boolean; dep
             const t = e.currentTarget;
             if ((e.ctrlKey || e.metaKey) && e.key === "s") {
               e.preventDefault();
-              if (dirty() && !busy()) save(false);
+              if (dirty() && !busy()) save();
             } else if (e.key === "Tab" && !e.shiftKey) {
               // YAML: two spaces, never a tab
               e.preventDefault();
@@ -1910,7 +1927,7 @@ function StackLogs(props: { name: string; services: string[] }) {
 }
 
 /** the project's .env: the variables its compose file reads */
-function EnvEditor(props: { project: ComposeProject; deploying: boolean; deployLabel: string; onDeploy: () => void }) {
+function EnvEditor(props: { project: ComposeProject }) {
   const file = untrack(() => envFile(props.project));
   const { text, dirty } = file;
   const [problem, setProblem] = createSignal("");
@@ -1918,7 +1935,7 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; deployL
 
   onSettled(() => void file.load());
 
-  async function save(deploy: boolean) {
+  async function save() {
     setBusy(true);
     setProblem("");
     try {
@@ -1928,9 +1945,7 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; deployL
       const v = await api.composeValidate(props.project, compose.dirty() ? compose.text() : undefined);
       if (!v.ok) {
         setProblem(cleanError(v.error || t("ctr.rejected")));
-        return;
       }
-      if (deploy) props.onDeploy();
     } catch (e) {
       setProblem(errText(e));
     } finally {
@@ -1953,11 +1968,8 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; deployL
               {t("server.revert")}
             </button>
           </Show>
-          <button class="btn btn-small" disabled={busy() || !dirty()} onClick={() => save(false)}>
+          <button class="btn btn-small" disabled={busy() || !dirty()} onClick={() => save()}>
             {t("common.save")}
-          </button>
-          <button class="btn btn-small btn-primary" disabled={busy() || props.deploying} onClick={() => save(true)}>
-            {props.deployLabel}
           </button>
         </div>
         <Show when={problem()}>
@@ -1974,7 +1986,7 @@ function EnvEditor(props: { project: ComposeProject; deploying: boolean; deployL
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "s") {
               e.preventDefault();
-              if (dirty() && !busy()) save(false);
+              if (dirty() && !busy()) save();
             }
           }}
         />
@@ -2475,14 +2487,15 @@ function ImagesView(props: { onError: (e: unknown) => void; onRun: () => void })
   return (
     <>
       <Toolbar title={t("ctr.imagesTitle")} subtitle={list() ? `${t("ctr.images", { count: (list() ?? []).length })} · ${formatSize(total())}` : t("common.loading")}>
-        <button class="btn btn-small" onClick={prune}>
-          {t("ctr.removeUnused")}
-        </button>
-        <button class="btn btn-small" onClick={props.onRun}>
-          {t("ctr.runEllipsis")}
-        </button>
         <button class="btn btn-small btn-primary" onClick={pull}>
           <IconPlus size={12} /> {t("ctr.pullEllipsis")}
+        </button>
+        <button
+          class="icon-btn"
+          title={t("users.more")}
+          onClick={(e) => openMenuAt(e.currentTarget, [{ label: t("ctr.runEllipsis"), action: props.onRun }, "separator", { label: t("ctr.removeUnused"), action: prune }])}
+        >
+          ⋯
         </button>
         <SearchField value={query()} onInput={setQuery} placeholder={t("ctr.searchImages")} />
       </Toolbar>

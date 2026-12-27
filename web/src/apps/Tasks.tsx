@@ -11,7 +11,7 @@ import { IconPlay, IconPlus, IconSearch, IconStop, IconWarning } from "../ui/ico
 import { confirmAction, openMenu, toast, toastError, type MenuItem } from "../ui/overlays";
 import { editMenu, useMenus } from "../wm/menus";
 import type { WinState } from "../wm/store";
-import { describe, otherZone, runAt } from "./schedule";
+import { describe, describeTimer, otherZone, runAt } from "./schedule";
 import TaskSheet from "./TaskSheet";
 import { t } from "../i18n";
 
@@ -73,15 +73,16 @@ export default function Tasks(props: { win: WinState }) {
   };
 
   // opened from an alert
-  let opened: string | undefined;
+  let opened = "";
   createEffect(
     () => {
       const id = props.win.props.task as string | undefined;
-      return id ? data()?.tasks.find((x) => x.id === id) : undefined;
+      return { x: id ? data()?.tasks.find((x) => x.id === id) : undefined, asked: props.win.asked ?? 0 };
     },
-    (x) => {
-      if (x && x.id !== opened) {
-        opened = x.id;
+    ({ x, asked }) => {
+      // the list is read again now and then: opened once each time it's asked
+      if (x && `${asked} ${x.id}` !== opened) {
+        opened = `${asked} ${x.id}`;
         open(x);
       }
     }
@@ -104,7 +105,7 @@ export default function Tasks(props: { win: WinState }) {
   });
 
   const zone = () => data()?.zone || "UTC";
-  const scheduleText = (x: Task) => (x.schedule ? describe(x.schedule) : (x.timers ?? "").replace(/^On\w+=/, "").split("\n")[0]);
+  const scheduleText = (x: Task) => (x.schedule ? describe(x.schedule) : describeTimer((x.timers ?? "").split("\n")[0]));
   const rowText = (x: Task) => {
     if (!x.enabled) return t("tasks.off");
     if (x.running) return t("tasks.running");
@@ -311,7 +312,7 @@ export default function Tasks(props: { win: WinState }) {
               <div class="svc-overview">
                 <dl class="kv">
                   <dt>{t("tasks.schedule")}</dt>
-                  <dd class="task-lines">{x().schedule ? describe(x().schedule!) : x().timers || "—"}
+                  <dd class="task-lines">{x().schedule ? describe(x().schedule!) : x().timers?.split("\n").map(describeTimer).join("\n") || "—"}
                     <Show when={otherZone(zone())}>{(z) => <span class="muted"> · {t("tasks.serverTime", { zone: z() })}</span>}</Show>
                   </dd>
                   <Show when={x().enabled && x().next}>

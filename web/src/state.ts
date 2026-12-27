@@ -2,6 +2,7 @@
 import { requestedLocale, resolveLocale, t, type LanguagePref } from "./i18n";
 import { createEffect, createMemo, createRoot, createSignal, createStore, snapshot } from "solid-js";
 import { api, type SessionInfo } from "./api";
+import { clockFrom } from "./clock";
 
 /** undefined = still checking, null = logged out. */
 export const [session, setSession] = createSignal<SessionInfo | null | undefined>(undefined);
@@ -73,7 +74,7 @@ const defaultUi: UiPrefs = {
   customWallpapers: [],
   dockMagnify: true,
   dockSize: 50,
-  clock24: false,
+  clock24: /^h2/.test(new Intl.DateTimeFormat(navigator.language, { hour: "numeric" }).resolvedOptions().hourCycle ?? ""),
   clockSeconds: false,
   clockDate: true,
   weekStart: "auto",
@@ -110,6 +111,7 @@ function rememberLook(p: UiPrefs) {
 }
 
 export const [uiPrefs, setUiPrefs] = createStore<UiPrefs>({ ...defaultUi, ...cachedLook() });
+clockFrom(() => uiPrefs.clock24);
 export const [desktopPrefs, setDesktopPrefs] = createStore<DesktopPrefs>({ positions: {}, apps: [] });
 export const [prefsLoaded, setPrefsLoaded] = createSignal(false);
 

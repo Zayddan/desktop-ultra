@@ -38,6 +38,8 @@ export interface WinState {
   h: number;
   z: number;
   minimized: boolean;
+  /** times it was opened on something while open already, maybe the same as before */
+  asked?: number;
   maximized: boolean;
   /** transient animation state */
   anim: "closing" | "minimizing" | null;
@@ -71,8 +73,9 @@ export function openWindow(app: AppId, title: string, props: Record<string, any>
   const w = phone() ? size.w : Math.min(size.w, vw - 24);
   const h = phone() ? size.h : Math.min(size.h, vh - 16);
   const off = (cascade++ % 8) * 26;
-  const x = Math.max(12, Math.round((vw - w) / 2) - 90 + off);
-  const y = MENUBAR_H + Math.max(10, Math.round((vh - h) / 2) - 50 + off);
+  // its buttons stay within reach: not off the screen, not under the Dock
+  const x = Math.max(12, Math.min(Math.round((vw - w) / 2) - 90 + off, vw - w - 12));
+  const y = MENUBAR_H + Math.max(8, Math.min(Math.round((vh - h) / 2) - 50 + off, vh - h - 8));
   const id = nextId++;
   const win: WinState = {
     id, app, title, props, x, y, w, h, z: ++topZ, minimized: false, maximized: false, anim: null,
@@ -244,6 +247,14 @@ export function windowTitle(w: WinState) {
 export function setWindowProps(id: number, props: Record<string, any>) {
   update(id, (d) => {
     Object.assign(d.props, props);
+  });
+}
+
+/** an app already open is asked to show something */
+export function askWindow(id: number, props: Record<string, any>) {
+  update(id, (d) => {
+    Object.assign(d.props, props);
+    d.asked = (d.asked ?? 0) + 1;
   });
 }
 

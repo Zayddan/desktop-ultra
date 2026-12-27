@@ -44,8 +44,8 @@ export default function SettingsApp(props: { win: WinState }) {
   );
   // reopened on another pane (e.g. "Wallpaper Settings…")
   createEffect(
-    () => props.win.props.pane as Pane | undefined,
-    (p) => {
+    () => ({ p: props.win.props.pane as Pane | undefined, asked: props.win.asked }),
+    ({ p }) => {
       if (p) setPane(p);
     }
   );
@@ -123,7 +123,6 @@ function AppearancePane() {
     <PaneScroll title={t("settings.panes.appearance")}>
       <Hero
         glyph={G.palette}
-        title={t("settings.panes.appearance")}
         subtitle={t("settings.appearance.hero", { theme: themes.find((x) => x.id === uiPrefs.theme)!.label, accent: accentName() })}
       />
       <Group title={t("settings.appearance.theme")} note={t("settings.appearance.themeNote")}>
@@ -283,7 +282,7 @@ function WallpaperPane() {
 function DockPane() {
   return (
     <PaneScroll title={t("settings.panes.dock")}>
-      <Hero glyph={G.dock} title={t("settings.panes.dock")} subtitle={t("settings.dock.hero")} />
+      <Hero glyph={G.dock} subtitle={t("settings.dock.hero")} />
       <Group title={t("settings.dock.look")}>
         <Row label={t("settings.dock.size")} icon={G.dock}>
           <div class="slider-row">
@@ -324,7 +323,7 @@ function LanguagePane() {
   const auto = LOCALES.find((l) => l.id === resolveLocale("auto"))!.name;
   return (
     <PaneScroll title={t("settings.panes.language")}>
-      <Hero glyph={G.globe} title={t("settings.panes.language")} subtitle={t("settings.language.hero")} />
+      <Hero glyph={G.globe} subtitle={t("settings.language.hero")} />
       <Group title={t("settings.language.language")} note={t("settings.language.note")}>
         <Row label={t("settings.language.interface")} icon={G.globe}>
           <select class="select" value={uiPrefs.language} onChange={(e) => setLanguage(e.currentTarget.value as LanguagePref)}>

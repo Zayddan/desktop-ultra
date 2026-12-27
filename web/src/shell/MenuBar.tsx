@@ -21,6 +21,7 @@ import { openSpotlight } from "./Spotlight";
 import { openSwitcher } from "./Switcher";
 import { phone } from "../phone";
 import { customId, wallpaperClass, wallpaperName, wallpaperStyle, WALLPAPERS } from "./wallpapers";
+import { timeFormat } from "../clock";
 import { locale, t } from "../i18n";
 
 export async function logout() {
@@ -32,6 +33,8 @@ export async function logout() {
 }
 
 const dateFmt = new Intl.DateTimeFormat(locale(), { weekday: "short", month: "short", day: "numeric" });
+
+const fullFmt = timeFormat({ dateStyle: "full", timeStyle: "medium" });
 
 /** The menu bar clock, as set in Settings > Date & Time. */
 function Clock() {
@@ -56,7 +59,7 @@ function Clock() {
     return () => clearTimeout(t);
   });
   return (
-    <span class="mb-clock" title={now().toLocaleString(locale())}>
+    <span class="mb-clock" title={fullFmt.format(now())}>
       <Show when={uiPrefs.clockDate}>
         {dateFmt.format(now())}&nbsp;&nbsp;
       </Show>

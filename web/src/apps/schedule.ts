@@ -1,6 +1,7 @@
 // Schedules as cron writes them, in words and as the fields of a form. The
 // server works out the next runs; its clock may not be the browser's, so
 // times are shown in its zone.
+import { timeFormat } from "../clock";
 import { locale, t } from "../i18n";
 
 const pad = (n: number | string) => String(n).padStart(2, "0");
@@ -9,6 +10,8 @@ const pad = (n: number | string) => String(n).padStart(2, "0");
 export const dayName = (d: number, weekday: "long" | "short" = "long") => new Intl.DateTimeFormat(locale(), { weekday, timeZone: "UTC" }).format(Date.UTC(2023, 0, 1 + d));
 const monthName = (m: number) => new Intl.DateTimeFormat(locale(), { month: "long", timeZone: "UTC" }).format(Date.UTC(2023, m - 1, 1));
 const listOf = (l: string[]) => new Intl.ListFormat(locale()).format(l);
+
+const timeOfDay = timeFormat({ hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 
 /** Monday first */
 export const WEEK = [1, 2, 3, 4, 5, 6, 0];
@@ -61,7 +64,7 @@ export function describe(schedule: string): string {
     if (num(mi) && (m = /^\*\/(\d+)$/.exec(ho))) return t("schedule.everyHours", { count: Number(m[1]), minute: Number(mi) });
   }
   if (num(mi) && num(ho)) {
-    const at = `${pad(ho)}:${pad(mi)}`;
+    const at = timeOfDay.format(Date.UTC(2023, 0, 1, Number(ho), Number(mi)));
     if (rest === "* * *") return t("schedule.daily", { at });
     if (dm === "*" && mo === "*") {
       const days = weekdays(dw);
@@ -78,6 +81,19 @@ export function describe(schedule: string): string {
     }
   }
   return schedule;
+}
+
+/** one line of a systemd timer ("OnCalendar=Mon *-*-* 00:00:00") */
+export function describeTimer(line: string): string {
+  const [, kind, spec] = /^(On\w+)=(.*)$/.exec(line) ?? ["", "", line];
+  if (/^OnUnit/.test(kind)) return t("schedule.every", { time: spec });
+  if (/^On(Boot|Startup)/.test(kind)) return t("schedule.afterStart", { time: spec });
+  const m = /^(?:(\S+) )?\*-(\*|\d+)-(\*|\d+) (\*|\d+):(\d+):00$/.exec(spec);
+  if (!m) return spec;
+  const n = (v: string) => (v === "*" ? v : String(Number(v)));
+  const cron = [n(m[5]), n(m[4]), n(m[3]), n(m[2]), (m[1] ?? "*").toLowerCase().replaceAll("..", "-")].join(" ");
+  const text = describe(cron);
+  return text === cron ? spec : text;
 }
 
 export type Every = "minutes" | "hour" | "day" | "week" | "month" | "reboot" | "custom";
@@ -143,7 +159,7 @@ export function runAt(ms: number, zone: string): string {
   if (mins >= 0 && mins < 60) return mins < 1 ? t("schedule.now") : t("schedule.inMinutes", { n: mins });
   const dayOf = (at: number) => Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at));
   const days = Math.round((dayOf(ms) - dayOf(Date.now())) / 86_400_000);
-  const time = new Intl.DateTimeFormat(locale(), { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false }).format(ms);
+  const time = timeFormat({ timeZone: zone, hour: "2-digit", minute: "2-digit" }).format(ms);
   if (days === 0) return t("time.todayAt", { time });
   if (days === 1) return t("schedule.tomorrowAt", { time });
   if (days === -1) return t("time.yesterdayAt", { time });
