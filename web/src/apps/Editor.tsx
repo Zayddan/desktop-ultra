@@ -1,6 +1,6 @@
 import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 import { api, ApiError, baseName, dirName } from "../api";
-import { confirmAction, toast, toastError } from "../ui/overlays";
+import { askToSave, toast, toastError } from "../ui/overlays";
 import { IconDownload } from "../ui/icons";
 import { onWindowClose, provideState, provideTitle, requestClose, setCloseGuard, setWindowProps, windowTitle, type WinState } from "../wm/store";
 import { newKey } from "../wm/session";
@@ -25,17 +25,27 @@ export default function Editor(props: { win: WinState }) {
   const [wrap, setWrap] = createSignal(true);
   // version of the file on disk that `saved` matches
   let version = "";
+  // a text area only knows \n: how the file on disk marks its lines, and
+  // whether it starts with a byte order mark, is put back on saving
+  let crlf = false;
+  let bom = false;
+  const forDisk = (s: string) => (bom ? "\uFEFF" : "") + (crlf ? s.replace(/\n/g, "\r\n") : s);
+  let gone = false;
   const dirty = () => text() !== saved();
 
   async function load(p: string) {
     setState("loading");
     try {
-      const r = await api.readVersion(p);
+      const r = await api.readVersion(p, { keepBom: true });
       version = r.version;
-      setText(r.text);
-      setSaved(r.text);
+      bom = r.text.startsWith("\uFEFF");
+      crlf = /\r\n/.test(r.text) && !/(^|[^\r])\n/.test(r.text);
+      const text = (bom ? r.text.slice(1) : r.text).replace(/\r\n?/g, "\n");
+      setText(text);
+      setSaved(text);
       setState("ready");
     } catch (e) {
+      gone = e instanceof ApiError && e.status === 404;
       setError(e instanceof Error ? e.message : String(e));
       setBinary(e instanceof ApiError && (e.status === 415 || e.status === 413));
       setState("error");
@@ -44,12 +54,13 @@ export default function Editor(props: { win: WinState }) {
 
   let area: HTMLTextAreaElement | undefined;
 
-  async function save(asNew = false) {
-    if (saving()) return;
+  /** false when it wasn't saved: refused, or given up on the way */
+  async function save(asNew = false): Promise<boolean> {
+    if (saving()) return false;
     let p = path();
     if (!p || asNew) {
       const chosen = await pickSavePath({ name: p ? baseName(p) : "untitled.txt", directory: p ? dirName(p) : undefined });
-      if (!chosen) return;
+      if (!chosen) return false;
       p = chosen;
     }
     const content = text();
@@ -59,7 +70,7 @@ export default function Editor(props: { win: WinState }) {
     try {
       for (;;) {
         try {
-          version = (await api.writeVersion(p, content, expect || undefined)).version;
+          version = (await api.writeVersion(p, forDisk(content), expect || undefined)).version;
           break;
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 412) || !(await confirmOverwrite(p, e.code, { saveAs: true }))) throw e;
@@ -69,8 +80,10 @@ export default function Editor(props: { win: WinState }) {
       setPath(p);
       setSaved(content);
       bumpFs();
+      return true;
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 412)) toastError(e);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -101,7 +114,10 @@ export default function Editor(props: { win: WinState }) {
     if (draftChecked) return;
     draftChecked = true;
     const d = await api.getDraft(draftId!).catch(() => null);
-    if (!d || d.path !== (p ?? null) || state() !== "ready") return;
+    if (!d || d.path !== (p ?? null)) return;
+    // the file was deleted: what was typed in it is still here
+    if (state() === "error" && gone) setState("ready");
+    else if (state() !== "ready") return;
     draftKept = true;
     setText(d.text);
     // saving checks the file didn't change since the draft began
@@ -134,21 +150,16 @@ export default function Editor(props: { win: WinState }) {
   createEffect(
     () => props.win.id,
     (id) => {
-      const dropTitle = provideTitle(id, () => `${path() ? baseName(path()!) : t("editor.untitled")}${dirty() ? " — Edited" : ""}`);
+      const dropTitle = provideTitle(id, () => `${path() ? baseName(path()!) : t("editor.untitled")}${dirty() ? ` — ${t("editor.edited")}` : ""}`);
       const dropState = provideState(id, () => ({ path: path() ?? undefined }));
       const dropClose = onWindowClose(id, () => {
         if (draftKept) api.deleteDraft(draftId!).catch(() => {});
       });
-      setCloseGuard(id, () =>
-        dirty()
-          ? confirmAction(
-              t("editor.unsavedTitle", { name: path() ? baseName(path()!) : t("editor.untitled") }),
-              t("editor.unsavedText"),
-              t("editor.dontSave"),
-              true
-            )
-          : true
-      );
+      setCloseGuard(id, async () => {
+        if (!dirty()) return true;
+        const answer = await askToSave(t("editor.unsavedTitle", { name: path() ? baseName(path()!) : t("editor.untitled") }), t("editor.unsavedText"));
+        return answer === "save" ? save() : answer === "discard";
+      });
       return () => {
         dropTitle();
         dropState();
@@ -267,7 +278,7 @@ export default function Editor(props: { win: WinState }) {
           <p>{binary() ? t("editor.cantOpen") : t("editor.openFailed", { error: error() })}</p>
           <Show when={binary() && path()}>
             <a class="btn btn-primary" href={api.downloadUrl(path()!)} download onClick={() => toast(t("editor.downloadStarted"))}>
-              <IconDownload /> Download
+              <IconDownload /> {t("file.download")}
             </a>
           </Show>
         </div>

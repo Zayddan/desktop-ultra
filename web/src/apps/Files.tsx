@@ -146,10 +146,18 @@ export default function Files(props: { win: WinState }) {
   }
   const selectedPaths = () => selectedEntries().map((e) => e.path);
 
+  // answers may come in another order than they were asked for
+  let loadSeq = 0;
+  let navigating = false;
+
   async function load(path: string, opts: { history?: boolean; keep?: boolean; select?: string } = {}) {
+    if (opts.keep && navigating) return;
+    const mine = ++loadSeq;
+    navigating = !opts.keep;
     setLoading(true);
     try {
       const l = await api.list(path);
+      if (mine !== loadSeq) return;
       const prev = listing();
       if (opts.history !== false && prev && prev.path !== l.path) {
         setBack((b) => [...b, prev.path]);
@@ -157,7 +165,7 @@ export default function Files(props: { win: WinState }) {
       }
       if (!opts.keep || (prev && prev.path !== l.path)) {
         setSelected(new Set<string>());
-        setSearch(null);
+        stopSearch();
         setFilter("");
       } else {
         const still = new Set(l.entries.map((e) => e.path));
@@ -171,10 +179,14 @@ export default function Files(props: { win: WinState }) {
         requestAnimationFrame(() => contentEl?.querySelector(`[data-key="${CSS.escape(sel)}"]`)?.scrollIntoView({ block: "nearest" }));
       }
     } catch (e) {
+      if (mine !== loadSeq) return;
       if (!listing()) setError(e instanceof Error ? e.message : String(e));
       else toastError(e);
     } finally {
-      setLoading(false);
+      if (mine === loadSeq) {
+        navigating = false;
+        setLoading(false);
+      }
     }
   }
 
@@ -317,8 +329,13 @@ export default function Files(props: { win: WinState }) {
   const trashSelection = () => (isTrash() ? deleteForever(selectedPaths()) : moveToTrash(selectedPaths()));
 
   let searchSeq = 0;
+  function stopSearch() {
+    searchSeq++;
+    setSearch(null);
+    setSearching(false);
+  }
   function runSearch(q: string, where = scope()) {
-    if (!q.trim()) return setSearch(null);
+    if (!q.trim()) return stopSearch();
     const mine = ++searchSeq;
     setSearching(true);
     setSearchSorted(false);
@@ -510,8 +527,7 @@ export default function Files(props: { win: WinState }) {
     const k = e.key.toLowerCase();
     let handled = true;
     if (e.key === "Delete" || (mod && e.key === "Backspace")) {
-      if (e.shiftKey) deleteForever(sel.map((s) => s.path));
-      else trashSelection();
+      trashSelection();
     } else if (e.key === "F2" && sel.length === 1) startRename(sel[0]);
     else if (e.key === "F5") reload();
     else if ((e.key === "Enter" || (mod && k === "o") || (mod && e.key === "ArrowDown")) && sel.length) sel.forEach(open);
@@ -688,9 +704,11 @@ export default function Files(props: { win: WinState }) {
   }
 
   const crumbs = () => {
-    const parts = cwd().split("/").filter(Boolean);
-    const out = [{ name: session()?.hostname ?? "/", path: "/" }];
-    let acc = "";
+    const trash = trashDir();
+    const inTrash = !!trash && (cwd() + "/").startsWith(trash + "/");
+    const parts = cwd().slice(inTrash ? trash.length : 0).split("/").filter(Boolean);
+    const out = [inTrash ? { name: t("dock.trash"), path: trash } : { name: session()?.hostname ?? "/", path: "/" }];
+    let acc = inTrash ? trash : "";
     for (const part of parts) {
       acc += "/" + part;
       out.push({ name: part, path: acc });
@@ -847,14 +865,14 @@ export default function Files(props: { win: WinState }) {
               value={filter()}
               onInput={(e) => {
                 setFilter(e.currentTarget.value);
-                if (!e.currentTarget.value) setSearch(null);
+                if (!e.currentTarget.value) stopSearch();
               }}
               onKeyDown={(e) => {
                 e.stopPropagation();
                 if (e.key === "Enter") runSearch(e.currentTarget.value);
                 if (e.key === "Escape") {
                   setFilter("");
-                  setSearch(null);
+                  stopSearch();
                   e.currentTarget.blur();
                 }
               }}
@@ -982,7 +1000,9 @@ export default function Files(props: { win: WinState }) {
                     <span class="path-sep">›</span>
                   </Show>
                   <button class="path-crumb" onClick={() => go(c().path)} onDragOver={(e) => folderDragOver(e, c().path)} onDrop={(e) => dropOn(e, c().path)}>
-                    <FolderIcon size={14} />
+                    <Show when={c().path === trashDir()} fallback={<FolderIcon size={14} />}>
+                      <IconTrash size={13} />
+                    </Show>
                     {c().name}
                   </button>
                 </>

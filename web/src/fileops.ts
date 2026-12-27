@@ -82,10 +82,13 @@ async function slow<T>(label: string, op: () => Promise<T>) {
   }
 }
 
-export const compress = (entries: Entry[]) =>
-  slow(entries.length === 1 ? t("fileops.compressingOne", { name: entries[0].name }) : t("fileops.compressingMany", { count: entries.length }), () =>
+export async function compress(entries: Entry[]) {
+  const e = await slow(entries.length === 1 ? t("fileops.compressingOne", { name: entries[0].name }) : t("fileops.compressingMany", { count: entries.length }), () =>
     api.compress(entries.map((e) => e.path))
   );
+  if (e?.skipped) toast(t("fileops.compressSkipped", { count: e.skipped, name: e.name }), "error");
+  return e;
+}
 
 export const extract = (e: Entry) => slow(t("fileops.extracting", { name: e.name }), () => api.extract(e.path));
 

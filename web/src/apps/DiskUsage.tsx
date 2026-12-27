@@ -23,9 +23,12 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
   async function load(p: string, refresh = false) {
     setPath(p);
     setError("");
-    const known = !refresh && cache.get(p);
-    if (known) return setUsage(known);
     const mine = ++seq;
+    const known = !refresh && cache.get(p);
+    if (known) {
+      setBusy(false);
+      return setUsage(known);
+    }
     setBusy(true);
     setUsage(null);
     try {
@@ -132,7 +135,7 @@ export function DiskUsage(props: { mount: string; start?: string; onClose: () =>
           {(u) => (
             <>
               <p class="du-total muted">
-                {formatSize(u().size)} in {u().path}
+                {t("diskusage.sizeIn", { size: formatSize(u().size), path: u().path })}
               </p>
               <div class="du-list" onKeyDown={rowKeys}>
                 <For each={u().items} keyed={(it) => it.path}>

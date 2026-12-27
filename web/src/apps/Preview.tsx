@@ -171,13 +171,13 @@ export default function Preview(props: { win: WinState }) {
     <div class="preview" tabindex={0} onKeyDown={onKeyDown} ref={(el) => setTimeout(() => el.focus())}>
       <div class="editor-bar" data-drag-region>
         <div class="editor-actions">
-          <button class="seg" onClick={() => step(-1)} disabled={siblings().length < 2} title="Previous (←)">
+          <button class="seg" onClick={() => step(-1)} disabled={siblings().length < 2} title={`${t("preview.previous")} (←)`}>
             <IconBack size={14} />
           </button>
-          <button class="seg" onClick={() => step(1)} disabled={siblings().length < 2} title="Next (→)">
+          <button class="seg" onClick={() => step(1)} disabled={siblings().length < 2} title={`${t("preview.next")} (→)`}>
             <IconForward size={14} />
           </button>
-          <span class="editor-path">{index() >= 0 && siblings().length > 1 ? `${index() + 1} of ${siblings().length}` : ""}</span>
+          <span class="editor-path">{index() >= 0 && siblings().length > 1 ? t("preview.position", { n: index() + 1, count: siblings().length }) : ""}</span>
         </div>
         <div class="editor-actions">
           <Show when={kind() === "image" && !failed()}>

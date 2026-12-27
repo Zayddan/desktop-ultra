@@ -40,8 +40,8 @@ function Panel() {
     setIndex(0);
     clearTimeout(timer);
     const q = v.trim();
-    if (q.length < 2) return setFiles([]);
     const mine = ++seq;
+    if (q.length < 2) return setFiles([]);
     timer = window.setTimeout(() => {
       api.search(q, homeDir()).then(
         (r) => mine === seq && setFiles(r.results.slice(0, 12)),

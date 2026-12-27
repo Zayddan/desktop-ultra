@@ -111,10 +111,11 @@ const defaultSections = (): SidebarSection[] => [
   { id: "system", name: t("sidebar.system"), items: ["/etc", "/var/log", "/tmp"] },
 ];
 
-// the default sections keep their English names in prefs saved before translations
-const DEFAULT_NAMES: Record<string, string> = { favorites: t("sidebar.favorites"), system: t("sidebar.system") };
+// the default sections are saved with the name they had in the language of the
+// moment: not renamed by the user, they follow the language
+const DEFAULT_NAMES: Record<string, string[]> = { favorites: ["Favorites", "Favoris"], system: ["System", "Système"] };
 export const sidebarSections = () =>
-  (prefs().sections ?? defaultSections()).map((s) => (DEFAULT_NAMES[s.id] === s.name ? { ...s, name: t(`sidebar.${s.id}`) } : s));
+  (prefs().sections ?? defaultSections()).map((s) => (DEFAULT_NAMES[s.id]?.includes(s.name) ? { ...s, name: t(`sidebar.${s.id}`) } : s));
 
 function setSections(fn: (s: SidebarSection[]) => SidebarSection[]) {
   update((p) => ({ ...p, sections: fn(structuredClone(p.sections ?? defaultSections())) }));

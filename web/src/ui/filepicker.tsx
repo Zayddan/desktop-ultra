@@ -92,17 +92,21 @@ function Picker(props: { req: PickerReq }) {
     r.resolve(paths);
   };
 
+  let seq = 0;
   async function load(d: string) {
+    const mine = ++seq;
     setLoading(true);
     try {
       const l = await api.list(d);
+      if (mine !== seq) return;
       setEntries(l.entries);
       setError("");
     } catch (e) {
+      if (mine !== seq) return;
       setEntries([]);
       setError(errText(e));
     } finally {
-      setLoading(false);
+      if (mine === seq) setLoading(false);
     }
   }
   createEffect(
@@ -174,6 +178,7 @@ function Picker(props: { req: PickerReq }) {
   }
 
   async function confirm() {
+    if (!canConfirm()) return;
     if (r.mode === "save") {
       const n = name().trim();
       if (!n || n.includes("/")) return nameInput?.focus();
@@ -204,7 +209,8 @@ function Picker(props: { req: PickerReq }) {
   }
 
   const canConfirm = () => {
-    if (r.mode === "save") return !!name().trim();
+    // until the folder is read, a file with that name would be replaced without asking
+    if (r.mode === "save") return !!name().trim() && !loading();
     if (r.mode === "folder" || r.folders) return true;
     return [...selected()].some((p) => {
       const e = entries().find((x) => x.path === p);
