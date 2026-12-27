@@ -1,0 +1,25 @@
+name: An idea
+description: Something you would like to do with Desktop Ultra
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Desktop Ultra is made for one person looking after their own server. What an app can do is better [as an app](https://github.com/Zayddan/desktop-ultra/blob/main/docs/apps.md) than built in.
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to do?
+      description: The need, more than the solution. When does it come up?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+      description: A command, another tool, or not at all.
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: If you have something in mind.

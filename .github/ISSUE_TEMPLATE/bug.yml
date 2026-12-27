@@ -1,0 +1,68 @@
+name: Something doesn't work
+description: A bug, an error, or something that doesn't do what it says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If you can't sign in or the page doesn't open, look at [When something goes wrong](https://github.com/Zayddan/desktop-ultra/blob/main/docs/install.md#when-something-goes-wrong) first.
+
+        **Found a way to get in, or to do more than an account should?** Don't write it here, where everyone can read it: [report it privately](https://github.com/Zayddan/desktop-ultra/security/advisories/new).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: What you did, what you expected, and what you got instead. A screenshot helps.
+      placeholder: |
+        1. Open Containers and choose a project
+        2. Choose Update
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Desktop Ultra version
+      description: "Shown by `desktop-ultra -version`."
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: distro
+    attributes:
+      label: Linux distribution
+      placeholder: Ubuntu 24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - The install command
+        - The .deb package
+        - The .rpm package
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: access
+    attributes:
+      label: How do you reach it?
+      options:
+        - Directly
+        - Through a reverse proxy
+        - Through a VPN
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Firefox on Windows, Safari on iPhone
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "From `sudo journalctl -u desktop-ultra -n 50`. Remove what you don't want to show: account names, IP addresses, your domain name."
+      render: text
