@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"desktop-ultra/internal/safefile"
 )
 
 // Mounting drives and network shares. Everything here runs as root.
@@ -465,7 +467,7 @@ func ConnectShare(ctx context.Context, s Share) error {
 		if err := os.MkdirAll(credentialsDir, 0o700); err != nil {
 			return err
 		}
-		if err := replaceFile(cred, []byte("username="+s.User+"\npassword="+s.Password+"\n"), 0o600); err != nil {
+		if err := safefile.Write(cred, []byte("username="+s.User+"\npassword="+s.Password+"\n"), 0o600); err != nil {
 			return err
 		}
 	}

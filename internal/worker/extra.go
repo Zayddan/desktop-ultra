@@ -14,6 +14,9 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"desktop-ultra/internal/safefile"
+	"desktop-ultra/internal/sysmgr"
 )
 
 // ---------- Trash (freedesktop.org Trash spec, so other Linux tools agree) ----------
@@ -42,6 +45,9 @@ func (h *handler) fsTrash(w http.ResponseWriter, r *http.Request) {
 		}
 		if _, err := os.Lstat(src); err != nil {
 			return err
+		}
+		if m := sysmgr.MountUnder(src); m != "" {
+			return stillMounted(m)
 		}
 		// Reserve a name by creating the .trashinfo exclusively (as the spec says).
 		base := filepath.Base(src)
@@ -157,6 +163,11 @@ func (h *handler) deleteTrashed(w http.ResponseWriter, r *http.Request, names []
 	files, info := h.trashDirs()
 	var errs, denied []string
 	for _, name := range names {
+		// mounted there since: emptying the Trash would empty the drive
+		if m := sysmgr.MountUnder(filepath.Join(files, name)); m != "" {
+			errs = append(errs, m+" is still mounted: unmount it first")
+			continue
+		}
 		err := os.RemoveAll(filepath.Join(files, name))
 		switch {
 		case errors.Is(err, fs.ErrPermission):
@@ -281,13 +292,7 @@ func (h *handler) prefPut(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		writeErr(w, err)
-		return
-	}
-	if err := os.Rename(tmp, p); err != nil {
-		os.Remove(tmp)
+	if err := safefile.Write(p, data, 0o600); err != nil {
 		writeErr(w, err)
 		return
 	}

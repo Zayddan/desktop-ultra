@@ -47,12 +47,3 @@ func DeleteTrashed(dir string, owner uint32, names []string) error {
 	}
 	return errors.Join(errs...)
 }
-
-func mountUnder(mounts map[string]bool, p string) string {
-	for m := range mounts {
-		if m == p || strings.HasPrefix(m, p+"/") {
-			return m
-		}
-	}
-	return ""
-}

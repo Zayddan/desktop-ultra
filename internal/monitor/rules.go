@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"desktop-ultra/internal/safefile"
 )
 
 // Rule is one kind of alert. Threshold (a percentage, or °C) and Minutes only mean
@@ -143,9 +145,5 @@ func SaveFile(path string, f File) error {
 		return err
 	}
 	b, _ := json.MarshalIndent(f, "", "  ")
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return safefile.Write(path, append(b, '\n'), 0o600)
 }

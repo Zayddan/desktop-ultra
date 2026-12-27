@@ -68,7 +68,11 @@ func (h *handler) fsSearch(w http.ResponseWriter, r *http.Request) {
 		matches []match
 		visits  int
 	)
-	full := func() bool { return len(matches) >= maxSearchMatches || visits >= maxSearchVisits }
+	full := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(matches) >= maxSearchMatches || visits >= maxSearchVisits
+	}
 	truncated := false
 	level := []string{root}
 	for depth := 1; len(level) > 0; depth++ {

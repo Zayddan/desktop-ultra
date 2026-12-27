@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"desktop-ultra/internal/safefile"
 )
 
 // /etc/fstab: what is mounted at startup. Desktop Ultra adds and removes
@@ -131,29 +133,5 @@ func editFstab(path string, change func([]string) ([]string, error)) error {
 			return err
 		}
 	}
-	return replaceFile(path, []byte(text), mode)
-}
-
-// replaceFile: a crash or a power cut leaves the old file or the new one,
-// never half of it.
-func replaceFile(path string, data []byte, mode os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(data)
-	if err == nil {
-		err = f.Chmod(mode)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
+	return safefile.Write(path, []byte(text), mode)
 }
