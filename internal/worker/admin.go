@@ -150,7 +150,7 @@ func (s *adminSession) call(ctx context.Context, op string, args any) (json.RawM
 			s.writeMu.Unlock()
 		}
 		return nil, ctx.Err()
-	case <-time.After(3 * time.Minute):
+	case <-time.After(admin.Timeout(op) + time.Minute):
 		return nil, errors.New("administrative operation timed out")
 	}
 }

@@ -160,6 +160,11 @@ func (h *handler) composeAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.docker.mu.Lock()
+	if j := h.docker.compose[p.Name]; j != nil && j.Running && !j.admin {
+		h.docker.mu.Unlock()
+		writeErr(w, httpError{status: http.StatusConflict, msg: p.Name + " is busy with another job"})
+		return
+	}
 	h.docker.compose[p.Name] = job
 	view := job.composeJobView // before the job changes it
 	h.docker.mu.Unlock()
