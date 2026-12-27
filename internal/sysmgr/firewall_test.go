@@ -69,3 +69,14 @@ func TestFwChangeCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestSSHPorts(t *testing.T) {
+	conf := "#Port 21\nPort 2222\nport=2223\nListenAddress 0.0.0.0:2224\nListenAddress [::]:2225\nListenAddress 10.0.0.1\nListenAddress ::1\n  Port \"2226\"\n"
+	var got []string
+	for _, m := range sshPortRE.FindAllStringSubmatch(conf, -1) {
+		got = append(got, m[1])
+	}
+	if want := []string{"2222", "2223", "2224", "2225", "2226"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
