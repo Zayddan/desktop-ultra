@@ -359,7 +359,9 @@ func CreateUser(ctx context.Context, s UserSpec) error {
 		return err
 	}
 	if s.Password != "" {
-		return runTool(ctx, s.Name+":"+s.Password+"\n", "chpasswd")
+		if err := runTool(ctx, s.Name+":"+s.Password+"\n", "chpasswd"); err != nil {
+			return fmt.Errorf("the account was created, but its password wasn't set: %w", err)
+		}
 	}
 	return nil
 }

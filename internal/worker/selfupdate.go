@@ -18,7 +18,8 @@ var latest struct {
 	sync.Mutex
 	rel     *selfupdate.Release
 	err     string
-	checked time.Time
+	checked time.Time // the last answer
+	next    time.Time
 }
 
 // duUpdate: GET /api/sys/du-update[?refresh=1] -> the installed version, the
@@ -28,11 +29,14 @@ func (h *handler) duUpdate(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"current": Version, "dev": selfupdate.IsDev(Version)}
 	if !selfupdate.IsDev(Version) {
 		latest.Lock()
-		if latest.checked.IsZero() || time.Since(latest.checked) > time.Hour || r.URL.Query().Get("refresh") == "1" {
+		if time.Now().After(latest.next) || r.URL.Query().Get("refresh") == "1" {
 			rel, err := selfupdate.Latest(r.Context())
-			latest.rel, latest.err, latest.checked = rel, "", time.Now()
-			if err != nil {
-				latest.err = err.Error()
+			switch {
+			case err == nil:
+				latest.rel, latest.err, latest.checked = rel, "", time.Now()
+				latest.next = latest.checked.Add(time.Hour)
+			case r.Context().Err() == nil: // or the page was closed
+				latest.err, latest.next = err.Error(), time.Now().Add(5*time.Minute)
 			}
 		}
 		if latest.rel != nil {
@@ -42,7 +46,9 @@ func (h *handler) duUpdate(w http.ResponseWriter, r *http.Request) {
 		if latest.err != "" {
 			out["error"] = latest.err
 		}
-		out["checked"] = latest.checked.UnixMilli()
+		if !latest.checked.IsZero() {
+			out["checked"] = latest.checked.UnixMilli()
+		}
 		latest.Unlock()
 	}
 	var job *sysmgr.UnitJob
