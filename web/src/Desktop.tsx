@@ -6,7 +6,8 @@ import { windows } from "./wm/store";
 import { useSession } from "./wm/session";
 import Window from "./wm/Window";
 import { DialogHost, MenuHost, ToastHost } from "./ui/overlays";
-import { nextArea } from "./ui/focus";
+import { nextArea, openMenuOfFocus } from "./ui/focus";
+import { isMac } from "./ui/keys";
 import { AboutAppHost } from "./ui/aboutapp";
 import { ReloadPrompt } from "./ui/reload";
 import { FilePickerHost } from "./ui/filepicker";
@@ -44,16 +45,21 @@ export default function Desktop() {
       const mod = e.ctrlKey || e.metaKey;
       // Ctrl+K stays with the terminal (readline "kill line")
       const inTerminal = !!(e.target as HTMLElement).closest?.(".xterm");
-      if ((e.ctrlKey && e.code === "Space") || (e.altKey && e.code === "Space") || (mod && e.key.toLowerCase() === "k" && !inTerminal)) {
+      if ((e.ctrlKey && e.code === "Space") || (e.altKey && e.code === "Space") || (mod && e.key.toLowerCase() === "k" && (e.metaKey || !inTerminal))) {
         e.preventDefault();
         e.stopPropagation();
         toggleSpotlight();
       }
       // F6 alone belongs to the program in a terminal
-      if (e.key === "F6" && (e.ctrlKey || !inTerminal)) {
+      if (e.key === "F6" && (mod || !inTerminal)) {
         e.preventDefault();
         e.stopPropagation();
         nextArea(e.shiftKey);
+      }
+      // other systems' browsers open the menu for this key themselves
+      if (isMac && e.key === "F10" && e.shiftKey && !inTerminal) {
+        e.preventDefault();
+        openMenuOfFocus();
       }
     };
     // capture phase so a focused terminal cannot swallow the shortcut

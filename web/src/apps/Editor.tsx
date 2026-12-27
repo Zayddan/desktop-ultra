@@ -10,6 +10,7 @@ import { pickFile, pickSavePath } from "../ui/filepicker";
 import { bumpFs, uiPrefs } from "../state";
 import { confirmOverwrite } from "../fileops";
 import { t } from "../i18n";
+import { keys } from "../ui/keys";
 
 // the whole text is sent each time: a big file waits longer between sends
 const draftDelay = (size: number) => (size < 100_000 ? 800 : Math.min(10_000, 800 + (size / 1_000_000) * 9_200));
@@ -184,9 +185,9 @@ export default function Editor(props: { win: WinState }) {
             items: () => [
               { label: t("menubar.newTextDocument"), action: () => launch("editor") },
               "separator",
-              { label: t("editor.open"), hint: "Ctrl O", action: openFile },
+              { label: t("editor.open"), hint: keys("Ctrl O"), action: openFile },
               "separator",
-              { label: t("common.save"), hint: "Ctrl S", disabled: !ready || saving() || (!dirty() && !!path()), action: () => save() },
+              { label: t("common.save"), hint: keys("Ctrl S"), disabled: !ready || saving() || (!dirty() && !!path()), action: () => save() },
               { label: t("editor.saveAs"), disabled: !ready || saving(), action: () => save(true) },
               { label: t("editor.showInFiles"), disabled: !path(), action: () => launch("files", { path: dirName(path()!) }) },
               "separator",
@@ -196,14 +197,14 @@ export default function Editor(props: { win: WinState }) {
           {
             label: t("menus.edit"),
             items: () => [
-              { label: t("edit.undo"), hint: "Ctrl Z", disabled: !ready, action: edit("undo") },
-              { label: t("edit.redo"), hint: "Ctrl Shift Z", disabled: !ready, action: edit("redo") },
+              { label: t("edit.undo"), hint: keys("Ctrl Z"), disabled: !ready, action: edit("undo") },
+              { label: t("edit.redo"), hint: keys("Ctrl Shift Z"), disabled: !ready, action: edit("redo") },
               "separator",
-              { label: t("edit.cut"), hint: "Ctrl X", disabled: !ready, action: edit("cut") },
-              { label: t("edit.copy"), hint: "Ctrl C", disabled: !ready, action: edit("copy") },
+              { label: t("edit.cut"), hint: keys("Ctrl X"), disabled: !ready, action: edit("cut") },
+              { label: t("edit.copy"), hint: keys("Ctrl C"), disabled: !ready, action: edit("copy") },
               {
                 label: t("edit.paste"),
-                hint: "Ctrl V",
+                hint: keys("Ctrl V"),
                 disabled: !ready,
                 action: async () => {
                   area?.focus();
@@ -212,7 +213,7 @@ export default function Editor(props: { win: WinState }) {
                   } catch {}
                 },
               },
-              { label: t("edit.selectAll"), hint: "Ctrl A", disabled: !ready, action: () => (area?.focus(), area?.select()) },
+              { label: t("edit.selectAll"), hint: keys("Ctrl A"), disabled: !ready, action: () => (area?.focus(), area?.select()) },
             ],
           },
           {

@@ -242,13 +242,12 @@
   },
   "shortcuts": {
     "area": "Next part of the desktop",
-    "areaKeys": "F6  ·  Ctrl F6 in a terminal",
+    "areaKeys": "F6  ·  {keys} in a terminal",
     "menu": "Menu of the selection",
     "search": "Search apps and files",
     "open": "Open selection",
     "openKeys": "Enter  ·  double-click",
     "trash": "Move to Trash",
-    "deleteNow": "Delete immediately",
     "copyFiles": "Copy / Cut / Paste files",
     "selectAll": "Select all",
     "up": "Go to enclosing folder",
@@ -256,7 +255,7 @@
     "hidden": "Show hidden files",
     "save": "Save (Text Editor)",
     "dragCopy": "Copy instead of move while dragging",
-    "dragCopyKeys": "hold Alt"
+    "dragCopyKeys": "hold {key}"
   },
   "menubar": {
     "auto": "Auto",

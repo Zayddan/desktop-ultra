@@ -9,6 +9,7 @@ import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 import { pickFile } from "../ui/filepicker";
 import { t } from "../i18n";
+import { keys } from "../ui/keys";
 
 const ZOOMS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];
 
@@ -85,7 +86,7 @@ export default function Preview(props: { win: WinState }) {
             items: () => [
               {
                 label: t("editor.open"),
-                hint: "Ctrl O",
+                hint: keys("Ctrl O"),
                 action: async () => {
                   const p = await pickFile({ directory: path() ? dirName(path()) : undefined, accept: (e) => !!previewKind(e.name) });
                   if (p) setPath(p);

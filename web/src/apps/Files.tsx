@@ -30,6 +30,7 @@ import {
   IconRefresh, IconRename, IconRestore, IconSearch, IconTrash, IconGear, IconLogs, IconTmp, IconUpload, FolderIcon,
 } from "../ui/icons";
 import { locale, t } from "../i18n";
+import { keys } from "../ui/keys";
 
 type SortKey = "name" | "size" | "mtime" | "kind";
 
@@ -390,7 +391,7 @@ export default function Files(props: { win: WinState }) {
       });
     items.push(
       "separator",
-      { label: t("file.moveToTrash"), icon: () => <IconTrash />, action: () => moveToTrash(paths), hint: "Del" },
+      { label: t("file.moveToTrash"), icon: () => <IconTrash />, action: () => moveToTrash(paths), hint: keys("Del", "⌘⌫") },
       "separator",
       { label: t("common.rename"), icon: () => <IconRename />, action: () => startRename(entry), disabled: !single, hint: "F2" },
       { label: t("file.duplicate"), action: () => duplicate(sel) },
@@ -398,8 +399,8 @@ export default function Files(props: { win: WinState }) {
       ...(single && !entry.dir && isArchive(entry.name) ? [{ label: t("file.extract"), action: () => unpack(entry) }] : []),
       { label: t("file.download"), icon: () => <IconDownload />, action: () => download(sel) },
       "separator",
-      { label: single ? t("file.copyOne", { name: entry.name }) : t("file.copyMany", { count: sel.length }), icon: () => <IconCopy />, action: () => copyToClipboard(paths, "copy"), hint: "Ctrl C" },
-      { label: t("edit.cut"), icon: () => <IconCut />, action: () => copyToClipboard(paths, "cut"), hint: "Ctrl X" }
+      { label: single ? t("file.copyOne", { name: entry.name }) : t("file.copyMany", { count: sel.length }), icon: () => <IconCopy />, action: () => copyToClipboard(paths, "copy"), hint: keys("Ctrl C") },
+      { label: t("edit.cut"), icon: () => <IconCut />, action: () => copyToClipboard(paths, "cut"), hint: keys("Ctrl X") }
     );
     if (single && !entry.dir && isImage(entry) && !isTrash()) items.push("separator", { label: t("file.setWallpaper"), action: () => useAsWallpaper(entry.path) });
     if (single && entry.dir && !isTrash()) {
@@ -425,11 +426,11 @@ export default function Files(props: { win: WinState }) {
       { label: t("menubar.newTextFile"), action: createFile },
       { label: t("file.upload"), icon: () => <IconUpload />, action: () => pickAndUpload(cwd(), (s) => select(s.map((x) => x.path))) },
       "separator",
-      { label: cb ? t("file.pasteItems", { count: cb.paths.length }) : t("edit.paste"), icon: () => <IconPaste />, action: () => paste(cwd()), disabled: !cb, hint: "Ctrl V" },
+      { label: cb ? t("file.pasteItems", { count: cb.paths.length }) : t("edit.paste"), icon: () => <IconPaste />, action: () => paste(cwd()), disabled: !cb, hint: keys("Ctrl V") },
       "separator",
       { label: t("files.asIcons"), action: () => setView("icons"), checked: view() === "icons" },
       { label: t("files.asList"), action: () => setView("list"), checked: view() === "list" },
-      { label: t("picker.showHidden"), action: () => setShowHidden((v) => !v), checked: showHidden(), hint: "Ctrl H" },
+      { label: t("picker.showHidden"), action: () => setShowHidden((v) => !v), checked: showHidden(), hint: keys("Ctrl H", "⌃H") },
       "separator",
       { label: t("file.openInTerminal"), icon: () => <IconPrompt />, action: () => launch("terminal", { cwd: cwd() }) },
       ...(builtinVisible("code") ? [{ label: t("file.openInCode"), action: () => launch("code", { path: cwd() }) }] : []),
@@ -451,7 +452,7 @@ export default function Files(props: { win: WinState }) {
               { label: t("menubar.newFolder"), action: createFolder, disabled: isTrash() },
               { label: t("menubar.newTextFile"), action: createFile, disabled: isTrash() },
               "separator",
-              { label: t("common.open"), hint: "Enter", disabled: !sel.length, action: () => sel.forEach(open) },
+              { label: t("common.open"), hint: keys("Enter"), disabled: !sel.length, action: () => sel.forEach(open) },
               { label: t("file.openInTerminal"), action: () => launch("terminal", { cwd: one?.dir ? one.path : cwd() }) },
               "separator",
               { label: t("file.upload"), disabled: isTrash(), action: () => pickAndUpload(cwd(), (x) => select(x.map((e) => e.path))) },
@@ -461,8 +462,8 @@ export default function Files(props: { win: WinState }) {
               { label: t("file.duplicate"), disabled: !sel.length || isTrash(), action: () => duplicate(sel) },
               { label: t("files.compress"), disabled: !sel.length || isTrash(), action: () => pack(sel) },
               isTrash()
-                ? { label: t("files.deleteNow"), hint: "Delete", disabled: !sel.length, action: trashSelection }
-                : { label: t("file.moveToTrash"), hint: "Delete", disabled: !sel.length, action: trashSelection },
+                ? { label: t("files.deleteNow"), hint: keys("Delete", "⌘⌫"), disabled: !sel.length, action: trashSelection }
+                : { label: t("file.moveToTrash"), hint: keys("Delete", "⌘⌫"), disabled: !sel.length, action: trashSelection },
               "separator",
               { label: t("menubar.closeWindow"), action: () => requestClose(id) },
             ];
@@ -474,13 +475,13 @@ export default function Files(props: { win: WinState }) {
             const sel = selectedPaths();
             const cb = clipboard();
             return [
-              { label: t("edit.cut"), hint: "Ctrl X", disabled: !sel.length || isTrash(), action: () => copyToClipboard(sel, "cut") },
-              { label: t("edit.copy"), hint: "Ctrl C", disabled: !sel.length, action: () => copyToClipboard(sel, "copy") },
-              { label: cb ? t("file.pasteItems", { count: cb.paths.length }) : t("edit.paste"), hint: "Ctrl V", disabled: !cb || isTrash(), action: () => paste(cwd()) },
+              { label: t("edit.cut"), hint: keys("Ctrl X"), disabled: !sel.length || isTrash(), action: () => copyToClipboard(sel, "cut") },
+              { label: t("edit.copy"), hint: keys("Ctrl C"), disabled: !sel.length, action: () => copyToClipboard(sel, "copy") },
+              { label: cb ? t("file.pasteItems", { count: cb.paths.length }) : t("edit.paste"), hint: keys("Ctrl V"), disabled: !cb || isTrash(), action: () => paste(cwd()) },
               "separator",
-              { label: t("edit.selectAll"), hint: "Ctrl A", action: () => select(entries().map((x) => x.path)) },
+              { label: t("edit.selectAll"), hint: keys("Ctrl A"), action: () => select(entries().map((x) => x.path)) },
               "separator",
-              { label: t("edit.find"), hint: "Ctrl F", action: () => searchEl?.focus() },
+              { label: t("edit.find"), hint: keys("Ctrl F"), action: () => searchEl?.focus() },
             ];
           },
         },
@@ -501,7 +502,7 @@ export default function Files(props: { win: WinState }) {
                 ] as [SortKey, string][]
               ).map(([k, l]) => ({ label: l, checked: sort().key === k, action: () => setSort({ key: k, asc: k === "name" || k === "kind" }) })),
             },
-            { label: t("picker.showHidden"), hint: "Ctrl H", checked: showHidden(), action: () => setShowHidden((v) => !v) },
+            { label: t("picker.showHidden"), hint: keys("Ctrl H", "⌃H"), checked: showHidden(), action: () => setShowHidden((v) => !v) },
             "separator",
             { label: t("files.refresh"), hint: "F5", action: reload },
           ],
@@ -509,9 +510,9 @@ export default function Files(props: { win: WinState }) {
         {
           label: t("menus.go"),
           items: () => [
-            { label: t("picker.back"), hint: "Alt ←", disabled: !back().length, action: goBack },
-            { label: t("picker.forward"), hint: "Alt →", disabled: !fwd().length, action: goForward },
-            { label: t("files.enclosing"), hint: "Backspace", disabled: !listing()?.parent, action: goUp },
+            { label: t("picker.back"), hint: keys("Alt ←"), disabled: !back().length, action: goBack },
+            { label: t("picker.forward"), hint: keys("Alt →"), disabled: !fwd().length, action: goForward },
+            { label: t("files.enclosing"), hint: keys("Backspace", "⌘↑"), disabled: !listing()?.parent, action: goUp },
             "separator",
             ...goItems(go, cwd()),
           ],

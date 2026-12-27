@@ -12,6 +12,7 @@ import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 import { touchScreen } from "../phone";
 import { t } from "../i18n";
+import { isMac, keys } from "../ui/keys";
 
 // keep in step with --term-bg in styles.css
 const BG = "#14131a";
@@ -40,7 +41,6 @@ const FONT = '"JetBrains Mono Variable"';
 const FALLBACK = '"Cascadia Code", Menlo, Consolas, "DejaVu Sans Mono", monospace';
 const fontSize = () => Math.max(9, Math.min(28, uiPrefs.termFontSize || 13));
 
-const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** keys a phone's keyboard lacks: what they send, the arrows' last letter */
 const KEYS: { label: string; name: string; send?: string; arrow?: string }[] = [
@@ -303,7 +303,7 @@ export default function Terminal(props: { win: WinState }) {
           items: () => [
             {
               label: t("edit.copy"),
-              hint: isMac ? "⌘C" : "Ctrl C",
+              hint: keys("Ctrl C"),
               disabled: !term?.hasSelection(),
               action: () => {
                 if (term) copySelection(term);
@@ -312,7 +312,7 @@ export default function Terminal(props: { win: WinState }) {
             },
             {
               label: t("edit.paste"),
-              hint: isMac ? "⌘V" : "Ctrl V",
+              hint: keys("Ctrl V"),
               action: async () => {
                 try {
                   term?.paste(await navigator.clipboard.readText());
@@ -328,9 +328,9 @@ export default function Terminal(props: { win: WinState }) {
         {
           label: t("menus.view"),
           items: () => [
-            { label: t("terminal.bigger"), hint: isMac ? "⌘+" : "Ctrl +", action: () => setFontSize(fontSize() + 1) },
-            { label: t("terminal.smaller"), hint: isMac ? "⌘-" : "Ctrl -", action: () => setFontSize(fontSize() - 1) },
-            { label: t("terminal.actual"), hint: isMac ? "⌘0" : "Ctrl 0", action: () => setFontSize(13) },
+            { label: t("terminal.bigger"), hint: keys("Ctrl +"), action: () => setFontSize(fontSize() + 1) },
+            { label: t("terminal.smaller"), hint: keys("Ctrl -"), action: () => setFontSize(fontSize() - 1) },
+            { label: t("terminal.actual"), hint: keys("Ctrl 0"), action: () => setFontSize(13) },
           ],
         },
       ])

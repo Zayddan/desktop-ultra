@@ -242,13 +242,12 @@
   },
   "shortcuts": {
     "area": "Partie suivante du bureau",
-    "areaKeys": "F6  ·  Ctrl F6 dans un terminal",
+    "areaKeys": "F6  ·  {keys} dans un terminal",
     "menu": "Menu de la sélection",
     "search": "Rechercher des apps et des fichiers",
     "open": "Ouvrir la sélection",
     "openKeys": "Entrée  ·  double-clic",
     "trash": "Mettre à la corbeille",
-    "deleteNow": "Supprimer immédiatement",
     "copyFiles": "Copier / couper / coller des fichiers",
     "selectAll": "Tout sélectionner",
     "up": "Aller au dossier parent",
@@ -256,7 +255,7 @@
     "hidden": "Afficher les fichiers cachés",
     "save": "Enregistrer (Éditeur de texte)",
     "dragCopy": "Copier au lieu de déplacer en glissant",
-    "dragCopyKeys": "maintenir Alt"
+    "dragCopyKeys": "maintenir {key}"
   },
   "menubar": {
     "auto": "Auto",

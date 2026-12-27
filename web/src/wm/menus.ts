@@ -4,6 +4,7 @@
 import { createEffect, createSignal } from "solid-js";
 import type { MenuItem } from "../ui/overlays";
 import { t } from "../i18n";
+import { keys } from "../ui/keys";
 
 export interface AppMenu {
   label: string;
@@ -31,15 +32,15 @@ export function windowMenus(id: number): AppMenu[] | undefined {
 export function textEditItems(): MenuItem[] {
   const run = (cmd: string) => () => document.execCommand(cmd);
   return [
-    { label: t("edit.undo"), hint: "Ctrl Z", action: run("undo") },
-    { label: t("edit.redo"), hint: "Ctrl Shift Z", action: run("redo") },
+    { label: t("edit.undo"), hint: keys("Ctrl Z"), action: run("undo") },
+    { label: t("edit.redo"), hint: keys("Ctrl Shift Z"), action: run("redo") },
     "separator",
-    { label: t("edit.cut"), hint: "Ctrl X", action: run("cut") },
-    { label: t("edit.copy"), hint: "Ctrl C", action: run("copy") },
-    { label: t("edit.paste"), hint: "Ctrl V", action: () => void pasteText() },
+    { label: t("edit.cut"), hint: keys("Ctrl X"), action: run("cut") },
+    { label: t("edit.copy"), hint: keys("Ctrl C"), action: run("copy") },
+    { label: t("edit.paste"), hint: keys("Ctrl V"), action: () => void pasteText() },
     {
       label: t("edit.selectAll"),
-      hint: "Ctrl A",
+      hint: keys("Ctrl A"),
       action: () => {
         const el = document.activeElement;
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) el.select();
