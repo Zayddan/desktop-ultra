@@ -12,7 +12,9 @@ import { provideMenus } from "../wm/menus";
 import { launch } from "./registry";
 import { touchScreen } from "../phone";
 import { t } from "../i18n";
+import { IconArrowDown, IconArrowLeft, IconArrowRight, IconArrowUp } from "../ui/icons";
 import { isMac, keys } from "../ui/keys";
+import { liveTyping } from "../ui/livetyping";
 
 // keep in step with --term-bg in styles.css
 const BG = "#14131a";
@@ -43,14 +45,14 @@ const fontSize = () => Math.max(9, Math.min(28, uiPrefs.termFontSize || 13));
 
 
 /** keys a phone's keyboard lacks: what they send, the arrows' last letter */
-const KEYS: { label: string; name: string; send?: string; arrow?: string }[] = [
+const KEYS: { label?: string; icon?: typeof IconArrowLeft; name: string; send?: string; arrow?: string }[] = [
   { label: "esc", name: "Esc", send: "\x1b" },
   { label: "tab", name: "Tab", send: "\t" },
   { label: "ctrl", name: "Ctrl" },
-  { label: "←", name: "Left", arrow: "D" },
-  { label: "↓", name: "Down", arrow: "B" },
-  { label: "↑", name: "Up", arrow: "A" },
-  { label: "→", name: "Right", arrow: "C" },
+  { icon: IconArrowLeft, name: "Left", arrow: "D" },
+  { icon: IconArrowDown, name: "Down", arrow: "B" },
+  { icon: IconArrowUp, name: "Up", arrow: "A" },
+  { icon: IconArrowRight, name: "Right", arrow: "C" },
   { label: "/", name: "/", send: "/" },
   { label: "-", name: "-", send: "-" },
   { label: "|", name: "|", send: "|" },
@@ -67,6 +69,7 @@ export default function Terminal(props: { win: WinState }) {
   let host: HTMLDivElement | undefined;
   let term: XTerm | undefined;
   let fitNow: (() => void) | undefined;
+  let typing: ReturnType<typeof liveTyping> | undefined;
   // Ctrl pressed on the row of keys: it goes with the next key typed
   const [ctrl, setCtrl] = createSignal(false);
   let ctrlNext = false;
@@ -76,6 +79,7 @@ export default function Terminal(props: { win: WinState }) {
   };
   const pressKey = (k: (typeof KEYS)[number]) => {
     if (!term) return;
+    typing?.moved();
     if (k.arrow) {
       const mod = ctrlNext;
       holdCtrl(false);
@@ -250,6 +254,8 @@ export default function Terminal(props: { win: WinState }) {
     const inner = host!;
     for (const type of ["touchstart", "touchmove", "touchend"] as const) inner.addEventListener(type, onTouch, { passive: false });
 
+    if (/Android/.test(navigator.userAgent)) typing = liveTyping(inner, (d) => xt.input(d));
+
     const ro = new ResizeObserver(() => {
       if (host && host.offsetWidth > 0 && host.offsetHeight > 0) fitCentered();
     });
@@ -263,6 +269,7 @@ export default function Terminal(props: { win: WinState }) {
       dropClose();
       clearTimeout(retryTimer);
       ro.disconnect();
+      typing?.stop();
       for (const type of ["touchstart", "touchmove", "touchend"] as const) inner.removeEventListener(type, onTouch);
       ws?.close();
       xt.dispose();
@@ -355,7 +362,7 @@ export default function Terminal(props: { win: WinState }) {
           <For each={KEYS}>
             {(k) => (
               <button class={{ on: !k.send && !k.arrow && ctrl() }} aria-pressed={!k.send && !k.arrow && ctrl() ? "true" : "false"} aria-label={k.name} onClick={() => pressKey(k)}>
-                {k.label}
+                {k.icon ? <k.icon size={16} /> : k.label}
               </button>
             )}
           </For>
