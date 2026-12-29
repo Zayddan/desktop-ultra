@@ -135,7 +135,7 @@ func (h *handler) network(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.isAdmin() {
 		var fw sysmgr.Firewall
-		if h.adminCall(r.Context(), "firewall", map[string]any{"keep": keepPorts(r.URL.Query().Get("port"))}, &fw) == nil {
+		if h.adminCall(r.Context(), "firewall", map[string]any{"keep": keepPorts(r.URL.Query().Get("port"), r.URL.Query().Get("tunnel") == "true")}, &fw) == nil {
 			out["firewall"] = fw
 		}
 	}
@@ -214,7 +214,8 @@ const dockerNets = "172.16.0.0/12"
 // came through (a proxy's), and the server's own when it is the way in.
 // Behind a proxy on this machine it listens on loopback, which the firewall
 // doesn't filter; behind one in Docker, only Docker's networks need it.
-func keepPorts(browser string) []sysmgr.KeepPort {
+// Through an SSH tunnel, SSH is the way in too.
+func keepPorts(browser string, tunnel bool) []sysmgr.KeepPort {
 	var out []sysmgr.KeepPort
 	if host, p, err := net.SplitHostPort(os.Getenv("DU_LISTEN")); err == nil {
 		if n, err := strconv.Atoi(p); err == nil {
@@ -231,6 +232,9 @@ func keepPorts(browser string) []sysmgr.KeepPort {
 	if n, err := strconv.Atoi(browser); err == nil {
 		out = append(out, sysmgr.KeepPort{Port: n})
 	}
+	if tunnel {
+		out = append(out, sysmgr.KeepPort{SSH: true})
+	}
 	return out
 }
 
@@ -238,11 +242,12 @@ func (h *handler) firewallAdd(w http.ResponseWriter, r *http.Request) {
 	var a struct {
 		sysmgr.FwChange
 		BrowserPort string `json:"browserPort"`
+		Tunnel      bool   `json:"tunnel"`
 	}
 	if !decode(w, r, &a) {
 		return
 	}
-	if err := h.adminCall(r.Context(), "firewall-add", map[string]any{"rule": a.FwChange, "keep": keepPorts(a.BrowserPort)}, nil); err != nil {
+	if err := h.adminCall(r.Context(), "firewall-add", map[string]any{"rule": a.FwChange, "keep": keepPorts(a.BrowserPort, a.Tunnel)}, nil); err != nil {
 		sysErr(w, err)
 		return
 	}
@@ -253,11 +258,12 @@ func (h *handler) firewallRemove(w http.ResponseWriter, r *http.Request) {
 	var a struct {
 		ID          string `json:"id"`
 		BrowserPort string `json:"browserPort"`
+		Tunnel      bool   `json:"tunnel"`
 	}
 	if !decode(w, r, &a) {
 		return
 	}
-	if err := h.adminCall(r.Context(), "firewall-remove", map[string]any{"id": a.ID, "keep": keepPorts(a.BrowserPort)}, nil); err != nil {
+	if err := h.adminCall(r.Context(), "firewall-remove", map[string]any{"id": a.ID, "keep": keepPorts(a.BrowserPort, a.Tunnel)}, nil); err != nil {
 		sysErr(w, err)
 		return
 	}
@@ -268,11 +274,12 @@ func (h *handler) firewallEnable(w http.ResponseWriter, r *http.Request) {
 	var a struct {
 		On          bool   `json:"on"`
 		BrowserPort string `json:"browserPort"`
+		Tunnel      bool   `json:"tunnel"`
 	}
 	if !decode(w, r, &a) {
 		return
 	}
-	if err := h.adminCall(r.Context(), "firewall-enable", map[string]any{"on": a.On, "keep": keepPorts(a.BrowserPort)}, nil); err != nil {
+	if err := h.adminCall(r.Context(), "firewall-enable", map[string]any{"on": a.On, "keep": keepPorts(a.BrowserPort, a.Tunnel)}, nil); err != nil {
 		sysErr(w, err)
 		return
 	}

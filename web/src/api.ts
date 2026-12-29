@@ -586,6 +586,8 @@ export interface FwRule {
   out?: boolean;
   /** the last rule letting in a port the server is reached on */
   keeps?: boolean;
+  /** removing it closes SSH */
+  ssh?: boolean;
 }
 
 export interface Firewall {
@@ -596,6 +598,8 @@ export interface Firewall {
   managed: boolean;
   list: FwRule[] | null;
   protected: number[] | null;
+  /** SSH's ports, when they can be closed */
+  ssh: number[] | null;
 }
 
 export interface FwChange {
@@ -607,6 +611,11 @@ export interface FwChange {
 
 /** the port this page came through: a reverse proxy's, or the server's */
 const browserPort = () => location.port || (location.protocol === "https:" ? "443" : "80");
+
+/** opened on this computer's own address: most likely an SSH tunnel to the server */
+const tunnel = () => /^(localhost|127\.[\d.]+|\[::1\])$/.test(location.hostname);
+
+const wayIn = () => ({ browserPort: browserPort(), tunnel: tunnel() });
 
 export type HistorySpan = "1h" | "24h" | "7d";
 
@@ -1039,10 +1048,10 @@ export const api = {
   createGroup: (name: string) => json<void>("POST", "/api/sys/groups", { name }),
   deleteGroup: (name: string) => json<void>("DELETE", `/api/sys/groups/${q(name)}`),
   setGroupMembers: (name: string, members: string[]) => json<void>("PUT", `/api/sys/groups/${q(name)}/members`, { members }),
-  network: () => json<NetworkInfo>("GET", `/api/sys/network?port=${browserPort()}`),
-  firewallAdd: (rule: FwChange) => json<void>("POST", "/api/sys/firewall/rules", { ...rule, browserPort: browserPort() }),
-  firewallRemove: (id: string) => json<void>("POST", "/api/sys/firewall/remove", { id, browserPort: browserPort() }),
-  firewallEnable: (on: boolean) => json<void>("POST", "/api/sys/firewall/enable", { on, browserPort: browserPort() }),
+  network: () => json<NetworkInfo>("GET", `/api/sys/network?port=${browserPort()}&tunnel=${tunnel()}`),
+  firewallAdd: (rule: FwChange) => json<void>("POST", "/api/sys/firewall/rules", { ...rule, ...wayIn() }),
+  firewallRemove: (id: string) => json<void>("POST", "/api/sys/firewall/remove", { id, ...wayIn() }),
+  firewallEnable: (on: boolean) => json<void>("POST", "/api/sys/firewall/enable", { on, ...wayIn() }),
   setHostname: (name: string) => json<void>("POST", "/api/sys/hostname", { name }),
   serverClock: () => json<ServerClock>("GET", "/api/sys/clock"),
   timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),

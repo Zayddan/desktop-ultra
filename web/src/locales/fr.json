@@ -1759,6 +1759,7 @@
     "limit": "Limiter",
     "everyPort": "Tous les ports",
     "removeAllowText": "Le port n'est plus accessible via cette règle.",
+    "closesSSH": "Cela ferme SSH : les nouvelles connexions SSH seront refusées. Desktop Ultra reste accessible, mais s'il cesse de fonctionner, il faudra l'écran et le clavier du serveur, ou la console de votre hébergeur.",
     "removeDenyText": "Le port n'est plus bloqué par cette règle.",
     "removed": "Règle supprimée.",
     "offTitle": "Désactiver le pare-feu ?",

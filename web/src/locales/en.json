@@ -1744,6 +1744,7 @@
     "limit": "Limit",
     "everyPort": "Every port",
     "removeAllowText": "The port stops being reachable through this rule.",
+    "closesSSH": "This closes SSH: new SSH connections will be refused. Desktop Ultra stays reachable, but if it stops working, you'll need the server's own screen and keyboard, or your host's console.",
     "removeDenyText": "The port is no longer blocked by this rule.",
     "removed": "Rule removed.",
     "offTitle": "Turn the firewall off?",

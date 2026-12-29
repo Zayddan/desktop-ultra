@@ -25,6 +25,8 @@ type Firewall struct {
 	List    []FwRule `json:"list"`
 	// how you reach the server: never closed from here
 	Protected []int `json:"protected"`
+	// SSH's ports, when SSH isn't how you reach it: can be closed, with a warning
+	SSH []int `json:"ssh"`
 }
 
 type FwRule struct {
@@ -38,6 +40,8 @@ type FwRule struct {
 	Out     bool   `json:"out,omitempty"`
 	// removing it would close a protected port
 	Keeps bool `json:"keeps,omitempty"`
+	// removing it would close SSH
+	SSH   bool `json:"ssh,omitempty"`
 	ports []portRange
 }
 
@@ -61,6 +65,28 @@ func (r FwRule) covers(port int) bool {
 	return false
 }
 
+// setPorts gives a service's rule the ports the service stands for.
+func (r *FwRule) setPorts(ports []portRange) {
+	r.ports = ports
+	r.Port, r.Proto = "", ""
+	var names []string
+	for i, p := range ports {
+		name := strconv.Itoa(p.lo)
+		if p.hi != p.lo {
+			name += ":" + strconv.Itoa(p.hi)
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+		if i == 0 {
+			r.Proto = p.proto
+		} else if r.Proto != p.proto {
+			r.Proto = ""
+		}
+	}
+	r.Port = strings.Join(names, ",")
+}
+
 func fwOut(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
@@ -73,26 +99,29 @@ func fwOut(ctx context.Context, name string, args ...string) (string, error) {
 type KeepPort struct {
 	Port int    `json:"port"`
 	From string `json:"from,omitempty"`
+	// SSH's ports, whatever they are: the browser comes through a tunnel
+	SSH bool `json:"ssh,omitempty"`
 }
 
 // FirewallStatus reads the firewall; keep are the ports Desktop Ultra is
-// reached on, protected with SSH's.
+// reached on.
 func FirewallStatus(ctx context.Context, keep []KeepPort) Firewall {
 	protected := portsOf(protectedPorts(keep))
+	ssh := slices.DeleteFunc(sshPorts(), func(p int) bool { return slices.Contains(protected, p) })
 	if has("ufw") {
 		if s, err := fwOut(ctx, "ufw", "status", "verbose"); err == nil {
-			fw := Firewall{Tool: "ufw", Active: strings.Contains(s, "Status: active"), Rules: s, Managed: true, Protected: protected}
+			fw := Firewall{Tool: "ufw", Active: strings.Contains(s, "Status: active"), Rules: s, Managed: true, Protected: protected, SSH: ssh}
 			fw.List = ufwRules(ctx)
-			markKeeps(fw.List, protected)
+			markKeeps(fw.List, protected, ssh)
 			return fw
 		}
 	}
 	if has("firewall-cmd") {
 		if st, _ := fwOut(ctx, "firewall-cmd", "--state"); st == "running" {
 			s, _ := fwOut(ctx, "firewall-cmd", "--list-all")
-			fw := Firewall{Tool: "firewalld", Active: true, Rules: s, Managed: true, Protected: protected}
+			fw := Firewall{Tool: "firewalld", Active: true, Rules: s, Managed: true, Protected: protected, SSH: ssh}
 			fw.List = firewalldRules(ctx)
-			markKeeps(fw.List, protected)
+			markKeeps(fw.List, protected, ssh)
 			return fw
 		}
 	}
@@ -104,14 +133,13 @@ func FirewallStatus(ctx context.Context, keep []KeepPort) Firewall {
 	return Firewall{Protected: protected}
 }
 
-// markKeeps flags the rules that are the last way in for a protected port.
-func markKeeps(rules []FwRule, protected []int) {
+// markKeeps flags the rules that are the last way in for a protected port,
+// or for SSH.
+func markKeeps(rules []FwRule, protected, ssh []int) {
 	for i := range rules {
-		for _, p := range protected {
-			if rules[i].covers(p) && !coveredWithout(rules, i, p) {
-				rules[i].Keeps = true
-			}
-		}
+		last := func(p int) bool { return rules[i].covers(p) && !coveredWithout(rules, i, p) }
+		rules[i].Keeps = slices.ContainsFunc(protected, last)
+		rules[i].SSH = slices.ContainsFunc(ssh, last)
 	}
 }
 
@@ -136,21 +164,32 @@ func portsOf(keep []KeepPort) []int {
 	return slices.Compact(out)
 }
 
-func protectedPorts(keep []KeepPort) []KeepPort {
-	var ports []KeepPort
+func sshPorts() []int {
+	var ports []int
 	files, _ := filepath.Glob("/etc/ssh/sshd_config.d/*.conf")
 	for _, f := range append([]string{"/etc/ssh/sshd_config"}, files...) {
 		b, _ := os.ReadFile(f)
 		for _, m := range sshPortRE.FindAllStringSubmatch(string(b), -1) {
 			if n, _ := strconv.Atoi(m[1]); n > 0 {
-				ports = append(ports, KeepPort{Port: n})
+				ports = append(ports, n)
 			}
 		}
 	}
 	if len(ports) == 0 {
-		ports = []KeepPort{{Port: 22}}
+		ports = []int{22}
 	}
+	slices.Sort(ports)
+	return slices.Compact(ports)
+}
+
+func protectedPorts(keep []KeepPort) []KeepPort {
+	var ports []KeepPort
 	for _, k := range keep {
+		if k.SSH {
+			for _, p := range sshPorts() {
+				ports = append(ports, KeepPort{Port: p})
+			}
+		}
 		if k.Port > 0 && k.Port < 65536 {
 			ports = append(ports, k)
 		}
@@ -181,7 +220,7 @@ func ufwRules(ctx context.Context) []FwRule {
 			if _, ok := apps[r.Service]; !ok {
 				apps[r.Service] = ufwAppPorts(ctx, r.Service)
 			}
-			r.ports = apps[r.Service]
+			r.setPorts(apps[r.Service])
 		}
 		out = append(out, r)
 	}
@@ -193,7 +232,7 @@ func ufwRules(ctx context.Context) []FwRule {
 // "limit in on eth0 to any port 22 proto tcp"…
 func parseUfw(rule string) FwRule {
 	r := FwRule{ID: rule}
-	f := strings.Fields(rule)
+	f := splitQuoted(rule)
 	if len(f) == 0 {
 		return r
 	}
@@ -207,7 +246,7 @@ func parseUfw(rule string) FwRule {
 		return s == "from" || s == "to" || s == "on" || s == "port" || s == "proto" || s == "app"
 	})
 	if !keyword {
-		spec := strings.Trim(strings.Join(f, " "), `'"`)
+		spec := strings.Join(f, " ")
 		if port, proto, ok := splitPortProto(spec); ok {
 			r.Port, r.Proto = port, proto
 			r.ports = toRanges(port, proto)
@@ -228,7 +267,7 @@ func parseUfw(rule string) FwRule {
 		case "proto":
 			r.Proto = v
 		case "app":
-			r.Service = strings.Trim(v, `'"`)
+			r.Service = v
 		}
 	}
 	r.ports = toRanges(r.Port, r.Proto)
@@ -268,12 +307,19 @@ func ufwAppPorts(ctx context.Context, name string) []portRange {
 	if err != nil {
 		return nil
 	}
-	_, after, ok := strings.Cut(s, "Ports:")
-	if !ok {
+	return parseUfwApp(s)
+}
+
+// "Port:" when the profile has a single one, "Ports:" otherwise
+var ufwAppPortsRE = regexp.MustCompile(`(?m)^Ports?:`)
+
+func parseUfwApp(info string) []portRange {
+	at := ufwAppPortsRE.FindStringIndex(info)
+	if at == nil {
 		return nil
 	}
 	var out []portRange
-	for _, line := range strings.Split(after, "\n") {
+	for _, line := range strings.Split(info[at[1]:], "\n") {
 		port, proto, ok := splitPortProto(strings.TrimSpace(line))
 		if ok {
 			out = append(out, toRanges(port, proto)...)
@@ -329,6 +375,7 @@ func firewalldRules(ctx context.Context) []FwRule {
 					}
 				}
 			}
+			r.setPorts(r.ports)
 			out = append(out, r)
 		}
 	}
@@ -409,7 +456,16 @@ func AddFirewallRule(ctx context.Context, c FwChange, keep []KeepPort) error {
 				args = append(args, "proto", c.Proto)
 			}
 		}
-		return runTool(ctx, "", "ufw", args...)
+		if err := runTool(ctx, "", "ufw", args...); err != nil || c.Action == "allow" {
+			return err
+		}
+		// ufw stops at the first rule that matches: the denial goes above what
+		// allows the port. "prepend" skips a rule it already has, whatever its
+		// action, so the line above replaced it and it's taken out here.
+		if err := runTool(ctx, "", "ufw", append([]string{"delete"}, args...)...); err != nil {
+			return err
+		}
+		return runTool(ctx, "", "ufw", append([]string{"prepend"}, args...)...)
 	case "firewalld":
 		if c.Action != "allow" || c.From != "" {
 			return errors.New("with firewalld, ports can only be opened to everyone from here")
@@ -453,7 +509,7 @@ func RemoveFirewallRule(ctx context.Context, id string, keep []KeepPort) error {
 }
 
 // SetUfw turns ufw on or off. Before turning it on, it lets the protected
-// ports in, so that the server stays reachable.
+// ports and SSH in, so that the server stays reachable.
 func SetUfw(ctx context.Context, on bool, keep []KeepPort) error {
 	if !has("ufw") {
 		return errors.New("ufw isn't installed")
@@ -462,7 +518,7 @@ func SetUfw(ctx context.Context, on bool, keep []KeepPort) error {
 		return runTool(ctx, "", "ufw", "disable")
 	}
 	rules := ufwRules(ctx)
-	for _, k := range protectedPorts(keep) {
+	for _, k := range protectedPorts(append(slices.Clone(keep), KeepPort{SSH: true})) {
 		if coveredWithout(rules, -1, k.Port) {
 			continue
 		}

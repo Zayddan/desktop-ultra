@@ -11,10 +11,12 @@ import { launch } from "./registry";
 
 const ACTION: Record<string, string> = { allow: t("firewall.allow"), deny: t("firewall.deny"), reject: t("firewall.reject"), limit: t("firewall.limit") };
 
+const portNumbers = (r: FwRule) => r.port.replaceAll(":", "–").replaceAll(",", ", ");
+
 function portText(r: FwRule) {
   if (r.service) return r.service;
   if (!r.port) return t("firewall.everyPort");
-  return r.port.replace(":", "–");
+  return portNumbers(r);
 }
 
 const protoText = (p: string) => (p ? p.toUpperCase() : "TCP + UDP");
@@ -26,6 +28,11 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
   const [rule, setRule] = createSignal<FwChange>({ port: "", proto: "tcp", from: "", action: "allow" });
   const ufw = () => props.fw.tool === "ufw";
   const kept = () => (props.fw.protected ?? []).join(", ");
+  const closesSSH = () => {
+    const { action, port, proto } = rule();
+    const [from, to = from] = port.split(":").map(Number);
+    return action === "deny" && proto !== "udp" && (props.fw.ssh ?? []).some((p) => from <= p && p <= to);
+  };
 
   async function run(op: () => Promise<unknown>, done: string) {
     const ok = await withAdmin(async () => {
@@ -62,7 +69,7 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
 
   async function remove(r: FwRule) {
     const what = `${ACTION[r.action] ?? r.action} ${portText(r)}${r.from ? " " + t("firewall.fromAddr", { from: r.from }) : ""}`;
-    if (!(await confirmAction(t("firewall.removeTitle", { rule: what }), r.action === "allow" ? t("firewall.removeAllowText") : t("firewall.removeDenyText"), t("common.remove"), true))) return;
+    if (!(await confirmAction(t("firewall.removeTitle", { rule: what }), r.ssh ? t("firewall.closesSSH") : r.action === "allow" ? t("firewall.removeAllowText") : t("firewall.removeDenyText"), t("common.remove"), true))) return;
     run(() => api.firewallRemove(r.id), t("firewall.removed"));
   }
 
@@ -71,7 +78,7 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
       if (!(await confirmAction(t("firewall.offTitle"), t("firewall.offText"), t("firewall.turnOff"), true))) return;
       run(() => api.firewallEnable(false), t("firewall.isOff"));
     } else {
-      if (!(await confirmAction(t("firewall.onTitle"), t("firewall.onText", { ports: kept() }), t("firewall.turnOn")))) return;
+      if (!(await confirmAction(t("firewall.onTitle"), t("firewall.onText", { ports: [...(props.fw.protected ?? []), ...(props.fw.ssh ?? [])].sort((a, b) => a - b).join(", ") }), t("firewall.turnOn")))) return;
       run(() => api.firewallEnable(true), t("firewall.isOn"));
     }
   }
@@ -137,8 +144,13 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
                     <span class="badge">{t("firewall.outgoing")}</span>
                   </Show>
                 </span>
-                <span>{portText(r())}</span>
-                <span>{r().service ? "" : protoText(r().proto)}</span>
+                <span title={r().service ? `${r().service} ${portNumbers(r())}` : undefined}>
+                  {portText(r())}
+                  <Show when={r().service && r().port}>
+                    <span class="muted"> {portNumbers(r())}</span>
+                  </Show>
+                </span>
+                <span>{r().service && !r().port ? "" : protoText(r().proto)}</span>
                 <span>{r().from || <span class="muted">{t("firewall.anywhere")}</span>}</span>
                 <span class="fw-act">
                   <Show
@@ -181,6 +193,9 @@ export function FirewallPane(props: { fw: Firewall; reload: () => void }) {
           <Field label={t("network.port")} hint={t("firewall.portHint")}>
             <input class="input mono" inputmode="numeric" placeholder="8080" value={rule().port} onInput={(e) => setRule((r) => ({ ...r, port: e.currentTarget.value.trim() }))} />
           </Field>
+          <Show when={closesSSH()}>
+            <p class="field-hint fw-warn">{t("firewall.closesSSH")}</p>
+          </Show>
           <Field label={t("network.protocol")}>
             <select class="select" value={rule().proto} onChange={(e) => setRule((r) => ({ ...r, proto: e.currentTarget.value as FwChange["proto"] }))}>
               <option value="tcp">TCP</option>
