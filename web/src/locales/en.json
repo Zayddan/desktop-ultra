@@ -1,6 +1,8 @@
 {
   "errors": {
     "network": "The server can't be reached. Check your connection.",
+    "upload_lost": "The upload was interrupted on the server. Start it again.",
+    "upload_refused": "The proxy in front of Desktop Ultra refuses uploads. Check its size limit.",
     "not_signed_in": "You're not signed in.",
     "csrf": "The request was refused. Reload the page.",
     "bad_request": "The request was not understood.",
@@ -258,6 +260,20 @@
     "save": "Save (Text Editor)",
     "dragCopy": "Copy instead of move while dragging",
     "dragCopyKeys": "hold {key}"
+  },
+  "uploads": {
+    "to": "To {folder}",
+    "home": "your home folder",
+    "nth": "{n} of {count}",
+    "sizes": "{loaded} of {total}",
+    "starting": "Starting…",
+    "soon": "Less than a minute left",
+    "left": "{time} left",
+    "waiting": "Connection lost, trying again…",
+    "stop": "Stop Upload",
+    "stopEllipsis": "Stop Upload…",
+    "cancelTitle": "Stop uploading “{name}”?",
+    "cancelText": "What isn't complete is deleted from the server. Files already sent stay."
   },
   "menubar": {
     "auto": "Auto",

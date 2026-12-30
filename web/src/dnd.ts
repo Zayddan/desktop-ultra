@@ -3,7 +3,7 @@
 // Items dragged inside the app carry their paths in a private MIME type;
 // files dragged from the user's computer arrive as dataTransfer.files.
 import { createSignal } from "solid-js";
-import type { UploadItem } from "./api";
+import type { UploadItem } from "./upload";
 import { moveTo, copyTo, upload } from "./fileops";
 
 const MIME = "application/x-desktop-ultra-paths";

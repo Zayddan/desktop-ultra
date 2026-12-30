@@ -1,14 +1,33 @@
 // File operations shared by the desktop, Files windows, the Dock and search.
 // Every mutation bumps fsVersion so all views refresh together.
-import { createSignal } from "solid-js";
-import { api, baseName, dirName, isArchive, joinPath, previewKind, type Entry, type UploadItem } from "./api";
+import { createSignal, untrack } from "solid-js";
+import { api, ApiError, baseName, dirName, isArchive, joinPath, previewKind, type Entry } from "./api";
+import { persist, sendInParts, TooBig, type UploadItem } from "./upload";
 import { bumpFs, clipboard, setClipboard, trashDir } from "./state";
 import { withAdmin } from "./admin";
 import { confirmAction, toast, toastError } from "./ui/overlays";
 import { launch } from "./apps/registry";
 import { t } from "./i18n";
 
-export const [uploading, setUploading] = createSignal<{ loaded: number; total: number; count: number } | null>(null);
+export interface Upload {
+  id: number;
+  dir: string;
+  files: File[];
+  total: number;
+  loaded: number;
+  /** bytes a second, 0 until known */
+  speed: number;
+  /** the connection is down: it tries again */
+  waiting: boolean;
+  /** which file is being sent */
+  file: () => number;
+  cancel: () => void;
+}
+const [uploads, setUploads] = createSignal<Upload[]>([]);
+export { uploads };
+/** their details, under the menu bar */
+export const [uploadsOpen, setUploadsOpen] = createSignal(false);
+let lastUpload = 0;
 
 export const inTrash = (path: string) => dirName(path) === trashDir();
 
@@ -132,20 +151,72 @@ export async function paste(dest: string) {
   }
 }
 
+/** Shows an upload in the menu bar, brought up to date twice a second. */
+function follow(dir: string, files: File[], cancel: () => void) {
+  const id = ++lastUpload;
+  const total = files.reduce((n, f) => n + f.size, 0);
+  const now = { loaded: 0, waiting: false };
+  const seen: [number, number][] = [[Date.now(), 0]];
+  const file = () => {
+    let end = 0;
+    const i = files.findIndex((f) => (end += f.size) > now.loaded);
+    return i < 0 ? Math.max(0, files.length - 1) : i;
+  };
+  setUploads((all) => [...all, { id, dir, files, total, loaded: 0, speed: 0, waiting: false, file, cancel }]);
+  const timer = setInterval(() => {
+    seen.push([Date.now(), now.loaded]);
+    if (seen.length > 16) seen.shift(); // the last 8 seconds
+    const [t0, n0] = seen[0];
+    const speed = seen.length > 3 ? Math.max(0, ((now.loaded - n0) * 1000) / (Date.now() - t0)) : 0;
+    setUploads((all) => all.map((u) => (u.id === id ? { ...u, ...now, speed } : u)));
+  }, 500);
+  return {
+    now,
+    end: () => {
+      clearInterval(timer);
+      setUploads((all) => all.filter((u) => u.id !== id));
+      if (!untrack(uploads).length) setUploadsOpen(false);
+    },
+  };
+}
+
 export async function upload(what: (File | UploadItem)[], dir: string) {
   const items = what.map((x) => (x instanceof File ? { path: x.name, file: x } : x));
   if (!items.length) return [];
-  const files = items.flatMap((it) => (it.file ? [it.file] : []));
-  const total = files.reduce((n, f) => n + f.size, 0);
-  setUploading({ loaded: 0, total, count: files.length });
+  const stop = new AbortController();
+  const shown = follow(dir, items.flatMap((it) => (it.file ? [it.file] : [])), () => stop.abort());
+  const ask = (e: Event) => e.preventDefault();
+  window.addEventListener("beforeunload", ask);
+  let id = "";
+  const leave = () => id && api.uploadDrop(id, true).catch(() => {});
+  window.addEventListener("pagehide", leave);
+  const wait = (ms: number) =>
+    new Promise<void>((resolve, reject) => {
+      shown.now.waiting = true;
+      const timer = setTimeout(resolve, ms);
+      stop.signal.addEventListener("abort", () => (clearTimeout(timer), reject(stop.signal.reason)), { once: true });
+    });
   try {
-    const saved = await api.upload(dir, items, (loaded, t) => setUploading({ loaded, total: t, count: files.length }));
-    return saved;
+    id = (await persist(() => api.uploadBegin(dir), wait)).id;
+    await sendInParts(
+      items,
+      (part, onSent) => api.uploadPart(id, part, onSent, stop.signal),
+      (loaded) => {
+        if (loaded > shown.now.loaded) shown.now.waiting = false;
+        shown.now.loaded = loaded;
+      },
+      wait
+    );
+    return (await persist(() => api.uploadFinish(id), wait)).saved;
   } catch (e) {
-    toastError(e);
+    if (id) api.uploadDrop(id).catch(() => {});
+    if (e instanceof TooBig) toastError(new ApiError(413, "a proxy refuses the upload", "upload_refused"));
+    else if (!stop.signal.aborted) toastError(e);
     return [];
   } finally {
-    setUploading(null);
+    window.removeEventListener("beforeunload", ask);
+    window.removeEventListener("pagehide", leave);
+    shown.end();
     bumpFs();
   }
 }

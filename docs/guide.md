@@ -46,7 +46,9 @@ What was done with it is listed in **Logs → Admin Actions**.
 
 ## Files
 
-- **Upload**: drag files from your computer into a folder.
+- **Upload**: drag files from your computer into a folder. Any size works; keep
+  the page open until the end. Click the ring in the menu bar to follow it or stop
+  it.
 - **Move** by dragging. Hold `Alt` (`⌥` on a Mac) to copy instead.
 - **Delete** moves to the Trash. From there, **Put Back** returns a file to its
   folder, and **Delete Immediately…** removes it for good.

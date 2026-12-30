@@ -1,6 +1,8 @@
 {
   "errors": {
     "network": "Impossible de joindre le serveur. Vérifiez votre connexion.",
+    "upload_lost": "L'envoi a été interrompu sur le serveur. Recommencez.",
+    "upload_refused": "Le proxy placé devant Desktop Ultra refuse les envois. Vérifiez sa limite de taille.",
     "not_signed_in": "Vous n'êtes pas connecté.",
     "csrf": "La requête a été refusée. Rechargez la page.",
     "bad_request": "La requête n'a pas été comprise.",
@@ -258,6 +260,20 @@
     "save": "Enregistrer (Éditeur de texte)",
     "dragCopy": "Copier au lieu de déplacer en glissant",
     "dragCopyKeys": "maintenir {key}"
+  },
+  "uploads": {
+    "to": "Vers {folder}",
+    "home": "votre dossier personnel",
+    "nth": "{n} sur {count}",
+    "sizes": "{loaded} sur {total}",
+    "starting": "Démarrage…",
+    "soon": "Moins d'une minute restante",
+    "left": "{time} restantes",
+    "waiting": "Connexion perdue, nouvel essai…",
+    "stop": "Arrêter l'envoi",
+    "stopEllipsis": "Arrêter l'envoi…",
+    "cancelTitle": "Arrêter l'envoi de « {name} » ?",
+    "cancelText": "Ce qui n'est pas complet est supprimé du serveur. Les fichiers déjà envoyés restent."
   },
   "menubar": {
     "auto": "Auto",

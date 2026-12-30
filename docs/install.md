@@ -321,6 +321,15 @@ For Nginx Proxy Manager, Traefik, or nginx or Caddy in a container, answer
 The installer writes these settings to `/etc/desktop-ultra/config.json`;
 afterwards, everything is changed from the **Settings** app (see below).
 
+#### Uploads through a proxy
+
+There is no limit on the size of a file you upload. Files are sent in pieces of
+64 MB at most, and smaller ones if the proxy refuses them, so they pass through
+proxies that limit a request (100 MB with Cloudflare's free plan, 2 GB with
+Nginx Proxy Manager). Raising the proxy's limit only makes uploads faster when
+it is below 64 MB. If the connection drops, the upload goes on from the last
+piece for up to two minutes.
+
 ### Direct access (testing, local network)
 
 Answer **1** to the installer. The service listens over HTTPS on port 8443

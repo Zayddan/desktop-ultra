@@ -287,7 +287,7 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 .mb-user:hover { background: transparent; }
 @media (max-width: 1180px) { .mb-user { display: none; } }
 .mb-clock { white-space: nowrap; padding: 0 8px 0 6px; font-variant-numeric: tabular-nums; }
-.mb-upload { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 12px; }
+.mb-upload { padding: 0 8px; font-size: 12px; }
 .mb-upload-ring {
   width: 13px; height: 13px; border-radius: 50%;
   background: conic-gradient(currentColor calc(var(--p) * 1%), rgba(127, 127, 127, 0.35) 0);
@@ -301,6 +301,17 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
   box-shadow: var(--shadow-pop), 0 0 0 var(--hair) var(--glass-ring) inset, 0 0 0 var(--hair) rgba(0,0,0,.12);
   animation: pop 0.16s ease-out;
 }
+.up-panel { max-height: calc(100vh - 60px); overflow: auto; }
+.up-item { display: grid; gap: 6px; min-width: 0; font-size: 12px; }
+.up-head { display: flex; align-items: flex-start; gap: 8px; }
+.up-name { flex: 1; min-width: 0; display: grid; }
+.up-name > *, .up-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up-name strong { font-size: 13px; }
+.up-bar { height: 6px; border-radius: 3px; background: var(--control-hover); overflow: hidden; }
+.up-bar > div { height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.4s; }
+.up-line { display: flex; justify-content: space-between; gap: 12px; min-width: 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.up-line > span:last-child { flex: none; }
+.up-line.up-waiting { color: var(--st-warn); }
 .cc-tile { padding: 12px; border-radius: 13px; background: var(--control); }
 .cc-row { display: flex; align-items: center; justify-content: space-between; font-weight: 500; }
 .cc-title { font-weight: 600; font-size: 12px; margin-bottom: 10px; }
@@ -2191,6 +2202,7 @@ body.widget-dragging iframe { pointer-events: none; }
 [data-phone] .menubar { height: var(--bar); padding: env(safe-area-inset-top, 0px) 4px 0; font-size: 15px; }
 [data-phone] .mb-left { min-width: 0; }
 [data-phone] .mb-right { flex: none; }
+[data-phone] .up-panel { top: calc(var(--bar) + 4px); max-width: calc(100vw - 16px); }
 [data-phone] .mb-item { height: 36px; min-width: 40px; justify-content: center; border-radius: 8px; }
 [data-phone] .mb-item.bold { min-width: 0; padding: 0 8px; justify-content: flex-start; }
 [data-phone] :is(.mb-user, .mb-clock, .mb-cc, .mb-admin > span) { display: none; }
