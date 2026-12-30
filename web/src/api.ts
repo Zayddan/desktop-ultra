@@ -944,7 +944,8 @@ async function getPref<T>(name: string): Promise<T> {
 }
 
 export const api = {
-  hello: () => json<{ dev: boolean }>("GET", "/api/hello"),
+  /** passwords, links: whether they can sign in; missing from an older server */
+  hello: () => json<{ dev: boolean; passwords?: boolean; links?: boolean }>("GET", "/api/hello"),
   session: () => json<SessionInfo>("GET", "/api/session"),
   build: () => json<{ build: string }>("GET", "/api/build"),
   login: (username: string, password: string) => json<SessionInfo>("POST", "/api/login", { username, password }),

@@ -83,7 +83,16 @@ export default function Login() {
   const [shake, setShake] = createSignal(false);
   const [now, setNow] = createSignal(new Date());
   const [help, setHelp] = createSignal(false);
+  // what can sign in here, once the server said it
+  const [ways, setWays] = createSignal<{ passwords: boolean; links: boolean } | null>(null);
   let passEl: HTMLInputElement | undefined;
+
+  onSettled(() => {
+    api.hello().then(
+      (h) => setWays({ passwords: h.passwords !== false, links: h.links !== false }),
+      () => setWays({ passwords: true, links: true })
+    );
+  });
 
   onSettled(() => {
     // on the second when seconds are shown
@@ -93,7 +102,8 @@ export default function Login() {
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (busy()) return;
+    if (busy() || !ways()) return;
+    if (!ways()!.passwords) return withPasskey();
     if (!username().trim()) return;
     setBusy(true);
     setError("");
@@ -113,7 +123,7 @@ export default function Login() {
     }
   }
 
-  const canPasskey = !passkeyBlocker();
+  const blocker = passkeyBlocker();
   async function withPasskey() {
     if (busy()) return;
     setBusy(true);
@@ -143,54 +153,72 @@ export default function Login() {
           <div class="lock-avatar">{initial()}</div>
         </Show>
         <h1 class="lock-title">Desktop Ultra</h1>
-        <input
-          class="lock-input"
-          name="username"
-          placeholder={t("login.username")}
-          autocomplete="username"
-          autocapitalize="off"
-          spellcheck={false}
-          value={username()}
-          onInput={(e) => setUsername(e.currentTarget.value)}
-          ref={(el) => setTimeout(() => el.focus())}
-          required
-        />
-        <input
-          ref={passEl}
-          class="lock-input"
-          type="password"
-          name="password"
-          placeholder={t("login.password")}
-          autocomplete="current-password"
-          value={password()}
-          onInput={(e) => setPassword(e.currentTarget.value)}
-        />
-        <button class="lock-go" type="submit" disabled={busy() || !username().trim()}>
-          <Show when={!busy()} fallback={<span class="spinner" />}>
-            <span>{t("login.logIn")}</span>
-            <IconForward size={15} />
+        <Show when={ways()}>
+          <Show
+            when={ways()!.passwords}
+            fallback={
+              <Show when={!blocker} fallback={<p class="lock-msg">{blocker}</p>}>
+                <button class="lock-go" type="submit" disabled={busy()} ref={(el) => setTimeout(() => el.focus(), 50)}>
+                  <Show when={!busy()} fallback={<span class="spinner" />}>
+                    <IconKey size={15} />
+                    <span>{t("login.withPasskey")}</span>
+                  </Show>
+                </button>
+              </Show>
+            }
+          >
+            <input
+              class="lock-input"
+              name="username"
+              placeholder={t("login.username")}
+              autocomplete="username"
+              autocapitalize="off"
+              spellcheck={false}
+              value={username()}
+              onInput={(e) => setUsername(e.currentTarget.value)}
+              ref={(el) => setTimeout(() => el.focus())}
+              required
+            />
+            <input
+              ref={passEl}
+              class="lock-input"
+              type="password"
+              name="password"
+              placeholder={t("login.password")}
+              autocomplete="current-password"
+              value={password()}
+              onInput={(e) => setPassword(e.currentTarget.value)}
+            />
+            <button class="lock-go" type="submit" disabled={busy() || !username().trim()}>
+              <Show when={!busy()} fallback={<span class="spinner" />}>
+                <span>{t("login.logIn")}</span>
+                <IconForward size={15} />
+              </Show>
+            </button>
           </Show>
-        </button>
+        </Show>
         <Show when={error()}>
           <div class="lock-msg error" role="alert">
             {error()}
           </div>
         </Show>
-        <div class="lock-links">
-          <Show when={canPasskey}>
-            <button type="button" class="lock-alt-btn" onClick={withPasskey} disabled={busy()}>
-              <IconKey size={13} /> {t("login.passkey")}
+        <Show when={ways() && (ways()!.passwords || ways()!.links)}>
+          <div class="lock-links">
+            <Show when={!blocker && ways()!.passwords}>
+              <button type="button" class="lock-alt-btn" onClick={withPasskey} disabled={busy()}>
+                <IconKey size={13} /> {t("login.passkey")}
+              </button>
+              <span class="lock-links-sep" />
+            </Show>
+            <button type="button" class="lock-alt-btn" aria-expanded={help() ? "true" : "false"} onClick={() => setHelp(!help())}>
+              {t("login.cantSignIn")}
             </button>
-            <span class="lock-links-sep" />
+          </div>
+          <Show when={help()}>
+            <p class="lock-alt">
+              {ways()!.passwords ? t("login.helpBefore") : t("login.helpPasskey")}<code>desktop-ultra login</code>{t("login.helpAfter")}
+            </p>
           </Show>
-          <button type="button" class="lock-alt-btn" aria-expanded={help() ? "true" : "false"} onClick={() => setHelp(!help())}>
-            {t("login.cantSignIn")}
-          </button>
-        </div>
-        <Show when={help()}>
-          <p class="lock-alt">
-            {t("login.helpBefore")}<code>desktop-ultra login</code>{t("login.helpAfter")}
-          </p>
         </Show>
       </form>
       </Show>

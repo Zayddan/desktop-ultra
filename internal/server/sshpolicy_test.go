@@ -37,6 +37,23 @@ func TestPasswordFromSSHD(t *testing.T) {
 	}
 }
 
+func TestHello(t *testing.T) {
+	for _, c := range []struct {
+		cfg  Config
+		want string
+	}{
+		{Config{PasswordSignIn: PasswordSSH, LinkSocket: "/run/x.sock"}, `{"dev":false,"links":true,"passwords":true}`},
+		{Config{PasswordSignIn: PasswordNever, LinkSocket: "/run/x.sock"}, `{"dev":false,"links":true,"passwords":false}`},
+		{Config{PasswordSignIn: PasswordNever}, `{"dev":false,"links":false,"passwords":false}`},
+	} {
+		w := httptest.NewRecorder()
+		(&server{cfg: c.cfg}).hello(w, httptest.NewRequest("GET", "/api/hello", nil))
+		if got := strings.TrimSpace(w.Body.String()); got != c.want {
+			t.Errorf("%+v: %s", c.cfg, got)
+		}
+	}
+}
+
 func TestPasswordSignIn(t *testing.T) {
 	defer func(f func(context.Context, string, string) (string, error)) { sshdConfig = f }(sshdConfig)
 	var asked []string

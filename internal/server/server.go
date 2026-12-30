@@ -393,10 +393,16 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// hello is public, so it says nothing about the server: no name, no version.
+// hello is public, so it says nothing about the server (no name, no version)
+// beyond what the sign-in page shows: whether passwords and links can be used.
 func (s *server) hello(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"dev": s.cfg.Dev})
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(map[string]any{
+		"dev":       s.cfg.Dev,
+		"passwords": s.cfg.Dev || s.cfg.PasswordSignIn != PasswordNever,
+		"links":     s.cfg.LinkSocket != "",
+	})
 }
 
 // buildInfo needs no session: the sign-in page asks it too, and the entry

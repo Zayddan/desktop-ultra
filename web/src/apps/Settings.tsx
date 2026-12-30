@@ -2,13 +2,14 @@
 // Saved to /etc/desktop-ultra/config.json by the admin helper, then the
 // service restarts; the change must be confirmed within 3 minutes or the
 // previous settings come back on their own.
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { api, type DuSettings, type DuSettingsState } from "../api";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { api, type Passkey, type DuSettings, type DuSettingsState } from "../api";
 import { withAdmin } from "../admin";
 import { Group, Hero, Row, Switch, TextInput, errText } from "../ui/form";
 import { G } from "../ui/glyphs";
 import { IconCopy, IconWarning } from "../ui/icons";
 import { confirmAction, toast, toastError } from "../ui/overlays";
+import { openPasskeys, passkeysOpen } from "../passkeys";
 import type { WinState } from "../wm/store";
 import { t, tAround } from "../i18n";
 
@@ -90,6 +91,16 @@ export default function Settings(_props: { win: WinState }) {
     load();
   });
 
+  // read again once the Passkeys dialog closes: one may have been added
+  const [passkeys, setPasskeys] = createSignal<Passkey[] | null>(null);
+  createEffect(
+    () => passkeysOpen(),
+    (open) => {
+      if (!open) api.passkeys().then((r) => setPasskeys(r.passkeys), () => {});
+    }
+  );
+  const noPasskey = () => passwords() === "never" && !!passkeys() && !passkeys()!.some((k) => k.rpId === nextHost());
+
   const locked = (k: string) => !!state()?.locked?.includes(k);
   const bridge = () => state()?.dockerBridge || "172.17.0.1";
   const portNum = () => +port();
@@ -163,12 +174,13 @@ export default function Settings(_props: { win: WinState }) {
       }
     }
     if (catalogUrl().trim() && !/^https:\/\/\S+$/.test(catalogUrl().trim())) return t("server.badCatalog");
+    if (noPasskey() && !links() && changed()) return t("server.lockedOut");
     return "";
   });
 
   const passwordHint = () => {
     if (passwords() === "always") return t("server.pwAlways");
-    if (passwords() === "never") return t("server.pwNever");
+    if (passwords() === "never") return links() ? t("server.pwNever") : t("server.pwOnlyPasskeys");
     switch (state()?.sshPassword) {
       case "yes": return t("server.pwSshYes");
       case "no": return t("server.pwSshNo");
@@ -186,7 +198,8 @@ export default function Settings(_props: { win: WinState }) {
     if (mode() === "proxy" && where() === "remote" && !listenHost().trim())
       w.push(t("server.warnRemote"));
     const ssh = state()?.sshPassword;
-    if (!links() && (passwords() === "never" || (!passwords() && (ssh === "no" || ssh === "unknown"))))
+    if (noPasskey() && links()) w.push(t("server.warnNoPasskey"));
+    if (!links() && !noPasskey() && (passwords() === "never" || (!passwords() && (ssh === "no" || ssh === "unknown"))))
       w.push(t("server.warnPasskeysOnly"));
     if (passwords() === "always" && ssh === "no")
       w.push(t("server.warnSshNoPw"));
@@ -199,6 +212,14 @@ export default function Settings(_props: { win: WinState }) {
     const d = draft();
     if (d.publicUrl) return d.publicUrl;
     return `https://${location.hostname}${portNum() === 443 ? "" : `:${portNum()}`}`;
+  };
+
+  const nextHost = () => {
+    try {
+      return new URL(nextUrl()).hostname;
+    } catch {
+      return location.hostname;
+    }
   };
 
   const upstream = () => {
@@ -468,6 +489,13 @@ map $http_upgrade $connection_upgrade {
                     <option value="never">{t("server.never")}</option>
                   </select>
                 </Row>
+                <Show when={noPasskey()}>
+                  <Row label={t("server.noPasskey")} hint={nextHost()} icon={G.key}>
+                    <button class="btn" onClick={openPasskeys}>
+                      {t("menubar.passkeys")}
+                    </button>
+                  </Row>
+                </Show>
                 <Row label={t("server.links")} hint={t("server.linksHint")} icon={G.terminal} tone={links() ? undefined : "off"}>
                   <Switch on={links()} onChange={setLinks} disabled={locked("noSignInLinks")} label={t("server.links")} />
                 </Row>
