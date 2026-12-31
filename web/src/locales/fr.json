@@ -74,6 +74,12 @@
     "archive_empty": "L'archive est vide.",
     "no_compose_file": "{file} est introuvable.",
     "bad_project_name": "Nom de projet invalide.",
+    "bad_network_name": "Nom de réseau invalide : lettres, chiffres, _ . et -.",
+    "bad_subnet": "Sous-réseau invalide : essayez 172.30.0.0/24.",
+    "gateway_needs_subnet": "Une passerelle a besoin d'un sous-réseau.",
+    "bad_gateway_address": "La passerelle doit être une adresse du sous-réseau.",
+    "subnet_taken": "Ce sous-réseau est déjà utilisé par {iface}. Choisissez-en un autre.",
+    "network_in_use": "Un conteneur utilise ce réseau.",
     "bad_image_name": "Nom d'image invalide : essayez nginx, nginx:alpine ou ghcr.io/owner/app:tag.",
     "trash_refused": "{path} ne peut pas être mis à la corbeille.",
     "already_in_trash": "Déjà dans la corbeille.",
@@ -389,7 +395,7 @@
     },
     "containers": {
       "name": "Conteneurs",
-      "description": "Conteneurs Docker, images, volumes et projets Compose."
+      "description": "Conteneurs Docker, images, volumes, réseaux et projets Compose."
     },
     "settings": {
       "name": "Réglages",
@@ -1598,6 +1604,10 @@
     "volumes_pruned": "A supprimé les volumes inutilisés",
     "container_removed": "A supprimé le conteneur {name}",
     "image_removed": "A supprimé l'image {name}",
+    "network_created": "A créé le réseau {name}",
+    "network_removed": "A supprimé le réseau {name}",
+    "network_connected": "A connecté le conteneur {name} au réseau {network}",
+    "network_disconnected": "A déconnecté le conteneur {name} du réseau {network}",
     "volume_removed": "A supprimé le volume {name}",
     "container_start": "A démarré le conteneur {name}",
     "container_stop": "A arrêté le conteneur {name}",
@@ -2021,6 +2031,42 @@
     "keep": "Conserver"
   },
   "ctr": {
+    "network": "Réseau",
+    "defaultNetwork": "Celui de Docker par défaut",
+    "networkCount": {
+      "one": "{count} réseau",
+      "other": "{count} réseaux"
+    },
+    "newNetwork": "Nouveau réseau…",
+    "newNetworkTitle": "Nouveau réseau",
+    "searchNetworks": "Chercher des réseaux",
+    "noNetworkMatch": "Aucun réseau ne correspond.",
+    "networkDetails": "Détails de {name}",
+    "builtinNetwork": "Intégré à Docker, ne peut pas être supprimé",
+    "isolated": "Sans accès à Internet",
+    "driver": "Pilote",
+    "gateway": "Passerelle",
+    "subnet": "Sous-réseau",
+    "networkNameHint": "Les conteneurs d'un même réseau se joignent par leur nom.",
+    "subnetHint": "Laissez vide pour que Docker choisisse.",
+    "gatewayHint": "Facultatif.",
+    "isolate": "Pas d'accès à Internet pour ses conteneurs",
+    "container": "Conteneur",
+    "connect": "Connecter",
+    "connectContainer": "Connecter un conteneur…",
+    "connectTitle": "Connecter à {name}",
+    "connectProjectHint": "Ajoutez aussi le réseau au fichier compose de {project}, sinon il sera perdu au prochain déploiement.",
+    "nothingToConnect": "Aucun conteneur à connecter.",
+    "disconnect": "Déconnecter…",
+    "disconnectTitle": "Déconnecter {name} de {network} ?",
+    "disconnectText": "Il ne pourra plus joindre les autres conteneurs du réseau, et eux non plus.",
+    "removeNetworkTitle": "Supprimer le réseau {name} ?",
+    "removeNetworkText": "Aucun conteneur ne l'utilise.",
+    "pruneNetworksTitle": "Supprimer les réseaux inutilisés ?",
+    "networksRemoved": {
+      "one": "{count} réseau supprimé.",
+      "other": "{count} réseaux supprimés."
+    },
     "status": {
       "up": "Actif depuis {time}",
       "exited": "Arrêté ({code}) {ago}",

@@ -28,7 +28,8 @@ import {
 import { ensureAdmin, requestAdmin, withAdmin } from "../admin";
 import { homeDir } from "../state";
 import { Field, Sheet, TextInput, errText } from "../ui/form";
-import { ContainersAppIcon, IconBox, IconCheck, IconChevronDown, IconCylinder, IconLayers, IconLock, IconPlay, IconPlus, IconSearch, IconStack, IconStop, IconWarning } from "../ui/icons";
+import { ContainersAppIcon, IconBox, IconCheck, IconChevronDown, IconCylinder, IconLayers, IconLock, IconPlay, IconPlus, IconPorts, IconStack, IconStop, IconWarning } from "../ui/icons";
+import { SearchField } from "../ui/searchfield";
 import { rowKeys } from "../ui/focus";
 import { askText, confirmAction, openMenu, openMenuAt, toast, toastError, type MenuItem } from "../ui/overlays";
 import { pickFile, pickFolder } from "../ui/filepicker";
@@ -37,6 +38,7 @@ import { editMenu, useMenus } from "../wm/menus";
 import { CodeArea } from "../ui/codearea";
 import { cleanError, errorLine, highlightEnv, highlightYaml } from "../ui/yaml";
 import { launch } from "./registry";
+import { NetworksView } from "./ContainerNetworks";
 import { dockerStatus } from "./ctrstatus";
 import { timeFormat } from "../clock";
 import { closeJob, DONE_FOR, jobClosed } from "../closedjobs";
@@ -44,7 +46,7 @@ import { composeFile, envFile, forgetFiles } from "./projectfiles";
 import { provideState, type WinState } from "../wm/store";
 import { hasText, locale, t, tAround } from "../i18n";
 
-type View = { kind: "containers" } | { kind: "images" } | { kind: "volumes" } | { kind: "project"; name: string };
+type View = { kind: "containers" } | { kind: "images" } | { kind: "volumes" } | { kind: "networks" } | { kind: "project"; name: string };
 type Action = "start" | "stop" | "restart" | "pause" | "unpause" | "kill";
 
 /** a Compose project: from its containers' labels, or opened in this app */
@@ -106,7 +108,7 @@ export default function Containers(props: { win: WinState }) {
     untrack(() => {
       const p = props.win.props;
       if (p.project) return { kind: "project", name: String(p.project) };
-      return p.section === "images" || p.section === "volumes" ? { kind: p.section } : { kind: "containers" };
+      return p.section === "images" || p.section === "volumes" || p.section === "networks" ? { kind: p.section } : { kind: "containers" };
     })
   );
 
@@ -495,6 +497,7 @@ export default function Containers(props: { win: WinState }) {
         { label: t("apps.containers.name"), checked: view().kind === "containers", disabled: !ready(), action: () => setView({ kind: "containers" }) },
         { label: t("ctr.imagesTitle"), checked: view().kind === "images", disabled: !ready(), action: () => setView({ kind: "images" }) },
         { label: t("ctr.volumesTitle"), checked: view().kind === "volumes", disabled: !ready(), action: () => setView({ kind: "volumes" }) },
+        { label: t("ctr.networks"), checked: view().kind === "networks", disabled: !ready(), action: () => setView({ kind: "networks" }) },
         {
           label: t("ctr.projects"),
           disabled: !ready() || !projects().length,
@@ -519,6 +522,7 @@ export default function Containers(props: { win: WinState }) {
         <SideItem icon={<IconBox size={16} />} label={t("apps.containers.name")} count={list() ? `${running()}/${list()!.length}` : ""} current={view().kind === "containers"} onClick={() => setView({ kind: "containers" })} />
         <SideItem icon={<IconLayers size={16} />} label={t("ctr.imagesTitle")} current={view().kind === "images"} onClick={() => setView({ kind: "images" })} />
         <SideItem icon={<IconCylinder size={16} />} label={t("ctr.volumesTitle")} current={view().kind === "volumes"} onClick={() => setView({ kind: "volumes" })} />
+        <SideItem icon={<IconPorts size={16} />} label={t("ctr.networks")} current={view().kind === "networks"} onClick={() => setView({ kind: "networks" })} />
         <div class="side-section ctr-projects">
           <SideTitle
             action={
@@ -599,6 +603,9 @@ export default function Containers(props: { win: WinState }) {
                   </Show>
                   <Show when={view().kind === "volumes"}>
                     <VolumesView onError={failed} />
+                  </Show>
+                  <Show when={view().kind === "networks"}>
+                    <NetworksView onError={failed} />
                   </Show>
                   <Show when={projectName()} keyed>
                     {(name) => (
@@ -820,24 +827,6 @@ function ContainersView(props: {
         loading={!props.list}
       />
     </>
-  );
-}
-
-function SearchField(props: { value: string; onInput: (v: string) => void; placeholder: string }) {
-  return (
-    <label class="search-field" data-no-drag>
-      <IconSearch size={13} />
-      <input
-        data-bwignore="true"
-        data-1p-ignore="true"
-        data-lpignore="true"
-        placeholder={props.placeholder}
-        value={props.value}
-        onInput={(e) => props.onInput(e.currentTarget.value)}
-        onKeyDown={(e) => e.key === "Escape" && props.onInput("")}
-        spellcheck={false}
-      />
-    </label>
   );
 }
 
@@ -2205,10 +2194,16 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
   const [busy, setBusy] = createSignal("");
   const [error, setError] = createSignal("");
   const [images, setImages] = createSignal<string[]>([]);
+  const [networks, setNetworks] = createSignal<string[]>([]);
+  const [network, setNetwork] = createSignal("");
 
   onSettled(() => {
     api.images().then(
       (r) => setImages(r.images.flatMap((i) => i.tags).sort()),
+      () => {},
+    );
+    api.dockerNetworks().then(
+      (r) => setNetworks(r.networks.filter((n) => !n.builtin).map((n) => n.name)),
       () => {},
     );
   });
@@ -2216,6 +2211,7 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
   function spec(): RunSpec | string {
     const out: RunSpec = { image: image().trim(), restart: restart() };
     if (name().trim()) out.name = name().trim();
+    if (network()) out.network = network();
     out.ports = [];
     for (const p of ports()) {
       if (!p.host && !p.container) continue;
@@ -2384,6 +2380,14 @@ function RunSheet(props: { onCancel: () => void; onDone: (name: string, warning?
             </select>
           </Field>
         </div>
+        <Show when={networks().length}>
+          <Field label={t("ctr.network")}>
+            <select class="select" value={network()} onChange={(e) => setNetwork(e.currentTarget.value)}>
+              <option value="">{t("ctr.defaultNetwork")}</option>
+              <For each={networks()}>{(n) => <option value={n}>{n}</option>}</For>
+            </select>
+          </Field>
+        </Show>
       </div>
     </Sheet>
   );

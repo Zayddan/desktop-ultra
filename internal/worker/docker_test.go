@@ -64,6 +64,7 @@ func TestDockerAllowed(t *testing.T) {
 		{Method: "GET", Path: "/containers/json", Query: url.Values{"all": {"1"}}},
 		{Method: "POST", Path: "/containers/demo-shop-web-1/restart", Query: url.Values{"t": {"10"}}},
 		{Method: "DELETE", Path: "/images/sha256:" + string(make([]byte, 0)) + "abc"},
+		{Method: "DELETE", Path: "/networks/0a1b2c"},
 		{Method: "POST", Path: "/images/create", Query: url.Values{"fromImage": {"nginx"}, "tag": {"alpine"}}},
 	}
 	for _, r := range ok {
@@ -77,6 +78,8 @@ func TestDockerAllowed(t *testing.T) {
 		{Method: "POST", Path: "/containers/x/start", Body: []byte(`{}`)},
 		{Method: "GET", Path: "/containers/../../etc/json"},
 		{Method: "POST", Path: "/build"},
+		{Method: "POST", Path: "/networks/create"},
+		{Method: "POST", Path: "/networks/x/connect"},
 		{Method: "GET", Path: "/containers/json", Query: url.Values{"evil": {"1"}}},
 		{Method: http.MethodPut, Path: "/containers/x/archive"},
 	}

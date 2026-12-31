@@ -233,6 +233,25 @@ func Dispatch(ctx context.Context, op string, args json.RawMessage) (any, error)
 		}
 		did(ctx, "container_run", A{"image": spec.Image}, "Started a container from %s", spec.Image)
 		return docker.RunChecked(ctx, spec)
+	case "docker-network-create":
+		var spec docker.NetworkSpec
+		if err := json.Unmarshal(args, &spec); err != nil {
+			return nil, errors.New("bad arguments")
+		}
+		did(ctx, "network_created", A{"name": spec.Name}, "Created network %s", spec.Name)
+		return nil, docker.CreateNetwork(ctx, spec)
+	case "docker-network-link":
+		var link docker.NetworkLink
+		if err := json.Unmarshal(args, &link); err != nil || link.Check() != nil {
+			return nil, errors.New("bad arguments")
+		}
+		name, network := containerName(ctx, link.Container), networkName(ctx, link.Network)
+		if link.Connect {
+			did(ctx, "network_connected", A{"name": name, "network": network}, "Connected container %s to network %s", name, network)
+		} else {
+			did(ctx, "network_disconnected", A{"name": name, "network": network}, "Disconnected container %s from network %s", name, network)
+		}
+		return nil, docker.LinkNetwork(ctx, link)
 	case "docker-update":
 		var a struct{ ID string }
 		if err := json.Unmarshal(args, &a); err != nil || !docker.ValidContainerName(a.ID) {
@@ -848,7 +867,7 @@ func packagesAction(kind string, pkgs []string) string {
 	return "Packages: " + kind
 }
 
-var dockerPathRE = regexp.MustCompile(`^/(containers|images|volumes)/(.+?)(?:/(\w+))?$`)
+var dockerPathRE = regexp.MustCompile(`^/(containers|images|volumes|networks)/(.+?)(?:/(\w+))?$`)
 
 // dockerAction names a Docker request, with the container's name rather
 // than its ID.
@@ -865,13 +884,31 @@ func dockerAction(ctx context.Context, req docker.Request) (string, A, string) {
 	if name == "prune" {
 		return m[1] + "_pruned", nil, "Removed unused " + m[1]
 	}
-	if kind == "container" {
+	switch kind {
+	case "container":
 		name = containerName(ctx, name)
+	case "network":
+		name = networkName(ctx, name)
 	}
 	if req.Method == "DELETE" {
 		return kind + "_removed", A{"name": name}, "Removed " + kind + " " + name
 	}
 	return kind + "_" + verb, A{"name": name}, unitVerb(verb) + " " + kind + " " + name
+}
+
+func networkName(ctx context.Context, id string) string {
+	var list []struct {
+		ID   string `json:"Id"`
+		Name string
+	}
+	if resp, err := docker.Do(ctx, docker.Request{Method: "GET", Path: "/networks"}); err == nil && json.Unmarshal(resp.Body, &list) == nil {
+		for _, n := range list {
+			if n.ID == id {
+				return n.Name
+			}
+		}
+	}
+	return id[:min(12, len(id))]
 }
 
 func containerName(ctx context.Context, id string) string {

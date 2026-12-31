@@ -156,7 +156,7 @@ var (
 		method string
 		re     *regexp.Regexp
 	}{
-		{"GET", regexp.MustCompile(`^/(_ping|version|info|containers/json|images/json|volumes|system/df)$`)},
+		{"GET", regexp.MustCompile(`^/(_ping|version|info|containers/json|images/json|volumes|networks|system/df)$`)},
 		{"GET", regexp.MustCompile(`^/containers/` + idPart + `/(json|stats|logs)$`)},
 		{"GET", regexp.MustCompile(`^/images/` + imagePart + `/json$`)},
 		{"GET", regexp.MustCompile(`^/distribution/` + imagePart + `/json$`)},
@@ -165,7 +165,7 @@ var (
 		{"POST", regexp.MustCompile(`^/images/create$`)},
 		{"DELETE", regexp.MustCompile(`^/images/` + imagePart + `$`)},
 		{"POST", regexp.MustCompile(`^/(images|volumes|containers)/prune$`)},
-		{"DELETE", regexp.MustCompile(`^/volumes/` + idPart + `$`)},
+		{"DELETE", regexp.MustCompile(`^/(volumes|networks)/` + idPart + `$`)},
 	}
 	allowedQuery = map[string]bool{
 		"all": true, "size": true, "stream": true, "one-shot": true, "stdout": true, "stderr": true,

@@ -74,6 +74,12 @@
     "archive_empty": "The archive is empty.",
     "no_compose_file": "There's no {file}.",
     "bad_project_name": "Invalid project name.",
+    "bad_network_name": "Invalid network name: letters, digits, _ . and -.",
+    "bad_subnet": "Invalid subnet: try 172.30.0.0/24.",
+    "gateway_needs_subnet": "A gateway needs a subnet.",
+    "bad_gateway_address": "The gateway must be an address of the subnet.",
+    "subnet_taken": "This subnet is already used by {iface}. Choose another one.",
+    "network_in_use": "A container uses this network.",
     "bad_image_name": "Invalid image name: try nginx, nginx:alpine or ghcr.io/owner/app:tag.",
     "trash_refused": "{path} can't be moved to the Trash.",
     "already_in_trash": "Already in the Trash.",
@@ -389,7 +395,7 @@
     },
     "containers": {
       "name": "Containers",
-      "description": "Docker containers, images, volumes and Compose projects."
+      "description": "Docker containers, images, volumes, networks and Compose projects."
     },
     "settings": {
       "name": "Settings",
@@ -1592,6 +1598,10 @@
     "volumes_pruned": "Removed unused volumes",
     "container_removed": "Removed container {name}",
     "image_removed": "Removed image {name}",
+    "network_created": "Created network {name}",
+    "network_removed": "Removed network {name}",
+    "network_connected": "Connected container {name} to network {network}",
+    "network_disconnected": "Disconnected container {name} from network {network}",
     "volume_removed": "Removed volume {name}",
     "container_start": "Started container {name}",
     "container_stop": "Stopped container {name}",
@@ -2015,6 +2025,42 @@
     "keepText": "Desktop Ultra restarted with new settings. Without an answer, the previous ones come back in {time}."
   },
   "ctr": {
+    "network": "Network",
+    "defaultNetwork": "Docker's default",
+    "networkCount": {
+      "one": "{count} network",
+      "other": "{count} networks"
+    },
+    "newNetwork": "New Network…",
+    "newNetworkTitle": "New Network",
+    "searchNetworks": "Search networks",
+    "noNetworkMatch": "No network matches.",
+    "networkDetails": "Details of {name}",
+    "builtinNetwork": "Built into Docker, can't be removed",
+    "isolated": "No internet access",
+    "driver": "Driver",
+    "gateway": "Gateway",
+    "subnet": "Subnet",
+    "networkNameHint": "Containers on the same network reach each other by name.",
+    "subnetHint": "Leave empty to let Docker choose.",
+    "gatewayHint": "Optional.",
+    "isolate": "No internet access for its containers",
+    "container": "Container",
+    "connect": "Connect",
+    "connectContainer": "Connect Container…",
+    "connectTitle": "Connect to {name}",
+    "connectProjectHint": "Add the network to the compose file of {project} too, or it's lost at the next deployment.",
+    "nothingToConnect": "No container left to connect.",
+    "disconnect": "Disconnect…",
+    "disconnectTitle": "Disconnect {name} from {network}?",
+    "disconnectText": "It can't reach the network's other containers any more, and they can't reach it.",
+    "removeNetworkTitle": "Remove the network {name}?",
+    "removeNetworkText": "No container uses it.",
+    "pruneNetworksTitle": "Remove unused networks?",
+    "networksRemoved": {
+      "one": "Removed {count} network.",
+      "other": "Removed {count} networks."
+    },
     "status": {
       "up": "Up {time}",
       "exited": "Exited ({code}) {ago}",

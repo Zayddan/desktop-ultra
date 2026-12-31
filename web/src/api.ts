@@ -182,6 +182,7 @@ export interface RunSpec {
   mounts?: { source: string; target: string; readOnly?: boolean }[];
   env?: string[];
   restart?: "no" | "always" | "unless-stopped" | "on-failure";
+  network?: string;
 }
 
 export interface ContainerDetails {
@@ -268,6 +269,28 @@ export interface DockerVolume {
   containers: number;
   project?: string;
   anonymous: boolean;
+}
+
+export interface NetworkMember {
+  id: string;
+  name: string;
+  ip?: string;
+  running: boolean;
+  project?: string;
+}
+
+export interface DockerNetwork {
+  id: string;
+  name: string;
+  driver: string;
+  subnets: string[];
+  gateways: string[];
+  internal: boolean;
+  /** Docker's own: it can't be removed */
+  builtin: boolean;
+  project?: string;
+  /** running or stopped */
+  containers: NetworkMember[];
 }
 
 export interface SysInfo {
@@ -1109,6 +1132,11 @@ export const api = {
   pulls: () => json<{ pulls: ImagePull[] }>("GET", "/api/docker/pulls"),
   volumes: () => json<{ volumes: DockerVolume[] }>("GET", "/api/docker/volumes"),
   removeVolume: (name: string) => json<void>("DELETE", `/api/docker/volumes/${q(name)}`),
+  dockerNetworks: () => json<{ networks: DockerNetwork[] }>("GET", "/api/docker/networks"),
+  createDockerNetwork: (n: { name: string; subnet?: string; gateway?: string; internal?: boolean }) => json<void>("POST", "/api/docker/networks", n),
+  removeDockerNetwork: (id: string) => json<void>("DELETE", `/api/docker/networks/${q(id)}`),
+  connectNetwork: (id: string, container: string) => json<void>("POST", `/api/docker/networks/${q(id)}/connect`, { container }),
+  disconnectNetwork: (id: string, container: string) => json<void>("POST", `/api/docker/networks/${q(id)}/disconnect`, { container }),
   dockerPrune: (kind: "containers" | "images" | "volumes", all = false) =>
     json<{ removed: number; space: number }>("POST", `/api/docker/prune/${kind}${all ? "?all=1" : ""}`, {}),
   rollbackContainer: (id: string) => json<{ id: string; warning?: string }>("POST", `/api/docker/containers/${q(id)}/rollback`, {}),

@@ -51,7 +51,7 @@ Linux accounts, and it uses about 25 MB of memory.
 
 **Docker**
 
-- **Containers**, images, volumes and **Compose** projects.
+- **Containers**, images, volumes, networks and **Compose** projects.
 - Edit `compose.yaml` and `.env`, with mistakes shown as you type.
 - Read the logs of a whole stack, or one service at a time.
 - See when newer images are out, and update one stack, or everything, in one click.
