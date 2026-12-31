@@ -178,4 +178,4 @@ Found a bug or have an idea? Open an
 
 ## License
 
-[GPL-3.0](LICENSE). Apps are separate works: their authors choose their own license.
+[GPL-3.0](LICENSE), copyright © 2026 Zayddan and contributors. Apps are separate works: their authors choose their own license.
