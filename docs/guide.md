@@ -46,7 +46,9 @@ What was done with it is listed in **Logs → Admin Actions**.
 
 ## Files
 
-- **Upload**: drag files from your computer into a folder.
+- **Upload**: drag files from your computer into a folder. Any size works; keep
+  the page open until the end. Click the ring in the menu bar to follow it or stop
+  it.
 - **Move** by dragging. Hold `Alt` (`⌥` on a Mac) to copy instead.
 - **Delete** moves to the Trash. From there, **Put Back** returns a file to its
   folder, and **Delete Immediately…** removes it for good.
@@ -88,6 +90,8 @@ Docker must be installed: if it isn't, the app helps you find it in Packages.
   whole project. **Update All** does them all.
 - **Stop** keeps the container. **Remove Containers…** removes a project's
   containers, but keeps its volumes and images.
+- **Networks** shows Docker's networks and the containers on each. Containers on
+  the same network reach each other by name: create one, then connect them.
 
 ### Going back after an update
 

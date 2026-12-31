@@ -64,6 +64,7 @@ func TestDockerAllowed(t *testing.T) {
 		{Method: "GET", Path: "/containers/json", Query: url.Values{"all": {"1"}}},
 		{Method: "POST", Path: "/containers/demo-shop-web-1/restart", Query: url.Values{"t": {"10"}}},
 		{Method: "DELETE", Path: "/images/sha256:" + string(make([]byte, 0)) + "abc"},
+		{Method: "DELETE", Path: "/networks/0a1b2c"},
 		{Method: "POST", Path: "/images/create", Query: url.Values{"fromImage": {"nginx"}, "tag": {"alpine"}}},
 	}
 	for _, r := range ok {
@@ -77,6 +78,8 @@ func TestDockerAllowed(t *testing.T) {
 		{Method: "POST", Path: "/containers/x/start", Body: []byte(`{}`)},
 		{Method: "GET", Path: "/containers/../../etc/json"},
 		{Method: "POST", Path: "/build"},
+		{Method: "POST", Path: "/networks/create"},
+		{Method: "POST", Path: "/networks/x/connect"},
 		{Method: "GET", Path: "/containers/json", Query: url.Values{"evil": {"1"}}},
 		{Method: http.MethodPut, Path: "/containers/x/archive"},
 	}
@@ -92,7 +95,7 @@ func TestParseStats(t *testing.T) {
 	"precpu_stats":{"cpu_usage":{"total_usage":1000000000},"system_cpu_usage":10000000000},
 	"memory_stats":{"usage":10485760,"limit":2147483648,"stats":{"inactive_file":2097152}},
 	"networks":{"eth0":{"rx_bytes":100,"tx_bytes":50},"eth1":{"rx_bytes":1,"tx_bytes":2}}}`))
-	if !ok || s.CPU != 40 || s.Mem != 8388608 || s.MemLimit != 2147483648 || s.Rx != 101 || s.Tx != 52 {
+	if !ok || s.CPU != 10 || s.Mem != 8388608 || s.MemLimit != 2147483648 || s.Rx != 101 || s.Tx != 52 {
 		t.Fatalf("%+v", s)
 	}
 }

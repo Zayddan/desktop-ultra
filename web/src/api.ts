@@ -2,6 +2,7 @@
 // which forwards session requests to the user's worker process.
 import { hasText, pickTranslation, t, type Vars, locale } from "./i18n";
 import { timeFormat } from "./clock";
+import type { UploadItem, UploadPart } from "./upload";
 
 export interface UserInfo {
   name: string;
@@ -33,10 +34,6 @@ export interface Entry {
 }
 
 /** no file: a folder */
-export interface UploadItem {
-  path: string;
-  file?: File;
-}
 
 export interface ServerClock {
   zone: string;
@@ -185,6 +182,7 @@ export interface RunSpec {
   mounts?: { source: string; target: string; readOnly?: boolean }[];
   env?: string[];
   restart?: "no" | "always" | "unless-stopped" | "on-failure";
+  network?: string;
 }
 
 export interface ContainerDetails {
@@ -215,7 +213,7 @@ export interface ContainerDetails {
 }
 
 export interface ContainerStats {
-  /** percent of one CPU */
+  /** percent of all cores, 0-100 */
   cpu: number;
   mem: number;
   memLimit: number;
@@ -271,6 +269,28 @@ export interface DockerVolume {
   containers: number;
   project?: string;
   anonymous: boolean;
+}
+
+export interface NetworkMember {
+  id: string;
+  name: string;
+  ip?: string;
+  running: boolean;
+  project?: string;
+}
+
+export interface DockerNetwork {
+  id: string;
+  name: string;
+  driver: string;
+  subnets: string[];
+  gateways: string[];
+  internal: boolean;
+  /** Docker's own: it can't be removed */
+  builtin: boolean;
+  project?: string;
+  /** running or stopped */
+  containers: NetworkMember[];
 }
 
 export interface SysInfo {
@@ -395,6 +415,7 @@ export interface Process {
   name: string;
   command: string;
   state: string;
+  /** percent of all cores, 0-100 */
   cpu: number;
   rss: number;
   threads: number;
@@ -435,6 +456,15 @@ export class ApiError extends Error {
     super(code && hasText(`errors.${code}`) ? t(`errors.${code}`, args) : message);
     this.english = message;
   }
+}
+
+function form(items: UploadItem[]) {
+  const fd = new FormData();
+  for (const it of items) {
+    fd.append(it.file ? "path" : "dir", it.path);
+    if (it.file) fd.append("file", it.file, it.file.name);
+  }
+  return fd;
 }
 
 // Required by the daemon on every state-changing request (CSRF guard).
@@ -586,6 +616,8 @@ export interface FwRule {
   out?: boolean;
   /** the last rule letting in a port the server is reached on */
   keeps?: boolean;
+  /** removing it closes SSH */
+  ssh?: boolean;
 }
 
 export interface Firewall {
@@ -596,6 +628,8 @@ export interface Firewall {
   managed: boolean;
   list: FwRule[] | null;
   protected: number[] | null;
+  /** SSH's ports, when they can be closed */
+  ssh: number[] | null;
 }
 
 export interface FwChange {
@@ -607,6 +641,11 @@ export interface FwChange {
 
 /** the port this page came through: a reverse proxy's, or the server's */
 const browserPort = () => location.port || (location.protocol === "https:" ? "443" : "80");
+
+/** opened on this computer's own address: most likely an SSH tunnel to the server */
+const tunnel = () => /^(localhost|127\.[\d.]+|\[::1\])$/.test(location.hostname);
+
+const wayIn = () => ({ browserPort: browserPort(), tunnel: tunnel() });
 
 export type HistorySpan = "1h" | "24h" | "7d";
 
@@ -935,7 +974,8 @@ async function getPref<T>(name: string): Promise<T> {
 }
 
 export const api = {
-  hello: () => json<{ dev: boolean }>("GET", "/api/hello"),
+  /** passwords, links: whether they can sign in; missing from an older server */
+  hello: () => json<{ dev: boolean; passwords?: boolean; links?: boolean }>("GET", "/api/hello"),
   session: () => json<SessionInfo>("GET", "/api/session"),
   build: () => json<{ build: string }>("GET", "/api/build"),
   login: (username: string, password: string) => json<SessionInfo>("POST", "/api/login", { username, password }),
@@ -1039,10 +1079,10 @@ export const api = {
   createGroup: (name: string) => json<void>("POST", "/api/sys/groups", { name }),
   deleteGroup: (name: string) => json<void>("DELETE", `/api/sys/groups/${q(name)}`),
   setGroupMembers: (name: string, members: string[]) => json<void>("PUT", `/api/sys/groups/${q(name)}/members`, { members }),
-  network: () => json<NetworkInfo>("GET", `/api/sys/network?port=${browserPort()}`),
-  firewallAdd: (rule: FwChange) => json<void>("POST", "/api/sys/firewall/rules", { ...rule, browserPort: browserPort() }),
-  firewallRemove: (id: string) => json<void>("POST", "/api/sys/firewall/remove", { id, browserPort: browserPort() }),
-  firewallEnable: (on: boolean) => json<void>("POST", "/api/sys/firewall/enable", { on, browserPort: browserPort() }),
+  network: () => json<NetworkInfo>("GET", `/api/sys/network?port=${browserPort()}&tunnel=${tunnel()}`),
+  firewallAdd: (rule: FwChange) => json<void>("POST", "/api/sys/firewall/rules", { ...rule, ...wayIn() }),
+  firewallRemove: (id: string) => json<void>("POST", "/api/sys/firewall/remove", { id, ...wayIn() }),
+  firewallEnable: (on: boolean) => json<void>("POST", "/api/sys/firewall/enable", { on, ...wayIn() }),
   setHostname: (name: string) => json<void>("POST", "/api/sys/hostname", { name }),
   serverClock: () => json<ServerClock>("GET", "/api/sys/clock"),
   timeZones: () => json<{ zones: string[] }>("GET", "/api/sys/timezones"),
@@ -1092,6 +1132,11 @@ export const api = {
   pulls: () => json<{ pulls: ImagePull[] }>("GET", "/api/docker/pulls"),
   volumes: () => json<{ volumes: DockerVolume[] }>("GET", "/api/docker/volumes"),
   removeVolume: (name: string) => json<void>("DELETE", `/api/docker/volumes/${q(name)}`),
+  dockerNetworks: () => json<{ networks: DockerNetwork[] }>("GET", "/api/docker/networks"),
+  createDockerNetwork: (n: { name: string; subnet?: string; gateway?: string; internal?: boolean }) => json<void>("POST", "/api/docker/networks", n),
+  removeDockerNetwork: (id: string) => json<void>("DELETE", `/api/docker/networks/${q(id)}`),
+  connectNetwork: (id: string, container: string) => json<void>("POST", `/api/docker/networks/${q(id)}/connect`, { container }),
+  disconnectNetwork: (id: string, container: string) => json<void>("POST", `/api/docker/networks/${q(id)}/disconnect`, { container }),
   dockerPrune: (kind: "containers" | "images" | "volumes", all = false) =>
     json<{ removed: number; space: number }>("POST", `/api/docker/prune/${kind}${all ? "?all=1" : ""}`, {}),
   rollbackContainer: (id: string) => json<{ id: string; warning?: string }>("POST", `/api/docker/containers/${q(id)}/rollback`, {}),
@@ -1145,33 +1190,50 @@ export const api = {
   adminUnlock: (password: string) => json<{ unlocked: boolean }>("POST", "/api/admin/unlock", { password }),
   adminLock: () => json<{ unlocked: boolean }>("POST", "/api/admin/lock", {}),
 
-  /** Upload with progress (fetch has no upload progress). */
-  upload(dir: string, items: UploadItem[], onProgress?: (loaded: number, total: number) => void) {
-    return new Promise<Entry[]>((resolve, reject) => {
-      const fd = new FormData();
-      for (const it of items) {
-        if (!it.file) {
-          fd.append("dir", it.path);
-          continue;
-        }
-        fd.append("path", it.path);
-        fd.append("file", it.file, it.file.name);
-      }
+  uploadBegin: (dir: string) => json<{ id: string }>("POST", `/api/fs/uploads?dir=${q(dir)}`, {}),
+  uploadFinish: (id: string) => json<{ saved: Entry[] }>("POST", `/api/fs/uploads/${q(id)}/finish`, {}),
+  /** leaving: the page is closing, the request outlives it */
+  uploadDrop: (id: string, leaving = false) => fetch(`/api/fs/uploads/${q(id)}`, { method: "DELETE", headers: CSRF, keepalive: leaving }),
+  /** One request of an upload (see upload.ts), with its progress, which fetch doesn't give. */
+  uploadPart(id: string, part: UploadPart, onSent: (bytes: number) => void, stop: AbortSignal) {
+    return new Promise<void>((resolve, reject) => {
+      if (stop.aborted) return reject(stop.reason);
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", `/api/fs/upload?dir=${q(dir)}`);
+      const cancel = () => {
+        reject(stop.reason);
+        xhr.abort();
+      };
+      stop.addEventListener("abort", cancel);
+      const at = part.chunk;
+      if (at) xhr.open("PUT", `/api/fs/uploads/${q(id)}/chunk?path=${q(at.path)}&offset=${at.offset}&length=${part.bytes}&size=${at.size}`);
+      else xhr.open("POST", `/api/fs/uploads/${q(id)}/files`);
       xhr.setRequestHeader("X-Desktop-Ultra", "1");
-      xhr.upload.onprogress = (e) => onProgress?.(e.loaded, e.total);
+      // a connection can die without an error: give up when nothing moves
+      let stalled = 0;
+      const alive = () => {
+        clearTimeout(stalled);
+        stalled = window.setTimeout(() => xhr.abort(), 120_000);
+      };
+      alive();
+      xhr.upload.onprogress = (e) => {
+        alive();
+        onSent(e.loaded);
+      };
+      xhr.onloadend = () => {
+        clearTimeout(stalled);
+        stop.removeEventListener("abort", cancel);
+      };
       xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) return resolve();
         let body: any = {};
         try {
           body = JSON.parse(xhr.responseText);
         } catch {}
         if (xhr.status === 401) unauthorized();
-        if (xhr.status >= 200 && xhr.status < 300) resolve(body.saved ?? []);
-        else reject(new ApiError(xhr.status, body.error ?? xhr.statusText, body.code, body.args));
+        reject(new ApiError(xhr.status, body.error ?? (xhr.statusText || `HTTP ${xhr.status}`), body.code, body.args));
       };
-      xhr.onerror = () => reject(new ApiError(0, "network error", "network"));
-      xhr.send(fd);
+      xhr.onerror = xhr.onabort = () => reject(new ApiError(0, "network error", "network"));
+      xhr.send(at ? at.blob : form(part.items));
     });
   },
 

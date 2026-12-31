@@ -9,6 +9,16 @@ so we can agree on the approach.
 - **Designing an app or a window?** Follow [docs/design.md](docs/design.md).
 - **Looking for security problems?** Start with [docs/security.md](docs/security.md).
 
+## The rights on your contribution
+
+You keep the rights on what you write. Before a pull request is merged, you
+give the maintainer a license on it, who may then also offer Desktop Ultra
+under another license than the GPL-3.0, a commercial one included.
+
+Read the [contributor license agreement](CLA.md), then accept it with the comment it
+gives, once per pull request. Translations need it too. Issues, ideas and apps
+for the catalog don't.
+
 ## Architecture
 
 ```

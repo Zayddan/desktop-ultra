@@ -21,6 +21,7 @@ type RunSpec struct {
 	Mounts  []MountSpec `json:"mounts,omitempty"`
 	Env     []string    `json:"env,omitempty"`
 	Restart string      `json:"restart,omitempty"` // no, always, unless-stopped, on-failure
+	Network string      `json:"network,omitempty"` // a network's name; Docker's default when empty
 }
 
 type PortSpec struct {
@@ -59,6 +60,9 @@ func (s *RunSpec) Check() error {
 	}
 	if s.Name != "" && !ValidContainerName(s.Name) {
 		return errors.New("invalid container name: letters, digits, _ . and -")
+	}
+	if s.Network != "" && !ValidContainerName(s.Network) {
+		return errors.New("invalid network name")
 	}
 	switch s.Restart {
 	case "", "no", "always", "unless-stopped", "on-failure":
@@ -130,16 +134,20 @@ func (s RunSpec) createBody() json.RawMessage {
 	if restart == "" {
 		restart = "no"
 	}
+	host := map[string]any{
+		"PortBindings":  bindings,
+		"Binds":         binds,
+		"RestartPolicy": map[string]string{"Name": restart},
+	}
+	if s.Network != "" {
+		host["NetworkMode"] = s.Network
+	}
 	b, _ := json.Marshal(map[string]any{
 		"Image":        s.Image,
 		"Env":          s.Env,
 		"ExposedPorts": exposed,
 		"Labels":       map[string]string{"desktop-ultra.created": "1"},
-		"HostConfig": map[string]any{
-			"PortBindings":  bindings,
-			"Binds":         binds,
-			"RestartPolicy": map[string]string{"Name": restart},
-		},
+		"HostConfig":   host,
 	})
 	return b
 }

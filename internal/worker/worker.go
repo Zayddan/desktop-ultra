@@ -48,6 +48,7 @@ func Main() {
 		h.closeAdmin()
 		h.code.stop()
 		h.apps.close()
+		h.uploads.close()
 		srv.Close()
 	}()
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -57,6 +58,7 @@ func Main() {
 	h.closeAdmin()
 	h.code.stop()
 	h.apps.close()
+	h.uploads.close()
 }
 
 func (h *handler) closeAdmin() {
@@ -81,6 +83,7 @@ type handler struct {
 	sampler *sysmgr.Sampler
 	code    *codeServer
 	apps    *appState
+	uploads uploads
 }
 
 func newHandler(env Env) *handler {
@@ -97,6 +100,11 @@ func newHandler(env Env) *handler {
 	h.mux.HandleFunc("GET /api/fs/raw", h.fsRaw)
 	h.mux.HandleFunc("PUT /api/fs/write", h.fsWrite)
 	h.mux.HandleFunc("POST /api/fs/upload", h.fsUpload)
+	h.mux.HandleFunc("POST /api/fs/uploads", h.uploadBegin)
+	h.mux.HandleFunc("POST /api/fs/uploads/{id}/files", h.uploadFiles)
+	h.mux.HandleFunc("PUT /api/fs/uploads/{id}/chunk", h.uploadChunk)
+	h.mux.HandleFunc("POST /api/fs/uploads/{id}/finish", h.uploadFinish)
+	h.mux.HandleFunc("DELETE /api/fs/uploads/{id}", h.uploadDrop)
 	h.mux.HandleFunc("POST /api/fs/mkdir", h.fsMkdir)
 	h.mux.HandleFunc("POST /api/fs/rename", h.fsRename)
 	h.mux.HandleFunc("POST /api/fs/move", h.fsMove)
@@ -184,6 +192,11 @@ func newHandler(env Env) *handler {
 	h.mux.HandleFunc("GET /api/docker/pulls", h.pulls)
 	h.mux.HandleFunc("GET /api/docker/volumes", h.volumes)
 	h.mux.HandleFunc("DELETE /api/docker/volumes/{name}", h.removeVolume)
+	h.mux.HandleFunc("GET /api/docker/networks", h.networks)
+	h.mux.HandleFunc("POST /api/docker/networks", h.createNetwork)
+	h.mux.HandleFunc("DELETE /api/docker/networks/{id}", h.removeNetwork)
+	h.mux.HandleFunc("POST /api/docker/networks/{id}/connect", h.linkNetwork(true))
+	h.mux.HandleFunc("POST /api/docker/networks/{id}/disconnect", h.linkNetwork(false))
 	h.mux.HandleFunc("POST /api/docker/prune/{kind}", h.dockerPrune)
 	h.mux.HandleFunc("POST /api/docker/run", h.runContainer)
 	h.mux.HandleFunc("POST /api/docker/compose/validate", h.composeValidate)

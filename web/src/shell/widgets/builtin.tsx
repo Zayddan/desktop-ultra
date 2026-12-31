@@ -139,6 +139,8 @@ const useDisks = poll(async () => {
 const useServices = poll(async () => (await api.services()).services, 20000);
 
 const pct = (v: number) => `${Math.round(v)}%`;
+/** a single container often uses less than 1% of the server */
+const finePct = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)}%`;
 const shortSize = (n: number) => (n < 1000 ? t("units.b", { n: Math.round(n) }) : formatSize(n));
 const rate = (n: number) => t("units.perSecond", { size: shortSize(n) });
 
@@ -524,7 +526,7 @@ function CtrRows(props: { list: Container[]; max: number; mem?: boolean }) {
               <span class={["wg-dot", ctrTone(c())]} />
               <span class="wg-ctr-name">{c().name}</span>
               <Show when={c().state === "running" && !ctrProblem(c())} fallback={<span class="wg-ctr-num">{ctrLabel(c())}</span>}>
-                <span class="wg-ctr-num">{s() ? pct(s()!.cpu) : "…"}</span>
+                <span class="wg-ctr-num">{s() ? finePct(s()!.cpu) : "…"}</span>
                 <Show when={props.mem}>
                   <span class="wg-ctr-num wg-ctr-mem">{s() ? shortSize(s()!.mem) : ""}</span>
                 </Show>
@@ -665,7 +667,7 @@ function ContainerCard(props: { c: Container; size: WidgetSize }) {
           when={props.size !== "small"}
           fallback={
             <div class="wg-rings">
-              <Ring value={(s()?.cpu ?? 0) / 100} size={58} label="CPU" text={s() ? pct(s()!.cpu) : "…"} />
+              <Ring value={(s()?.cpu ?? 0) / 100} size={58} label="CPU" text={s() ? finePct(s()!.cpu) : "…"} />
               <Ring value={memShare()} size={58} label={t("widgets.memory")} text={s() ? shortSize(s()!.mem) : "…"} />
             </div>
           }
@@ -673,7 +675,7 @@ function ContainerCard(props: { c: Container; size: WidgetSize }) {
           <div class="wg-sub wg-ctr1-image">{props.c.image}</div>
           <div class="wg-row">
             <div class="wg-sub">CPU</div>
-            <div class="wg-sub">{s() ? pct(s()!.cpu) : "…"}</div>
+            <div class="wg-sub">{s() ? finePct(s()!.cpu) : "…"}</div>
           </div>
           <div class="wg-spark-stack">
             <Spark values={st()?.hist[props.c.id] ?? []} />

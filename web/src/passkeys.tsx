@@ -122,6 +122,7 @@ const [managerOpen, setManagerOpen] = createSignal(false);
 const [offerOpen, setOfferOpen] = createSignal(false);
 
 export const openPasskeys = () => setManagerOpen(true);
+export { managerOpen as passkeysOpen };
 
 /** After a sign-in link: suggest a passkey if the user has none yet. */
 export async function offerPasskey() {
@@ -171,9 +172,10 @@ function PasskeyManager() {
   }
 
   async function remove(k: Passkey) {
+    const needed = !(list() ?? []).some((o) => o.id !== k.id && o.rpId === k.rpId) && (await api.hello().catch(() => null))?.passwords === false;
     const ok = await confirmAction(
       t("passkeys.removeTitle", { name: k.name }),
-      t("passkeys.removeText"),
+      needed ? t("passkeys.removeLastText") : t("passkeys.removeText"),
       t("common.remove"),
       true
     );

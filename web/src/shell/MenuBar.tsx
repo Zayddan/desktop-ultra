@@ -2,7 +2,7 @@ import { setEditingWidgets } from "../widgets";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { api } from "../api";
 import { apps, launch } from "../apps/registry";
-import { newFolder, newTextFile, pickAndUpload, uploading } from "../fileops";
+import { newFolder, newTextFile, pickAndUpload } from "../fileops";
 import { darkMode, homeDir, session, setSession, setTheme, setWallpaper, uiPrefs, setUiPrefs, saveUiPrefs, type Theme } from "../state";
 import { IconAuto, IconMoon, IconSearch, IconSliders, IconSun, IconUnlock, IconWarning, LogoMark } from "../ui/icons";
 import { alerts, alertText, askNotifications, canAskNotifications, openAlert } from "../alerts";
@@ -18,6 +18,7 @@ import { appOfWindow } from "../applist";
 import { showAbout } from "../ui/aboutapp";
 import { goItems } from "./go";
 import { openSpotlight } from "./Spotlight";
+import { UploadsItem } from "./Uploads";
 import { openSwitcher } from "./Switcher";
 import { phone } from "../phone";
 import { customId, wallpaperClass, wallpaperName, wallpaperStyle, WALLPAPERS } from "./wallpapers";
@@ -397,14 +398,7 @@ export default function MenuBar() {
         </For>
       </div>
       <div class="mb-right">
-        <Show when={uploading()}>
-          {(u) => (
-            <span class="mb-upload" title={t("menubar.uploading")}>
-              <span class="mb-upload-ring" style={{ "--p": `${u().total ? (u().loaded / u().total) * 100 : 0}` }} />
-              {t("menubar.files", { count: u().count })}
-            </span>
-          )}
-        </Show>
+        <UploadsItem />
         <Show when={adminUnlocked() && !adminStatus().root}>
           <button
             class="mb-item mb-admin"

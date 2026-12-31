@@ -321,6 +321,15 @@ For Nginx Proxy Manager, Traefik, or nginx or Caddy in a container, answer
 The installer writes these settings to `/etc/desktop-ultra/config.json`;
 afterwards, everything is changed from the **Settings** app (see below).
 
+#### Uploads through a proxy
+
+There is no limit on the size of a file you upload. Files are sent in pieces of
+64 MB at most, and smaller ones if the proxy refuses them, so they pass through
+proxies that limit a request (100 MB with Cloudflare's free plan, 2 GB with
+Nginx Proxy Manager). Raising the proxy's limit only makes uploads faster when
+it is below 64 MB. If the connection drops, the upload goes on from the last
+piece for up to two minutes.
+
 ### Direct access (testing, local network)
 
 Answer **1** to the installer. The service listens over HTTPS on port 8443
@@ -473,6 +482,8 @@ passwords are refused here as well, even for accounts that have one for
   in the journal).
 - Change it in **Settings → Server → Password sign-in**: *Like SSH* (the
   default), *Always*, *Never*. Or with `-password-sign-in ssh|always|never`.
+- With *Never*, the sign-in page only offers a passkey. Add yours first: see
+  [passkeys only](#passkeys-only).
 - Passkeys and sign-in links are not affected. Administrative access still
   goes through `sudo`, with its own rules.
 - A refused password gets the same answer as a wrong one, as late, and counts
@@ -528,6 +539,20 @@ Once signed in (with a password or a link), add a passkey from the logo menu →
   trusted certificate** (Let's Encrypt, set in Settings or handled by a
   reverse proxy), or on `localhost`. Not with an IP address, nor with the
   self-signed certificate. See [behind a reverse proxy](#recommended-behind-a-reverse-proxy-with-a-domain-name).
+
+#### Passkeys only
+
+To turn password sign-in off completely:
+
+1. Add a [passkey](#passkeys) and sign in with it once.
+2. In **Settings → Server → Password sign-in**, choose *Never*, then apply.
+3. Sign in with your passkey and confirm the change. Without a confirmation
+   within 3 minutes, the previous settings come back.
+
+Keep a way back in case you lose the passkey: a second one on another device, or
+sign-in links, which work over SSH (`desktop-ultra login`). If both are gone,
+open a root shell on the server, remove `"passwordSignIn": "never"` from
+`/etc/desktop-ultra/config.json` and run `sudo systemctl restart desktop-ultra`.
 
 ### Administrative access
 

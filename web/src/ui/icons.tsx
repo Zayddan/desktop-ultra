@@ -23,6 +23,10 @@ const I = (d: () => JSX.Element, sw = 1.7) => (p: P) => (
 
 export const IconBack = I(() => <path d="M15 18l-6-6 6-6" />, 2);
 export const IconForward = I(() => <path d="M9 18l6-6-6-6" />, 2);
+export const IconArrowLeft = I(() => <path d="M19 12H5M11 6l-6 6 6 6" />, 2);
+export const IconArrowRight = I(() => <path d="M5 12h14M13 6l6 6-6 6" />, 2);
+export const IconArrowUp = I(() => <path d="M12 19V5M6 11l6-6 6 6" />, 2);
+export const IconArrowDown = I(() => <path d="M12 5v14M6 13l6 6 6-6" />, 2);
 export const IconChevronDown = I(() => <path d="M6 9l6 6 6-6" />, 2);
 export const IconRefresh = I(() => <><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></>);
 export const IconHome = I(() => <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /></>);

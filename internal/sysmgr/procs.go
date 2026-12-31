@@ -20,7 +20,7 @@ type Process struct {
 	Name    string  `json:"name"`
 	Command string  `json:"command"`
 	State   string  `json:"state"`
-	CPU     float64 `json:"cpu"` // % of one core since the previous sample
+	CPU     float64 `json:"cpu"` // % of all cores, 0-100
 	RSS     uint64  `json:"rss"` // bytes
 	Threads int     `json:"threads"`
 	Start   int64   `json:"start"` // unix seconds
@@ -47,11 +47,17 @@ type Sampler struct {
 	prevTime  time.Time
 	prevTotal uint64
 	prevIdle  uint64
+	cpu       float64         // the last measure
+	procCPU   map[int]float64 // the last measure, by pid
 	users     map[int]string
 }
 
+// minMeasure: the kernel counts CPU time in steps of 10 ms, so a shorter
+// measure would be mostly noise. Several windows can ask at the same moment.
+const minMeasure = time.Second
+
 func NewSampler() *Sampler {
-	return &Sampler{prevTicks: map[int]uint64{}, users: map[int]string{}}
+	return &Sampler{prevTicks: map[int]uint64{}, procCPU: map[int]float64{}, users: map[int]string{}}
 }
 
 func (s *Sampler) userName(uid int) string {
@@ -76,15 +82,16 @@ func (s *Sampler) Sample() (*Snapshot, error) {
 		return nil, errors.New("process information is not available on this system")
 	}
 	now := time.Now()
-	elapsed := now.Sub(s.prevTime).Seconds()
-	if s.prevTime.IsZero() || elapsed <= 0 {
-		elapsed = 0
-	}
+	total, idle, cpus := cpuTimes()
+	first := s.prevTime.IsZero()
+	elapsed := now.Sub(s.prevTime)
+	measure := first || elapsed >= minMeasure
 	btime := bootTime()
 	page := uint64(os.Getpagesize())
 
 	snap := &Snapshot{Time: now.UnixMilli(), Processes: make([]Process, 0, len(dirs))}
 	ticks := make(map[int]uint64, len(dirs))
+	procCPU := make(map[int]float64, len(dirs))
 	for _, d := range dirs {
 		pid, err := strconv.Atoi(d.Name())
 		if err != nil {
@@ -95,22 +102,24 @@ func (s *Sampler) Sample() (*Snapshot, error) {
 			continue
 		}
 		ticks[pid] = t
-		if prev, ok := s.prevTicks[pid]; ok && elapsed > 0 && t >= prev {
-			p.CPU = float64(t-prev) / clkTck / elapsed * 100
+		if !measure {
+			p.CPU = s.procCPU[pid]
+		} else if prev, ok := s.prevTicks[pid]; ok && !first {
+			p.CPU = cpuShare(prev, t, elapsed, cpus)
+			procCPU[pid] = p.CPU
 		}
 		p.User = s.userName(p.UID)
 		snap.Processes = append(snap.Processes, p)
 	}
-	s.prevTicks = ticks
-	s.prevTime = now
-
-	total, idle, cpus := cpuTimes()
-	snap.CPUs = cpus
-	if s.prevTotal > 0 && total > s.prevTotal {
-		dt := float64(total - s.prevTotal)
-		snap.CPU = (dt - float64(idle-s.prevIdle)) / dt * 100
+	if measure {
+		// idle can go back a little (iowait), which must not wrap around
+		if dt := float64(total) - float64(s.prevTotal); !first && dt > 0 {
+			s.cpu = min(100, max(0, (dt-(float64(idle)-float64(s.prevIdle)))/dt*100))
+		}
+		s.prevTicks, s.procCPU, s.prevTime = ticks, procCPU, now
+		s.prevTotal, s.prevIdle = total, idle
 	}
-	s.prevTotal, s.prevIdle = total, idle
+	snap.CPU, snap.CPUs = s.cpu, cpus
 
 	mem := meminfo()
 	snap.MemTotal = mem["MemTotal"]
@@ -129,6 +138,14 @@ func (s *Sampler) Sample() (*Snapshot, error) {
 		}
 	}
 	return snap, nil
+}
+
+// cpuShare turns the ticks a process used into a % of all cores.
+func cpuShare(prev, now uint64, elapsed time.Duration, cpus int) float64 {
+	if now < prev || elapsed <= 0 {
+		return 0
+	}
+	return min(100, float64(now-prev)/clkTck/elapsed.Seconds()/float64(max(1, cpus))*100)
 }
 
 func readProc(pid int, btime int64, page uint64) (Process, uint64, bool) {
