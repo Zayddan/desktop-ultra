@@ -10,4 +10,4 @@
 Before the merge, accept the [contributor license agreement](https://github.com/Zayddan/desktop-ultra/blob/main/CLA.md)
 by writing this comment in this pull request:
 
-> I have read CLA.md and I accept it for this pull request. (Your name)
+> I have read CLA.md and I accept it for this pull request.

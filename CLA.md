@@ -77,11 +77,13 @@ maintainer is free not to use it.
 
 ## 6. How to accept
 
-Write this comment in your pull request, from your own GitHub account, with
-your legal name:
+Write this comment in your pull request, from your own GitHub account:
 
-> I have read CLA.md and I accept it for this pull request. (Your name)
+> I have read CLA.md and I accept it for this pull request.
 
 The agreement takes effect with this comment, in the version of this file
 present in the repository on that day. It covers the commits you add to the
-pull request later. Your comment is public.
+pull request later.
+
+Your GitHub account is enough: you don't have to give your name in public. For
+a large contribution, the maintainer may ask for it in private.
