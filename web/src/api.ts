@@ -212,7 +212,7 @@ export interface ContainerDetails {
 }
 
 export interface ContainerStats {
-  /** percent of one CPU */
+  /** percent of all cores, 0-100 */
   cpu: number;
   mem: number;
   memLimit: number;
@@ -392,6 +392,7 @@ export interface Process {
   name: string;
   command: string;
   state: string;
+  /** percent of all cores, 0-100 */
   cpu: number;
   rss: number;
   threads: number;

@@ -92,7 +92,7 @@ func TestParseStats(t *testing.T) {
 	"precpu_stats":{"cpu_usage":{"total_usage":1000000000},"system_cpu_usage":10000000000},
 	"memory_stats":{"usage":10485760,"limit":2147483648,"stats":{"inactive_file":2097152}},
 	"networks":{"eth0":{"rx_bytes":100,"tx_bytes":50},"eth1":{"rx_bytes":1,"tx_bytes":2}}}`))
-	if !ok || s.CPU != 40 || s.Mem != 8388608 || s.MemLimit != 2147483648 || s.Rx != 101 || s.Tx != 52 {
+	if !ok || s.CPU != 10 || s.Mem != 8388608 || s.MemLimit != 2147483648 || s.Rx != 101 || s.Tx != 52 {
 		t.Fatalf("%+v", s)
 	}
 }

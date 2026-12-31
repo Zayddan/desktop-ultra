@@ -493,7 +493,7 @@ func (h *handler) projectAction(w http.ResponseWriter, r *http.Request) {
 }
 
 type containerStats struct {
-	CPU      float64 `json:"cpu"` // percent of one CPU
+	CPU      float64 `json:"cpu"` // % of all cores, 0-100
 	Mem      uint64  `json:"mem"`
 	MemLimit uint64  `json:"memLimit"`
 	Rx       uint64  `json:"rx"`
@@ -553,12 +553,8 @@ func parseStats(b []byte) (containerStats, bool) {
 	var out containerStats
 	cpuDelta := float64(s.CPUStats.Usage.Total) - float64(s.PreCPUStats.Usage.Total)
 	sysDelta := float64(s.CPUStats.System) - float64(s.PreCPUStats.System)
-	cpus := float64(s.CPUStats.Online)
-	if cpus == 0 {
-		cpus = 1
-	}
 	if cpuDelta > 0 && sysDelta > 0 {
-		out.CPU = cpuDelta / sysDelta * cpus * 100
+		out.CPU = min(100, cpuDelta/sysDelta*100) // the system's time covers every core
 	}
 	// what `docker stats` shows: without the page cache that can be dropped
 	out.Mem = s.MemoryStats.Usage
@@ -581,7 +577,6 @@ type cpuSample struct {
 		Total uint64 `json:"total_usage"`
 	} `json:"cpu_usage"`
 	System uint64 `json:"system_cpu_usage"`
-	Online int    `json:"online_cpus"`
 }
 
 type logLine struct {
