@@ -435,20 +435,24 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
   pointer-events: auto; display: flex; align-items: flex-end; gap: 4px;
   height: calc(var(--dock-size, 50px) + 16px); padding: 7px 8px; border-radius: calc(var(--dock-size, 50px) * 0.44);
   background: var(--dock-bg);
-  backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8);
   box-shadow: 0 0 0 var(--hair) var(--dock-ring) inset, 0 0 0 var(--hair) rgba(0, 0, 0, 0.18), 0 10px 30px -8px rgba(0, 0, 0, 0.35);
 }
 .dock-item {
-  --size: 50px;
-  position: relative; width: var(--size); height: var(--size); padding: 0; border: 0; background: transparent;
+  position: relative; width: var(--dock-size, 50px); height: var(--dock-size, 50px); padding: 0; border: 0; background: transparent;
   cursor: default; display: flex; justify-content: center; align-items: flex-end;
-  transition: width 0.12s ease-out, height 0.12s ease-out, margin 0.2s cubic-bezier(0.3, 0.7, 0.4, 1);
+  transition: margin 0.2s cubic-bezier(0.3, 0.7, 0.4, 1);
 }
 .dock-item.gap-before { margin-left: calc(var(--dock-size, 50px) + 4px); }
 .dock-item.gap-after { margin-right: calc(var(--dock-size, 50px) + 4px); }
-.dock-icon { width: 100%; height: 100%; display: block; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.25)); }
-.dock-svg { width: 100%; height: 100%; display: block; }
-.dock-item:active .dock-icon { filter: brightness(0.75) drop-shadow(0 3px 5px rgba(0, 0, 0, 0.25)); }
+/* laid out at its largest size and scaled down: magnifying only changes the scale */
+.dock-icon {
+  --full: calc(var(--dock-size, 50px) * var(--dock-max, 1.55));
+  position: absolute; bottom: 0; left: 50%; width: var(--full); height: var(--full); margin-left: calc(var(--full) / -2);
+  display: block; transform: scale(calc(1 / var(--dock-max, 1.55))); transform-origin: 50% 100%;
+}
+.magnified .dock-icon { will-change: transform; }
+.dock-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4.6px 7.7px rgba(0, 0, 0, 0.25)); }
+.dock-item:active .dock-svg { filter: brightness(0.75) drop-shadow(0 4.6px 7.7px rgba(0, 0, 0, 0.25)); }
 .dock-dot {
   position: absolute; bottom: -6px; left: 50%; width: 5px; height: 3px; margin-left: -2.5px;
   border-radius: 2px; background: var(--menubar-text); opacity: 0; transition: opacity 0.2s, width 0.2s, margin 0.2s, background 0.2s;
@@ -458,15 +462,15 @@ input, textarea { font: inherit; color: inherit; user-select: text; }
 .dock-tip {
   position: absolute; bottom: calc(100% + 14px); left: 50%; transform: translateX(-50%);
   padding: 4px 10px; border-radius: 7px; white-space: nowrap; font-size: 12.5px; font-weight: 500;
-  background: var(--glass-strong); color: var(--text); pointer-events: none; opacity: 0;
+  background: var(--glass-strong); color: var(--text); pointer-events: none; opacity: 0; visibility: hidden;
   box-shadow: var(--shadow-pop), 0 0 0 var(--hair) var(--separator);
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-  transition: opacity 0.1s;
+  transition: opacity 0.1s, visibility 0.1s;
 }
-.dock-item:hover .dock-tip, .dock-item:focus-visible .dock-tip { opacity: 1; }
+.dock-item:hover .dock-tip, .dock-item:focus-visible .dock-tip { opacity: 1; visibility: visible; }
 .dock-item.bounce .dock-icon { animation: bounce 0.7s ease-out; }
-@keyframes bounce { 0%, 100% { transform: translateY(0); } 30% { transform: translateY(-22px); } 55% { transform: translateY(0); } 75% { transform: translateY(-8px); } }
-.dock-item.droptarget .dock-icon { filter: brightness(0.7) drop-shadow(0 3px 5px rgba(0,0,0,.25)); }
+@keyframes bounce { 0%, 100% { translate: 0; } 30% { translate: 0 -22px; } 55% { translate: 0; } 75% { translate: 0 -8px; } }
+.dock-item.droptarget .dock-svg { filter: brightness(0.7) drop-shadow(0 4.6px 7.7px rgba(0, 0, 0, 0.25)); }
 .dock-sep { width: 1px; align-self: stretch; margin: 4px 5px; background: rgba(127, 127, 127, 0.4); }
 
 /* ---------- menus, dialogs, notifications ---------- */

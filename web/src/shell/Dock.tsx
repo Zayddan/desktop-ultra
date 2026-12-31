@@ -32,7 +32,11 @@ export default function Dock() {
 
   onSettled(() => {
     refreshTrash();
-    return onFsChange(refreshTrash);
+    const off = onFsChange(refreshTrash);
+    return () => {
+      off();
+      cancelAnimationFrame(frame);
+    };
   });
 
   /** kept apps, without the one being dragged out of the Dock */
@@ -55,23 +59,75 @@ export default function Dock() {
     return !!w && a.windows().includes(w);
   };
 
-  // ---------- magnification (direct DOM writes: this runs per pointer move) ----------
+  // ---------- magnification ----------
+  // Drawn at most once per frame: all the positions are read, then all the
+  // sizes written. The icon is scaled, never resized, so the browser doesn't
+  // draw it again (Safari is slow at that).
+
+  const grown = new Map<HTMLElement, { now: number; to: number }>();
+  let pointerX: number | null = null;
+  let moved = false;
+  let frame = 0;
+  let lastFrame = 0;
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+  function wake() {
+    if (frame) return;
+    lastFrame = performance.now();
+    frame = requestAnimationFrame(draw);
+  }
+
+  function draw(now: number) {
+    frame = 0;
+    if (!dockEl) return;
+    if (moved) {
+      moved = false;
+      const x = pointerX;
+      for (const el of dockEl.querySelectorAll<HTMLElement>(".dock-item")) {
+        const g = grown.get(el) ?? { now: 1, to: 1 };
+        grown.set(el, g);
+        if (x === null) {
+          g.to = 1;
+          continue;
+        }
+        const r = el.getBoundingClientRect();
+        const near = Math.max(0, 1 - Math.abs(x - r.left - r.width / 2) / RANGE);
+        g.to = 1 + ((MAX_SCALE - 1) * (1 - Math.cos(near * Math.PI))) / 2;
+      }
+    }
+    const step = still.matches ? 1 : 1 - Math.exp(-Math.max(8, now - lastFrame) / 35);
+    lastFrame = now;
+    let busy = false;
+    for (const [el, g] of grown) {
+      g.now += (g.to - g.now) * step;
+      if (Math.abs(g.to - g.now) < 0.002) g.now = g.to;
+      else busy = true;
+      const px = g.now === 1 ? "" : `${BASE() * g.now}px`;
+      el.style.width = el.style.height = px;
+      const icon = el.querySelector<HTMLElement>(".dock-icon");
+      if (icon) icon.style.transform = px && `scale(${g.now / MAX_SCALE})`;
+    }
+    if (busy) wake();
+    else if (pointerX === null) {
+      grown.clear();
+      dockEl.classList.remove("magnified");
+    }
+  }
 
   function magnify(e: PointerEvent) {
     if (appDrag()) return reset();
     if (!uiPrefs.dockMagnify || !dockEl || e.pointerType === "touch") return;
-    for (const el of dockEl.querySelectorAll<HTMLElement>(".dock-item")) {
-      const r = el.getBoundingClientRect();
-      const center = r.left + r.width / 2;
-      const d = Math.abs(e.clientX - center);
-      const t = Math.max(0, 1 - d / RANGE);
-      const scale = 1 + (MAX_SCALE - 1) * (Math.cos((1 - t) * Math.PI) + 1) / 2 * (t > 0 ? 1 : 0);
-      el.style.setProperty("--size", `${BASE() * scale}px`);
-    }
+    pointerX = e.clientX;
+    moved = true;
+    dockEl.classList.add("magnified");
+    wake();
   }
 
   function reset() {
-    dockEl?.querySelectorAll<HTMLElement>(".dock-item").forEach((el) => el.style.setProperty("--size", `${BASE()}px`));
+    if (pointerX === null) return;
+    pointerX = null;
+    moved = true;
+    wake();
   }
 
   function click(a: AppItem) {
@@ -167,7 +223,6 @@ export default function Dock() {
       ]}
       data-key={a().key}
       data-kept={keptItem ? "" : undefined}
-      style={{ "--size": `${BASE()}px` }}
       onClick={() => click(a())}
       onPointerDown={(e) => {
         reset();
@@ -207,7 +262,7 @@ export default function Dock() {
           const at = all.indexOf(document.activeElement as HTMLElement);
           all[(at + (e.key === "ArrowRight" ? 1 : -1) + all.length) % all.length]?.focus();
         }}
-        style={{ "--dock-size": `${BASE()}px` }}
+        style={{ "--dock-size": `${BASE()}px`, "--dock-max": MAX_SCALE }}
         onPointerMove={magnify}
         onPointerLeave={reset}
         onContextMenu={(e) => e.preventDefault()}
@@ -229,7 +284,6 @@ export default function Dock() {
           <span class="dock-sep" />
           <button
             class={["dock-item", { droptarget: dropOn() === "trash" }]}
-            style={{ "--size": `${BASE()}px` }}
             onClick={() => launch("files", { path: trashDir() })}
             onContextMenu={(e) =>
               openMenu(e, [
