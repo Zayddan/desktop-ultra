@@ -935,6 +935,10 @@ body:has(.reload-prompt) .toasts { bottom: 230px; }
 .sidebar-foot .link-danger { margin-left: auto; }
 .svc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--window-bg); }
 .svc-actions { display: flex; align-items: center; gap: 8px; padding: 12px 18px; flex-wrap: wrap; }
+.svc-boot { margin-left: auto; font-size: 12px; }
+.svc-pane .banner { margin: 0 16px 10px; }
+.svc-pane .svc-log { margin: 0 12px 12px; }
+.svc-pane .unit-file { margin: 0 12px 12px; padding: 10px 12px; border-radius: 8px; font-size: 11.5px; background: var(--control); }
 .boot-toggle { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; }
 .boot-toggle.disabled { opacity: 0.5; }
 .svc-note { margin: 0 18px 10px; font-size: 11.5px; }
@@ -2378,6 +2382,7 @@ body.widget-dragging iframe { pointer-events: none; }
 [data-phone] .ctr-name { flex: 1 0 calc(100% - 84px); }
 [data-phone] .ctr-name strong { font-size: 14px; }
 [data-phone] .ctr-acts { order: 1; }
+[data-phone] .ctr-row > .badge { order: 3; }
 [data-phone] .ctr-row > :is(.ctr-ports, .ctr-num, .ctr-status, .ctr-use) { order: 2; width: auto; margin: 0; }
 [data-phone] .ctr-row > :is(.ctr-ports, .ctr-num):empty { display: none; }
 [data-phone] .ctr-run-note { display: none; }

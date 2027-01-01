@@ -91,7 +91,7 @@ export const apps: Record<AppId, AppDef> = {
     description: t("apps.services.description"),
     uses: ["admin"],
     icon: ServicesAppIcon,
-    size: { w: 1040, h: 640 },
+    size: { w: 1120, h: 680 },
     title: () => "Services",
     chrome: "sidebar",
     single: true,

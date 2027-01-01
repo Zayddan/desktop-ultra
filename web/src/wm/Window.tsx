@@ -74,7 +74,7 @@ export function WindowControls(props: { win: WinState }) {
 }
 
 /** apps that start on their list on a phone: nothing to see before picking */
-const LIST_FIRST = new Set(["services", "tasks", "settings"]);
+const LIST_FIRST = new Set(["tasks", "settings"]);
 
 export default function Window(props: { win: WinState }) {
   const app = () => apps[props.win.app];

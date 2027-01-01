@@ -1,17 +1,27 @@
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { api, ApiError, formatMemory, type Service, type ServiceDetail } from "../api";
-import { adminUnlocked, withAdmin } from "../admin";
+import { withAdmin } from "../admin";
 import JournalView from "../ui/journal";
-import { IconPlay, IconPlus, IconRefresh, IconSearch, IconStop, IconWarning } from "../ui/icons";
-import { confirmAction, openMenu, toast, toastError } from "../ui/overlays";
-import type { WinState } from "../wm/store";
-import { Sidebar, Toolbar } from "../ui/frame";
+import { IconList, IconPlay, IconPlus, IconStop, IconWarning } from "../ui/icons";
+import { rowKeys } from "../ui/focus";
+import { confirmAction, openMenu, toast, toastError, type MenuItem } from "../ui/overlays";
+import { provideState, type WinState } from "../wm/store";
+import { Sidebar, SideItem, SideTitle, Toolbar } from "../ui/frame";
+import { SearchField } from "../ui/searchfield";
+import { SidePane } from "../ui/sidepane";
 import { editMenu, useMenus } from "../wm/menus";
 import { EditUnitSheet, NewUnitSheet } from "./UnitSheet";
 import { session } from "../state";
 import { t } from "../i18n";
 
 type Filter = "active" | "all" | "failed";
+type Tab = "logs" | "details" | "file";
+
+const VIEWS: Record<Filter, string> = {
+  active: t("services.activeList"),
+  failed: t("services.failedList"),
+  all: t("services.allList"),
+};
 
 export function stateTone(active: string) {
   if (active === "active") return "ok";
@@ -19,6 +29,14 @@ export function stateTone(active: string) {
   if (active === "activating" || active === "deactivating" || active === "reloading") return "warn";
   return "off";
 }
+
+function stateText(active: string, sub: string) {
+  if (active === "active") return sub === "running" ? t("services.running") : t("services.activeSub", { state: sub });
+  if (active === "failed") return t("services.failed");
+  return active === "inactive" ? t("services.stoppedState") : active;
+}
+
+const isUp = (active?: string) => active === "active" || active === "activating";
 
 const short = (name: string) => name.replace(/\.service$/, "");
 
@@ -55,13 +73,13 @@ export default function Services(props: { win: WinState }) {
   const [services, setServices] = createSignal<Service[]>([]);
   const [error, setError] = createSignal("");
   const [query, setQuery] = createSignal("");
-  const [filter, setFilter] = createSignal<Filter>("active");
+  const opened = untrack(() => props.win.props);
+  const [filter, setFilter] = createSignal<Filter>(opened.view in VIEWS ? opened.view : opened.unit ? "all" : "active");
   const [selected, setSelected] = createSignal<string | null>(null);
   const [detail, setDetail] = createSignal<ServiceDetail | null>(null);
   const [busy, setBusy] = createSignal<string | null>(null);
-  const [tab, setTab] = createSignal<"overview" | "file">("overview");
+  const [tab, setTab] = createSignal<Tab>("logs");
   const [sheet, setSheet] = createSignal<"new" | "edit" | null>(null);
-  let listEl: HTMLDivElement | undefined;
 
   async function loadList() {
     try {
@@ -82,14 +100,20 @@ export default function Services(props: { win: WinState }) {
     }
   }
 
-  // initial unit (opened from elsewhere) and list
+  createEffect(
+    () => props.win.id,
+    (id) => provideState(id, () => ({ view: filter(), unit: selected() ?? undefined }))
+  );
+  // a service to show, asked by another app
   createEffect(
     () => ({ unit: props.win.props.unit as string | undefined, asked: props.win.asked }),
-    ({ unit }) => {
-      if (unit) {
+    ({ unit, asked }) => {
+      if (!unit) return;
+      if (asked) {
         setFilter("all");
-        select(unit);
+        setQuery("");
       }
+      select(unit);
     }
   );
 
@@ -103,19 +127,19 @@ export default function Services(props: { win: WinState }) {
     return () => clearInterval(t);
   });
 
-  function select(name: string) {
+  function select(name: string | null) {
     if (selected() === name) return;
     setSelected(name);
     setDetail(null);
-    setTab("overview");
-    loadDetail(name);
+    if (tab() === "file") setTab("details");
+    if (name) loadDetail(name);
   }
 
   const visible = createMemo(() => {
     const q = query().trim().toLowerCase();
     const f = filter();
     return services().filter((s) => {
-      if (f === "active" && s.active !== "active" && s.active !== "activating" && s.active !== "failed") return false;
+      if (f === "active" && !isUp(s.active)) return false;
       if (f === "failed" && s.active !== "failed") return false;
       return !q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q);
     });
@@ -125,12 +149,12 @@ export default function Services(props: { win: WinState }) {
     const list = services();
     return {
       running: list.filter((s) => s.sub === "running").length,
+      active: list.filter((s) => isUp(s.active)).length,
       failed: list.filter((s) => s.active === "failed").length,
     };
   });
 
-  async function act(action: string) {
-    const name = selected();
+  async function act(action: string, name = selected()) {
     if (!name || busy()) return;
     if (action === "stop" || action === "mask") {
       const ok = await confirmAction(
@@ -153,7 +177,7 @@ export default function Services(props: { win: WinState }) {
       }
     } catch (e) {
       toastError(e);
-      loadDetail(name);
+      if (selected() === name) loadDetail(name);
       loadList();
     } finally {
       setBusy(null);
@@ -187,38 +211,29 @@ export default function Services(props: { win: WinState }) {
     }
   }
 
-  function onListKey(e: KeyboardEvent) {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-    e.preventDefault();
-    const list = visible();
-    if (!list.length) return;
-    const i = list.findIndex((s) => s.name === selected());
-    const next = e.key === "ArrowDown" ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1);
-    select(list[next].name);
-    queueMicrotask(() => {
-      const row = listEl?.querySelector<HTMLElement>(".svc-row.selected");
-      row?.scrollIntoView({ block: "nearest" });
-      row?.focus({ preventScroll: true });
-    });
-  }
-
-  function rowMenu(e: MouseEvent, s: Service) {
-    select(s.name);
-    const running = s.active === "active";
-    openMenu(e, [
-      { label: t("services.start"), disabled: running, action: () => act("start") },
-      { label: t("services.stop"), disabled: !running, action: () => act("stop") },
-      { label: t("updates.restart"), action: () => act("restart") },
-      "separator",
-      s.state === "enabled"
-        ? { label: t("services.noBoot"), action: () => act("disable") }
-        : { label: t("services.atBoot"), disabled: s.state !== "disabled", action: () => act("enable") },
-    ]);
-  }
+  const menu = (s: Service): MenuItem[] => [
+    ...(isUp(s.active)
+      ? [
+          { label: t("services.stop"), disabled: !!busy(), action: () => act("stop", s.name) },
+          { label: t("updates.restart"), disabled: !!busy(), action: () => act("restart", s.name) },
+        ]
+      : [{ label: t("services.start"), disabled: !!busy() || s.state === "masked", action: () => act("start", s.name) }]),
+    s.state === "enabled"
+      ? { label: t("services.noBoot"), disabled: !!busy(), action: () => act("disable", s.name) }
+      : { label: t("services.atBoot"), disabled: !!busy() || s.state !== "disabled", action: () => act("enable", s.name) },
+    "separator",
+    {
+      label: t("ctr.showLogs"),
+      action: () => {
+        select(s.name);
+        setTab("logs");
+      },
+    },
+  ];
 
   const enabledState = () => String(detail()?.UnitFileState ?? "");
   const canToggleBoot = () => enabledState() === "enabled" || enabledState() === "disabled";
-  const isActive = () => detail()?.ActiveState === "active" || detail()?.ActiveState === "activating";
+  const isActive = () => isUp(detail()?.ActiveState);
   const since = () => toDate(isActive() ? detail()?.ActiveEnterTimestamp : detail()?.InactiveEnterTimestamp);
 
   let search: HTMLInputElement | undefined;
@@ -234,7 +249,8 @@ export default function Services(props: { win: WinState }) {
           { label: t("services.failedList"), checked: filter() === "failed", action: () => setFilter("failed") },
           { label: t("services.allList"), checked: filter() === "all", action: () => setFilter("all") },
           "separator",
-          { label: t("services.overview"), checked: tab() === "overview", disabled: !detail(), action: () => setTab("overview") },
+          { label: t("apps.logs.name"), checked: tab() === "logs", disabled: !detail(), action: () => setTab("logs") },
+          { label: t("ctr.details"), checked: tab() === "details", disabled: !detail(), action: () => setTab("details") },
           { label: t("services.unitFile"), checked: tab() === "file", disabled: !detail()?.UnitFile, action: () => setTab("file") },
           "separator",
           { label: t("files.refresh"), action: () => (loadList(), selected() && loadDetail(selected()!)) },
@@ -268,6 +284,9 @@ export default function Services(props: { win: WinState }) {
     if (!d) return [];
     const rows: [string, string][] = [];
     const add = (k: string, v: unknown) => v !== undefined && v !== "" && v !== 0 && rows.push([k, String(v)]);
+    add(t("services.description"), d.Description);
+    add(t("services.status"), `${d.ActiveState} (${d.SubState})`);
+    add(t("services.atBootRow"), d.UnitFileState);
     add(t("services.mainPid"), d.MainPID);
     if (typeof d.MemoryCurrent === "number") add(t("widgets.memory"), formatMemory(d.MemoryCurrent));
     if (typeof d.CPUUsageNSec === "number") add(t("services.cpuTime"), formatNs(d.CPUUsageNSec));
@@ -285,189 +304,182 @@ export default function Services(props: { win: WinState }) {
 
   return (
     <div class="services">
-      <Sidebar
-        app="services"
-        class="svc-side"
-        top={
-          <>
-          <label class="search-field svc-search" data-no-drag>
-            <IconSearch size={13} />
-            <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder={t("services.search")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
-          </label>
-          <div class="segmented segmented-text">
-            <button class={{ on: filter() === "active" }} aria-pressed={filter() === "active" ? "true" : "false"} onClick={() => setFilter("active")}>{t("services.active")}</button>
-            <button class={{ on: filter() === "failed" }} aria-pressed={filter() === "failed" ? "true" : "false"} onClick={() => setFilter("failed")}>{t("services.failed")}</button>
-            <button class={{ on: filter() === "all" }} aria-pressed={filter() === "all" ? "true" : "false"} onClick={() => setFilter("all")}>{t("services.all")}</button>
-          </div>
-          </>
-        }
-        foot={
-          <>
-            <span>{t("services.runningCount", { count: counts().running })}</span>
-            <Show when={counts().failed}>
-              <button class="link-danger" onClick={() => setFilter("failed")}>
-                {t("services.failedCount", { count: counts().failed })}
-              </button>
-            </Show>
-            <button class="btn btn-small" title={t("services.new")} onClick={() => setSheet("new")}>
-              <IconPlus size={12} /> {t("services.newShort")}
-            </button>
-          </>
-        }
-      >
-        <div class="svc-list" ref={listEl} tabindex="0" data-focus-first role="group" aria-label={t("apps.services.name")} onKeyDown={onListKey}>
-          <Show when={error()}>
-            <div class="placeholder">{error()}</div>
-          </Show>
-          <For each={visible()} keyed={(s) => s.name}>
-            {(s) => (
-              <button
-                class={["svc-row", { selected: selected() === s().name }]}
-                aria-current={selected() === s().name ? "true" : undefined}
-                onClick={() => select(s().name)}
-                onContextMenu={(e) => rowMenu(e, s())}
-              >
-                <span class={["dot", stateTone(s().active)]} />
-                <span class="svc-text">
-                  <span class="svc-name">{short(s().name)}</span>
-                  <span class="svc-desc">{s().description || "—"}</span>
-                </span>
-                <Show when={s().state === "enabled"}>
-                  <span class="badge" title={t("services.startsAtBoot")}>{t("services.bootBadge")}</span>
-                </Show>
-              </button>
-            )}
-          </For>
-          <Show when={!error() && services().length > 0 && !visible().length}>
-            <div class="placeholder">{t("services.noMatch")}</div>
-          </Show>
-        </div>
+      <Sidebar app="services">
+        <SideTitle>{t("apps.services.name")}</SideTitle>
+        <SideItem icon={<IconPlay size={16} />} label={VIEWS.active} count={counts().active || undefined} current={filter() === "active"} onClick={() => setFilter("active")} />
+        <SideItem icon={<IconWarning size={16} />} label={VIEWS.failed} count={counts().failed || undefined} alert={counts().failed > 0} current={filter() === "failed"} onClick={() => setFilter("failed")} />
+        <SideItem icon={<IconList size={16} />} label={VIEWS.all} count={services().length || undefined} current={filter() === "all"} onClick={() => setFilter("all")} />
       </Sidebar>
 
-      <section class="svc-main app-main">
-        <Show
-          when={selected()}
-          fallback={
-            <>
-              <Toolbar title="" />
-              <div class="placeholder">{t("services.selectHint")}</div>
-            </>
-          }
-        >
-          {(name) => (
-            <>
-              <Toolbar title={short(name())} subtitle={String(detail()?.Description ?? "")}>
-                <Show when={detail()}>
-                  {(d) => (
-                    <span class={["pill", stateTone(d().ActiveState)]}>
-                      <span class={["dot", stateTone(d().ActiveState)]} />
-                      {d().ActiveState === "active" ? (d().SubState === "running" ? t("services.running") : t("services.activeSub", { state: d().SubState })) : d().ActiveState === "failed" ? t("services.failed") : d().ActiveState === "inactive" ? t("services.stoppedState") : d().ActiveState}
-                    </span>
-                  )}
-                </Show>
-                <Show
-                  when={isActive()}
-                  fallback={
-                    <button class="btn btn-primary" disabled={!!busy() || !detail() || enabledState() === "masked"} onClick={() => act("start")}>
-                      <IconPlay size={13} /> {busy() === "start" ? t("services.starting") : t("services.start")}
-                    </button>
-                  }
-                >
-                  <button class="btn" disabled={!!busy()} onClick={() => act("stop")}>
-                    <IconStop size={12} /> {busy() === "stop" ? t("services.stopping") : t("services.stop")}
-                  </button>
-                </Show>
-                <button class="btn" disabled={!!busy() || !detail()} onClick={() => act("restart")}>
-                  <IconRefresh size={14} /> {busy() === "restart" ? t("services.restarting") : t("updates.restart")}
-                </button>
-                <Show when={detail()?.CanReload === "yes" && isActive()}>
-                  <button class="btn" disabled={!!busy()} onClick={() => act("reload")}>
-                    {t("services.reload")}
-                  </button>
-                </Show>
-              </Toolbar>
-
-              <div class="svc-actions">
-                <div class="segmented segmented-text">
-                  <button class={{ on: tab() === "overview" }} aria-pressed={tab() === "overview" ? "true" : "false"} onClick={() => setTab("overview")}>{t("services.overview")}</button>
-                  <button class={{ on: tab() === "file" }} aria-pressed={tab() === "file" ? "true" : "false"} onClick={() => setTab("file")} disabled={!detail()?.UnitFile}>{t("services.unitFile")}</button>
-                </div>
-                <Show when={detail()?.Editing}>
-                  <button class="btn btn-small" disabled={!!busy()} onClick={() => setSheet("edit")}>{t("tasks.edit")}</button>
-                </Show>
-                <Show when={detail()?.Editing === "file"}>
-                  <button class="btn btn-small" disabled={!!busy()} onClick={remove}>{t("tasks.delete")}</button>
-                </Show>
-                <span class="toolbar-spacer" />
-                <Show
-                  when={enabledState() !== "masked"}
-                  fallback={
-                    <button class="btn btn-small" disabled={!!busy()} onClick={() => act("unmask")}>
-                      {t("services.unmask")}
-                    </button>
-                  }
-                >
-                  <label class={["boot-toggle", { disabled: !canToggleBoot() }]} title={canToggleBoot() ? "" : t("services.unitState", { state: enabledState() || "unknown" })}>
-                    <span>{t("services.startAtBoot")}</span>
-                    <button
-                      class={["switch", { on: enabledState() === "enabled" }]}
-                      role="switch"
-                      aria-checked={enabledState() === "enabled" ? "true" : "false"}
-                      disabled={!canToggleBoot() || !!busy()}
-                      onClick={() => act(enabledState() === "enabled" ? "disable" : "enable")}
+      <section class="app-main">
+        <Toolbar title={VIEWS[filter()]} subtitle={services().length ? t("services.runningCount", { count: counts().running }) : t("common.loading")}>
+          <button class="btn btn-primary" onClick={() => setSheet("new")}>
+            <IconPlus size={13} /> {t("services.new")}
+          </button>
+          <SearchField ref={(el) => (search = el)} value={query()} onInput={setQuery} placeholder={t("services.search")} />
+        </Toolbar>
+        <div class={["ctr-split", { "has-pane": !!selected() }]}>
+          <div class="ctr-list" onKeyDown={rowKeys}>
+            <Show when={error()}>
+              <div class="placeholder">{error()}</div>
+            </Show>
+            <Show when={!error() && services().length > 0 && !visible().length}>
+              <div class="placeholder">{query() || filter() !== "failed" ? t("services.noMatch") : t("services.noFailed")}</div>
+            </Show>
+            <Show when={visible().length}>
+              <div class="upd-rows">
+                <For each={visible()} keyed={(s) => s.name}>
+                  {(s) => (
+                    <div
+                      data-row
+                      data-unit={s().name}
+                      tabindex="0"
+                      role="group"
+                      aria-label={`${short(s().name)}, ${stateText(s().active, s().sub)}`}
+                      class={["ctr-row", { selected: selected() === s().name }]}
+                      onClick={() => select(selected() === s().name ? null : s().name)}
+                      onContextMenu={(e) => openMenu(e, menu(s()))}
                     >
-                      <span />
-                    </button>
-                  </label>
-                </Show>
+                      <span class={["ctr-dot", stateTone(s().active)]} />
+                      <span class="ctr-name">
+                        <strong>{short(s().name)}</strong>
+                        <span class="svc-desc">{s().description || "—"}</span>
+                      </span>
+                      <Show when={s().state === "enabled"}>
+                        <span class="badge" title={t("services.startsAtBoot")}>{t("services.bootBadge")}</span>
+                      </Show>
+                      <span class="ctr-status muted">{stateText(s().active, s().sub)}</span>
+                      <span class="ctr-acts" onClick={(e) => e.stopPropagation()}>
+                        <Show
+                          when={isUp(s().active)}
+                          fallback={
+                            <button class="icon-btn" title={t("services.start")} disabled={!!busy() || s().state === "masked"} onClick={() => act("start", s().name)}>
+                              <IconPlay size={13} />
+                            </button>
+                          }
+                        >
+                          <button class="icon-btn" title={t("services.stop")} disabled={!!busy()} onClick={() => act("stop", s().name)}>
+                            <IconStop size={13} />
+                          </button>
+                        </Show>
+                        <button class="icon-btn" title={t("users.more")} onClick={(e) => openMenu(e, menu(s()))}>
+                          ⋯
+                        </button>
+                      </span>
+                    </div>
+                  )}
+                </For>
               </div>
-
-              <Show when={detail()?.ActiveState === "failed"}>
-                <div class="banner banner-err">
-                  <IconWarning size={15} />
-                  <span>
-                    {detail()?.Result && detail()?.Result !== "success" ? t("services.failedWhy", { result: String(detail()?.Result) }) : t("services.failedText")}
-                  </span>
+            </Show>
+          </div>
+          <Show when={selected()}>
+            {(name) => (
+              <SidePane widthKey="services.paneWidth" class="svc-pane" label={short(name())}>
+                <header class="ctr-pane-head">
+                  <span class={["ctr-dot", stateTone(detail()?.ActiveState ?? "")]} />
+                  <div class="ctr-pane-title">
+                    <h3>{short(name())}</h3>
+                    <p class="muted">
+                      {detail() ? stateText(detail()!.ActiveState, detail()!.SubState) : t("common.loading")}
+                      <Show when={since()}>{(d) => <> · {t("services.since", { ago: ago(d()) })}</>}</Show>
+                    </p>
+                  </div>
+                  <button class="icon-btn" title={t("common.close")} onClick={() => select(null)}>
+                    ✕
+                  </button>
+                </header>
+                <div class="ctr-pane-acts">
+                  <Show
+                    when={isActive()}
+                    fallback={
+                      <button class="btn btn-small" disabled={!!busy() || !detail() || enabledState() === "masked"} onClick={() => act("start")}>
+                        {busy() === "start" ? t("services.starting") : t("services.start")}
+                      </button>
+                    }
+                  >
+                    <button class="btn btn-small" disabled={!!busy()} onClick={() => act("stop")}>
+                      {busy() === "stop" ? t("services.stopping") : t("services.stop")}
+                    </button>
+                  </Show>
+                  <button class="btn btn-small" disabled={!!busy() || !detail() || enabledState() === "masked"} onClick={() => act("restart")}>
+                    {busy() === "restart" ? t("services.restarting") : t("updates.restart")}
+                  </button>
+                  <Show when={detail()?.CanReload === "yes" && isActive()}>
+                    <button class="btn btn-small" disabled={!!busy()} onClick={() => act("reload")}>
+                      {t("services.reload")}
+                    </button>
+                  </Show>
+                  <Show when={detail()?.Editing}>
+                    <button class="btn btn-small" disabled={!!busy()} onClick={() => setSheet("edit")}>{t("tasks.edit")}</button>
+                  </Show>
+                  <Show when={detail()?.Editing === "file"}>
+                    <button class="btn btn-small ctr-remove" disabled={!!busy()} onClick={remove}>{t("tasks.delete")}</button>
+                  </Show>
+                  <Show
+                    when={enabledState() !== "masked"}
+                    fallback={
+                      <button class="btn btn-small" disabled={!!busy()} onClick={() => act("unmask")}>
+                        {t("services.unmask")}
+                      </button>
+                    }
+                  >
+                    <label class={["boot-toggle", "svc-boot", { disabled: !canToggleBoot() }]} title={canToggleBoot() ? "" : t("services.unitState", { state: enabledState() || "unknown" })}>
+                      <span>{t("services.startAtBoot")}</span>
+                      <button
+                        class={["switch", { on: enabledState() === "enabled" }]}
+                        role="switch"
+                        aria-checked={enabledState() === "enabled" ? "true" : "false"}
+                        disabled={!canToggleBoot() || !!busy()}
+                        onClick={() => act(enabledState() === "enabled" ? "disable" : "enable")}
+                      >
+                        <span />
+                      </button>
+                    </label>
+                  </Show>
                 </div>
-              </Show>
-              <Show when={!adminUnlocked()}>
-                <p class="svc-note muted">{t("services.adminNote")}</p>
-              </Show>
-
-
-              <Show
-                when={tab() === "overview"}
-                fallback={<pre class="unit-file">{String(detail()?.UnitFile ?? "") + (detail()?.Editing === "override" && detail()?.EditText ? `\n# ${t("services.yourChanges")}\n${detail()!.EditText}` : "")}</pre>}
-              >
-                <div class="svc-overview">
-                  <dl class="kv">
-                    <dt>{t("services.status")}</dt>
-                    <dd>
-                      {String(detail()?.ActiveState ?? "…")} ({String(detail()?.SubState ?? "")})
-                      <Show when={since()}>{(d) => <span class="muted"> · {t("services.since", { ago: ago(d()) })}</span>}</Show>
-                    </dd>
-                    <dt>{t("services.atBootRow")}</dt>
-                    <dd>{enabledState() || "—"}</dd>
-                    <For each={info()} keyed={(r) => r[0]}>
-                      {(r) => (
-                        <>
-                          <dt>{r()[0]}</dt>
-                          <dd title={r()[1]}>{r()[1]}</dd>
-                        </>
-                      )}
-                    </For>
-                  </dl>
+                <Show when={detail()?.ActiveState === "failed"}>
+                  <div class="banner banner-err">
+                    <IconWarning size={15} />
+                    <span>
+                      {detail()?.Result && detail()?.Result !== "success" ? t("services.failedWhy", { result: String(detail()?.Result) }) : t("services.failedText")}
+                    </span>
+                  </div>
+                </Show>
+                <div class="ctr-pane-tabs">
+                  <div class="segmented segmented-text">
+                    <button class={{ on: tab() === "logs" }} aria-pressed={tab() === "logs" ? "true" : "false"} onClick={() => setTab("logs")}>{t("apps.logs.name")}</button>
+                    <button class={{ on: tab() === "details" }} aria-pressed={tab() === "details" ? "true" : "false"} onClick={() => setTab("details")}>{t("ctr.details")}</button>
+                    <button class={{ on: tab() === "file" }} aria-pressed={tab() === "file" ? "true" : "false"} onClick={() => setTab("file")} disabled={!detail()?.UnitFile}>{t("services.unitFile")}</button>
+                  </div>
+                </div>
+                <Show when={tab() === "logs"}>
                   <div class="svc-log">
-                    <div class="svc-log-title">{t("services.log")}</div>
                     <For each={[name()]} keyed={(n) => n}>
                       {(n) => <JournalView unit={n()} compact lines={150} />}
                     </For>
                   </div>
-                </div>
-              </Show>
-            </>
-          )}
-        </Show>
+                </Show>
+                <Show when={tab() === "details"}>
+                  <div class="ctr-details">
+                    <section>
+                      <For each={info()} keyed={(r) => r[0]}>
+                        {(r) => (
+                          <div class="ctr-kv">
+                            <span class="muted">{r()[0]}</span>
+                            <span>{r()[1]}</span>
+                          </div>
+                        )}
+                      </For>
+                    </section>
+                  </div>
+                </Show>
+                <Show when={tab() === "file"}>
+                  <pre class="unit-file">{String(detail()?.UnitFile ?? "") + (detail()?.Editing === "override" && detail()?.EditText ? `\n# ${t("services.yourChanges")}\n${detail()!.EditText}` : "")}</pre>
+                </Show>
+              </SidePane>
+            )}
+          </Show>
+        </div>
       </section>
 
       <Show when={sheet() === "edit" && detail()}>
