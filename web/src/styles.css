@@ -1982,17 +1982,18 @@ body.widget-dragging iframe { pointer-events: none; }
 }
 
 /* ---------- Packages ---------- */
-.pkgs { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.pkgs { display: flex; height: 100%; overflow: hidden; }
 .pkgs .app-toolbar .search-field { width: 240px; }
 .pkgs-count { font-size: 12px; }
 .pkgs-job .upd-job { margin: 0 14px 10px; }
-.pkgs > .banner { margin: 0 14px 10px; }
+.pkgs .app-main > .banner { margin: 0 14px 10px; }
 .pkgs-list { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 16px; }
 .pkg-row { gap: 14px; }
 .pkg-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 11px; max-width: 34%; }
 .pkg-ver { font-family: var(--mono); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pkg-act { flex: none; min-width: 72px; }
 .pkg-installed { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+.pkgs-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .pkgs-more { text-align: center; font-size: 12px; margin: 10px 0 0; }
 .pkg-plan { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .pkg-plan .banner { margin: 0; }

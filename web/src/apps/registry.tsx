@@ -170,9 +170,9 @@ export const apps: Record<AppId, AppDef> = {
     description: t("apps.packages.description"),
     uses: ["admin"],
     icon: PackagesAppIcon,
-    size: { w: 820, h: 620 },
+    size: { w: 980, h: 620 },
     title: () => "Packages",
-    chrome: "toolbar",
+    chrome: "sidebar",
     single: true,
   },
   containers: {

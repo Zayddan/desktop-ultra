@@ -112,7 +112,8 @@ Two things to know:
 system, with the security updates first. It tells you when the server needs a
 restart.
 
-To add or remove software, use **Packages**.
+To add or remove software, use **Packages**. Its sidebar has what you installed,
+everything installed, and **Find Packages** to look for something new.
 
 To return to an earlier version of Desktop Ultra, see the
 [installation guide](install.md#going-back-to-an-earlier-version).
