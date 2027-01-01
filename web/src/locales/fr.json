@@ -1834,7 +1834,18 @@
     "activeState": "Actif"
   },
   "users": {
-    "disabledPill": "Désactivé",
+    "systemUsers": "Utilisateurs système",
+    "systemGroups": "Groupes système",
+    "userCount": {
+      "one": "{count} utilisateur",
+      "other": "{count} utilisateurs"
+    },
+    "groupCount": {
+      "one": "{count} groupe",
+      "other": "{count} groupes"
+    },
+    "noUser": "Aucun utilisateur trouvé.",
+    "noGroup": "Aucun groupe trouvé.",
     "addGroup": "Ajouter au groupe",
     "unadminTitle": "Retirer les droits d'administrateur de {name} ?",
     "unadminText": "{name} ne pourra plus utiliser sudo ni l'accès administrateur.",
@@ -1864,7 +1875,6 @@
     "editTitle": "Modifier {name}",
     "userDeleted": "Utilisateur {name} supprimé",
     "deleteTitle": "Supprimer {name} ?",
-    "systemAccounts": "Système",
     "adminBadge": "admin",
     "disabledBadge": "désactivé",
     "systemAccount": "compte système",
@@ -1886,7 +1896,6 @@
     "newGroupEllipsis": "Nouveau groupe…",
     "users": "Utilisateurs",
     "groups": "Groupes",
-    "showSystem": "Afficher les comptes système",
     "removeAdmin": "Retirer les droits d'administrateur…",
     "makeAdminEllipsis": "Faire administrateur…",
     "disableEllipsis": "Désactiver…",
@@ -1899,9 +1908,7 @@
     "newUser": "Nouvel utilisateur",
     "newGroup": "Nouveau groupe",
     "noMembers": "Aucun membre",
-    "selectUser": "Sélectionnez un utilisateur.",
     "more": "Plus",
-    "adminNote": "Les modifications demandent un accès administrateur.",
     "administrator": "Administrateur",
     "uid": "ID utilisateur",
     "primaryGroup": "Groupe principal",
@@ -1910,7 +1917,6 @@
     "password": "Mot de passe",
     "unlockToSee": "Déverrouillez l'accès administrateur pour le voir",
     "addToGroup": "Ajouter à un groupe…",
-    "selectGroup": "Sélectionnez un groupe.",
     "isPrimary": "C'est le groupe principal d'un utilisateur",
     "adminsText": "Les membres de ce groupe sont administrateurs : ils peuvent lancer n'importe quelle commande en root avec sudo.",
     "members": "Membres",

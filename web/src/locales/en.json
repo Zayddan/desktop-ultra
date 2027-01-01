@@ -1828,7 +1828,18 @@
     "activeState": "Active"
   },
   "users": {
-    "disabledPill": "Disabled",
+    "systemUsers": "System Users",
+    "systemGroups": "System Groups",
+    "userCount": {
+      "one": "{count} user",
+      "other": "{count} users"
+    },
+    "groupCount": {
+      "one": "{count} group",
+      "other": "{count} groups"
+    },
+    "noUser": "No user found.",
+    "noGroup": "No group found.",
     "addGroup": "Add to group",
     "unadminTitle": "Remove administrator rights from {name}?",
     "unadminText": "{name} will no longer be able to use sudo or administrative access.",
@@ -1871,7 +1882,6 @@
     "newGroupEllipsis": "New Group…",
     "users": "Users",
     "groups": "Groups",
-    "showSystem": "Show System Accounts",
     "removeAdmin": "Remove Administrator Rights…",
     "makeAdminEllipsis": "Make Administrator…",
     "disableEllipsis": "Disable…",
@@ -1884,9 +1894,7 @@
     "newUser": "New User",
     "newGroup": "New Group",
     "noMembers": "No members",
-    "selectUser": "Select a user.",
     "more": "More",
-    "adminNote": "Changes ask for administrative access.",
     "administrator": "Administrator",
     "uid": "User ID",
     "primaryGroup": "Primary group",
@@ -1895,7 +1903,6 @@
     "password": "Password",
     "unlockToSee": "Unlock administrative access to see it",
     "addToGroup": "Add to group…",
-    "selectGroup": "Select a group.",
     "isPrimary": "It is the primary group of a user",
     "adminsText": "Members of this group are administrators: they can run any command as root with sudo.",
     "members": "Members",
@@ -1922,7 +1929,6 @@
     "deleteText": "The account is removed. Its running processes must be stopped first.",
     "alsoHome": "Also delete the home folder",
     "deleteHome": "Delete the home folder",
-    "systemAccounts": "System accounts",
     "adminBadge": "admin",
     "disabledBadge": "disabled",
     "systemAccount": "system account",

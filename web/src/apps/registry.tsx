@@ -130,7 +130,7 @@ export const apps: Record<AppId, AppDef> = {
     description: t("apps.users.description"),
     uses: ["admin"],
     icon: UsersAppIcon,
-    size: { w: 900, h: 600 },
+    size: { w: 1120, h: 680 },
     title: () => "Users & Groups",
     chrome: "sidebar",
     single: true,

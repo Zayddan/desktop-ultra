@@ -236,7 +236,7 @@ export default function Window(props: { win: WinState }) {
       </Show>
       <div
         class="window-body"
-        onClick={(e) => (e.target as HTMLElement).closest(".sidebar") && (e.target as HTMLElement).closest(".side-item, .svc-row, .sidebar-foot .btn") && setSide(false)}
+        onClick={(e) => (e.target as HTMLElement).closest(".sidebar") && (e.target as HTMLElement).closest(".side-item, .sidebar-foot .btn") && setSide(false)}
       >
         <Switch>
           <Match when={props.win.app === "files"}>
