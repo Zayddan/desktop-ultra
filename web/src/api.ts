@@ -1247,14 +1247,19 @@ export const api = {
   },
 };
 
-export function formatSize(n: number): string {
-  if (n < 1000) return t("units.bytes", { count: n });
+// Files, disks and network speeds count by 1000, memory by 1024: the way both
+// are sold, so 16 GB of RAM reads 16 GB and a 2 TB drive reads 2 TB.
+export const formatSize = (n: number) => sizeText(n, 1000);
+export const formatMemory = (n: number) => sizeText(n, 1024);
+
+function sizeText(n: number, base: number): string {
+  if (n < base) return t("units.bytes", { count: n });
   const units = ["kb", "mb", "gb", "tb"];
   let i = -1;
   do {
-    n /= 1000; // decimal units, like macOS
+    n /= base;
     i++;
-  } while (n >= 1000 && i < units.length - 1);
+  } while (n >= base && i < units.length - 1);
   const digits = n < 10 ? 1 : 0;
   return t(`units.${units[i]}`, { n: new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n) });
 }

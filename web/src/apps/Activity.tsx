@@ -1,5 +1,5 @@
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { api, formatSize, type HistoryRange, type HistorySpan, type Process, type ProcSnapshot, type Temps } from "../api";
+import { api, formatMemory, formatSize, type HistoryRange, type HistorySpan, type Process, type ProcSnapshot, type Temps } from "../api";
 import { withAdmin } from "../admin";
 import { session, uiPrefs } from "../state";
 import AreaChart, { type Point } from "../ui/chart";
@@ -313,19 +313,19 @@ export default function Activity(props: { win: WinState }) {
         <section class="act-card">
           <header>
             <span class="act-title">{t("widgets.memory")}</span>
-            <span class="act-value">{formatSize(snap()?.memUsed ?? 0)}</span>
+            <span class="act-value">{formatMemory(snap()?.memUsed ?? 0)}</span>
           </header>
           <AreaChart
             points={memHist()}
             capacity={HISTORY}
             max={memTotal()}
             ticks={[memTotal() / 2, memTotal()]}
-            format={(v) => formatSize(v)}
+            format={(v) => formatMemory(v)}
             label={t("activity.memUsed")}
           />
           <footer class="muted">
-            {t("activity.of", { total: formatSize(snap()?.memTotal ?? 0) })}
-            <Show when={snap()?.swapTotal}> · {t("activity.swap", { used: formatSize(snap()!.swapUsed), total: formatSize(snap()!.swapTotal) })}</Show>
+            {t("activity.of", { total: formatMemory(snap()?.memTotal ?? 0) })}
+            <Show when={snap()?.swapTotal}> · {t("activity.swap", { used: formatMemory(snap()!.swapUsed), total: formatMemory(snap()!.swapTotal) })}</Show>
           </footer>
         </section>
       </div>
@@ -378,7 +378,7 @@ export default function Activity(props: { win: WinState }) {
               </span>
               <span role="gridcell">{p().user}</span>
               <span role="gridcell" class="num">{p().cpu.toFixed(1)}</span>
-              <span role="gridcell" class="num">{formatSize(p().rss)}</span>
+              <span role="gridcell" class="num">{formatMemory(p().rss)}</span>
               <span role="gridcell" class="num">{p().threads}</span>
               <span role="gridcell" class="num muted">{p().pid}</span>
             </div>
@@ -453,10 +453,10 @@ function HistoryCharts(props: { range: HistoryRange | null; error: string }) {
             <section class="act-card">
               <header>
                 <span class="act-title">{t("widgets.memory")}</span>
-                <span class="act-value">{formatSize(average("mem"))}<small> {t("activity.average")}</small></span>
+                <span class="act-value">{formatMemory(average("mem"))}<small> {t("activity.average")}</small></span>
               </header>
-              <TimeChart from={r().from} to={r().to} step={r().step} series={[{ label: t("widgets.memory"), points: series("mem") }]} max={r().memTotal || 1} ticks={[r().memTotal / 2, r().memTotal]} format={(v) => formatSize(v)} time={time()} label={t("activity.memHistory")} />
-              <footer class="muted">{peakText("mem", formatSize)} · {t("activity.of", { total: formatSize(r().memTotal) })}</footer>
+              <TimeChart from={r().from} to={r().to} step={r().step} series={[{ label: t("widgets.memory"), points: series("mem") }]} max={r().memTotal || 1} ticks={[r().memTotal / 2, r().memTotal]} format={(v) => formatMemory(v)} time={time()} label={t("activity.memHistory")} />
+              <footer class="muted">{peakText("mem", formatMemory)} · {t("activity.of", { total: formatMemory(r().memTotal) })}</footer>
             </section>
             <PairCard title={t("widgets.network")} r={r()} time={time()} a={[t("activity.received"), "netRx"]} b={[t("activity.sent"), "netTx"]} series={series} average={average} />
             <PairCard title={t("about.disk")} r={r()} time={time()} a={[t("activity.read"), "diskRead"]} b={[t("activity.written"), "diskWrite"]} series={series} average={average} />

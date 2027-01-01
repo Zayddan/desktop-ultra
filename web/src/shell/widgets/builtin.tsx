@@ -3,7 +3,7 @@
 // and hiding the app hides them.
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { api, formatSize, type Container, type ContainerStats, type Filesystem, type ProcSnapshot, type Service } from "../../api";
+import { api, formatMemory, formatSize, type Container, type ContainerStats, type Filesystem, type ProcSnapshot, type Service } from "../../api";
 import { requestAdmin } from "../../admin";
 import { dockerStatus } from "../../apps/ctrstatus";
 import { launch } from "../../apps/registry";
@@ -142,6 +142,7 @@ const pct = (v: number) => `${Math.round(v)}%`;
 /** a single container often uses less than 1% of the server */
 const finePct = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)}%`;
 const shortSize = (n: number) => (n < 1000 ? t("units.b", { n: Math.round(n) }) : formatSize(n));
+const shortMemory = (n: number) => (n < 1024 ? t("units.b", { n: Math.round(n) }) : formatMemory(n));
 const rate = (n: number) => t("units.perSecond", { size: shortSize(n) });
 
 /** a ring from 0 to 1 */
@@ -305,7 +306,7 @@ function System(p: WidgetProps) {
               <div class="wg-row">
                 <div class="wg-title">{t("widgets.memory")}</div>
                 <div class="wg-sub">
-                  {t("widgets.of", { used: shortSize(s().memUsed), total: shortSize(s().memTotal) })}
+                  {t("widgets.of", { used: shortMemory(s().memUsed), total: shortMemory(s().memTotal) })}
                 </div>
               </div>
               <Bar value={s().memUsed / s().memTotal} />
@@ -528,7 +529,7 @@ function CtrRows(props: { list: Container[]; max: number; mem?: boolean }) {
               <Show when={c().state === "running" && !ctrProblem(c())} fallback={<span class="wg-ctr-num">{ctrLabel(c())}</span>}>
                 <span class="wg-ctr-num">{s() ? finePct(s()!.cpu) : "…"}</span>
                 <Show when={props.mem}>
-                  <span class="wg-ctr-num wg-ctr-mem">{s() ? shortSize(s()!.mem) : ""}</span>
+                  <span class="wg-ctr-num wg-ctr-mem">{s() ? shortMemory(s()!.mem) : ""}</span>
                 </Show>
               </Show>
             </div>
@@ -668,7 +669,7 @@ function ContainerCard(props: { c: Container; size: WidgetSize }) {
           fallback={
             <div class="wg-rings">
               <Ring value={(s()?.cpu ?? 0) / 100} size={58} label="CPU" text={s() ? finePct(s()!.cpu) : "…"} />
-              <Ring value={memShare()} size={58} label={t("widgets.memory")} text={s() ? shortSize(s()!.mem) : "…"} />
+              <Ring value={memShare()} size={58} label={t("widgets.memory")} text={s() ? shortMemory(s()!.mem) : "…"} />
             </div>
           }
         >
@@ -682,7 +683,7 @@ function ContainerCard(props: { c: Container; size: WidgetSize }) {
           </div>
           <div class="wg-row">
             <div class="wg-sub">{t("widgets.memory")}</div>
-            <div class="wg-sub">{s() ? (s()!.memLimit ? t("widgets.of", { used: shortSize(s()!.mem), total: shortSize(s()!.memLimit) }) : shortSize(s()!.mem)) : "…"}</div>
+            <div class="wg-sub">{s() ? (s()!.memLimit ? t("widgets.of", { used: shortMemory(s()!.mem), total: shortMemory(s()!.memLimit) }) : shortMemory(s()!.mem)) : "…"}</div>
           </div>
           <Bar value={memShare()} />
         </Show>

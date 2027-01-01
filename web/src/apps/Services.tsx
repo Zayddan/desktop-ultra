@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { api, ApiError, formatSize, type Service, type ServiceDetail } from "../api";
+import { api, ApiError, formatMemory, type Service, type ServiceDetail } from "../api";
 import { adminUnlocked, withAdmin } from "../admin";
 import JournalView from "../ui/journal";
 import { IconPlay, IconPlus, IconRefresh, IconSearch, IconStop, IconWarning } from "../ui/icons";
@@ -269,7 +269,7 @@ export default function Services(props: { win: WinState }) {
     const rows: [string, string][] = [];
     const add = (k: string, v: unknown) => v !== undefined && v !== "" && v !== 0 && rows.push([k, String(v)]);
     add(t("services.mainPid"), d.MainPID);
-    if (typeof d.MemoryCurrent === "number") add(t("widgets.memory"), formatSize(d.MemoryCurrent));
+    if (typeof d.MemoryCurrent === "number") add(t("widgets.memory"), formatMemory(d.MemoryCurrent));
     if (typeof d.CPUUsageNSec === "number") add(t("services.cpuTime"), formatNs(d.CPUUsageNSec));
     add(t("services.tasks"), d.TasksCurrent);
     add(t("services.type"), d.Type);

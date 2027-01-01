@@ -1,5 +1,5 @@
 import { createSignal, For, onSettled, Show } from "solid-js";
-import { api, formatDuration, formatSize, type SysInfo } from "../api";
+import { api, formatDuration, formatMemory, formatSize, type SysInfo } from "../api";
 import { session } from "../state";
 import { AboutAppIcon } from "../ui/icons";
 import type { WinState } from "../wm/store";
@@ -50,7 +50,7 @@ export default function About(_props: { win: WinState }) {
     return [
       [t("about.processor"), i.cpu ? `${i.cpu}` : "—"],
       [t("about.cores"), `${i.cpus} · ${i.arch}`],
-      [t("widgets.memory"), formatSize(i.memTotal)],
+      [t("widgets.memory"), formatMemory(i.memTotal)],
       [t("about.kernel"), i.kernel ? `Linux ${i.kernel}` : "—"],
       [t("about.upFor"), formatDuration(i.uptime)],
       // the 1-minute load average per core: 100% = every core busy, above = processes waiting
@@ -88,7 +88,7 @@ export default function About(_props: { win: WinState }) {
                 label={t("widgets.memory")}
                 used={i().memTotal - i().memAvailable}
                 total={i().memTotal}
-                detail={t("about.usedOf", { used: formatSize(i().memTotal - i().memAvailable), total: formatSize(i().memTotal) })}
+                detail={t("about.usedOf", { used: formatMemory(i().memTotal - i().memAvailable), total: formatMemory(i().memTotal) })}
                 open={t("apps.activity.name")}
                 onOpen={() => launch("activity")}
               />

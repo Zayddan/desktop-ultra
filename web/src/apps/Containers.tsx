@@ -10,6 +10,7 @@ import {
   baseName,
   dirName,
   formatDate,
+  formatMemory,
   formatSize,
   type ComposeJob,
   type ComposeProject,
@@ -967,7 +968,7 @@ function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boo
                                 {props.ctx.stats()[c().id] ? pct(props.ctx.stats()[c().id].cpu) : ""}
                               </span>
                               <span class="ctr-num" title={t("widgets.memory")}>
-                                {props.ctx.stats()[c().id] ? formatSize(props.ctx.stats()[c().id].mem) : ""}
+                                {props.ctx.stats()[c().id] ? formatMemory(props.ctx.stats()[c().id].mem) : ""}
                               </span>
                               <span class="ctr-status muted">
                                 {statusText(c())}
@@ -1124,8 +1125,8 @@ function ContainerPane(props: {
         <Show when={props.stats}>
           {(s) => (
             <span class="muted ctr-pane-stats">
-              CPU {pct(s().cpu)} · {formatSize(s().mem)}
-              {s().memLimit ? ` / ${formatSize(s().memLimit)}` : ""}
+              CPU {pct(s().cpu)} · {formatMemory(s().mem)}
+              {s().memLimit ? ` / ${formatMemory(s().memLimit)}` : ""}
             </span>
           )}
         </Show>
