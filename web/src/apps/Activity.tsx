@@ -4,9 +4,9 @@ import { withAdmin } from "../admin";
 import { session, uiPrefs } from "../state";
 import AreaChart, { type Point } from "../ui/chart";
 import TimeChart, { niceMax, type Series } from "../ui/timechart";
-import { IconSearch, IconStop } from "../ui/icons";
+import { IconSearch } from "../ui/icons";
 import { menuOfSelected } from "../ui/focus";
-import { confirmAction, openMenu, openMenuAt, toast, toastError } from "../ui/overlays";
+import { confirmAction, openMenu, toast, toastError } from "../ui/overlays";
 import { SidePane } from "../ui/sidepane";
 import { launch } from "./registry";
 import type { WinState } from "../wm/store";
@@ -288,20 +288,6 @@ export default function Activity(props: { win: WinState }) {
           <button class={{ on: !all() }} aria-pressed={!all() ? "true" : "false"} onClick={() => showMine(true)}>{t("activity.mine")}</button>
           <button class={{ on: all() }} aria-pressed={all() ? "true" : "false"} onClick={() => showMine(false)}>{t("activity.all")}</button>
         </div>
-        <button
-          class="btn btn-small"
-          disabled={!selectedProc()}
-          onClick={(e) => {
-            const p = selectedProc();
-            if (!p) return;
-            openMenuAt(e.currentTarget, [
-              { label: t("activity.quit"), action: () => send(p, "TERM") },
-              { label: t("activity.forceQuit"), danger: true, action: () => send(p, "KILL") },
-            ]);
-          }}
-        >
-          <IconStop size={11} /> {t("activity.endProcess")}
-        </button>
         <label class="search-field" data-no-drag>
           <IconSearch size={13} />
           <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder={t("menubar.searchLabel")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />

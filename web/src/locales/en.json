@@ -1473,7 +1473,6 @@
     "peak": "peak {value} at {time}",
     "average": "average",
     "historyOf": "{name} history",
-    "endProcess": "End Process",
     "keptSince": "Kept since {time}",
     "launchedBy": "Launched By",
     "launched": "Launched",

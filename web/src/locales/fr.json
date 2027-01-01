@@ -1479,7 +1479,6 @@
     "peak": "pic de {value} à {time}",
     "average": "en moyenne",
     "historyOf": "Historique : {name}",
-    "endProcess": "Arrêter le processus",
     "keptSince": "Conservé depuis {time}",
     "launchedBy": "Lancé par",
     "launched": "A lancé",
