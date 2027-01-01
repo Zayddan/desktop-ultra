@@ -1,21 +1,26 @@
 // Scheduled Tasks: what the server runs on a schedule. The tasks made here are
 // systemd timers, which keep a result and a log; cron jobs and the timers of
 // the system's packages are listed beside them.
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { api, type Task, type TaskList } from "../api";
 import { adminUnlocked, requestAdmin, withAdmin } from "../admin";
 import JournalView from "../ui/journal";
 import { errText, Switch } from "../ui/form";
-import { Sidebar, SideTitle, Toolbar } from "../ui/frame";
-import { IconPlay, IconPlus, IconSearch, IconStop, IconWarning } from "../ui/icons";
+import { rowKeys } from "../ui/focus";
+import { Sidebar, SideItem, SideTitle, Toolbar } from "../ui/frame";
+import { IconTmp, IconPlay, IconPlus, IconStack, IconStop, IconWarning } from "../ui/icons";
+import { SearchField } from "../ui/searchfield";
+import { SidePane } from "../ui/sidepane";
 import { confirmAction, openMenu, toast, toastError, type MenuItem } from "../ui/overlays";
 import { editMenu, useMenus } from "../wm/menus";
-import type { WinState } from "../wm/store";
+import { provideState, type WinState } from "../wm/store";
 import { describe, describeTimer, otherZone, runAt } from "./schedule";
 import TaskSheet from "./TaskSheet";
 import { t } from "../i18n";
 
-type View = "mine" | "system";
+type View = "mine" | "system" | "failed";
+
+const VIEWS: Record<View, string> = { mine: t("tasks.mine"), system: t("tasks.system"), failed: t("tasks.failed") };
 
 const viewOf = (x: Task): View => (x.kind === "task" || x.crontab ? "mine" : "system");
 const failed = (x: Task) => !!x.result && x.result !== "success" && x.result !== "stopped";
@@ -32,9 +37,11 @@ function took(ms: number) {
 export default function Tasks(props: { win: WinState }) {
   const [data, setData] = createSignal<TaskList | null>(null);
   const [error, setError] = createSignal("");
-  const [view, setView] = createSignal<View>("mine");
+  const restored = untrack(() => props.win.props.view as string | undefined);
+  const [view, setView] = createSignal<View>(restored && restored in VIEWS ? (restored as View) : "mine");
   const [query, setQuery] = createSignal("");
   const [selected, setSelected] = createSignal<string | null>(null);
+  const [tab, setTab] = createSignal<"logs" | "details">("logs");
   const [busy, setBusy] = createSignal(false);
   const [sheet, setSheet] = createSignal<{ task?: Task; convert?: boolean } | null>(null);
   let search: HTMLInputElement | undefined;
@@ -72,6 +79,10 @@ export default function Tasks(props: { win: WinState }) {
     setSelected(x.id);
   };
 
+  createEffect(
+    () => props.win.id,
+    (id) => provideState(id, () => ({ view: view(), task: selected() ?? undefined }))
+  );
   // opened from an alert
   let opened = "";
   createEffect(
@@ -83,23 +94,28 @@ export default function Tasks(props: { win: WinState }) {
       // the list is read again now and then: opened once each time it's asked
       if (x && `${asked} ${x.id}` !== opened) {
         opened = `${asked} ${x.id}`;
-        open(x);
+        if (asked || !restored) {
+          setQuery("");
+          open(x);
+        } else setSelected(x.id);
       }
     }
   );
 
+  const inView = (x: Task, v: View) => (v === "failed" ? failed(x) : viewOf(x) === v);
+  const count = (v: View) => (data()?.tasks ?? []).filter((x) => inView(x, v)).length || undefined;
   const visible = createMemo(() => {
     const q = query().trim().toLowerCase();
     const order = (x: Task) => (x.running ? 0 : x.enabled ? x.next ?? Infinity : Infinity);
     return (data()?.tasks ?? [])
-      .filter((x) => viewOf(x) === view() && (!q || [x.name, x.command, x.user, x.id].some((s) => s.toLowerCase().includes(q))))
+      .filter((x) => inView(x, view()) && (!q || [x.name, x.command, x.user, x.id].some((s) => s.toLowerCase().includes(q))))
       .sort((a, b) => Number(b.enabled) - Number(a.enabled) || (order(a) === order(b) ? nameOf(a).localeCompare(nameOf(b)) : order(a) - order(b)));
   });
   const groups = createMemo(() => {
     const timers = visible().filter((x) => x.kind !== "cron");
     const cron = visible().filter((x) => x.kind === "cron");
     return [
-      { title: view() === "mine" ? t("tasks.tasks") : t("tasks.timers"), list: timers },
+      { title: view() === "system" ? t("tasks.timers") : t("tasks.tasks"), list: timers },
       { title: t("tasks.cronJobs"), list: cron },
     ].filter((g) => g.list.length);
   });
@@ -159,8 +175,10 @@ export default function Tasks(props: { win: WinState }) {
     {
       label: t("menus.view"),
       items: () => [
-        { label: t("tasks.mine"), checked: view() === "mine", action: () => setView("mine") },
-        { label: t("tasks.system"), checked: view() === "system", action: () => setView("system") },
+        ...(Object.keys(VIEWS) as View[]).map((v) => ({ label: VIEWS[v], checked: view() === v, action: () => setView(v) })),
+        "separator",
+        { label: t("apps.logs.name"), checked: tab() === "logs", disabled: !task()?.unit, action: () => setTab("logs") },
+        { label: t("ctr.details"), checked: tab() === "details", disabled: !task(), action: () => setTab("details") },
         "separator",
         { label: t("files.refresh"), action: load },
       ],
@@ -179,176 +197,195 @@ export default function Tasks(props: { win: WinState }) {
     <div class="services">
       <Sidebar
         app="tasks"
-        class="svc-side"
-        top={
-          <>
-            <label class="search-field svc-search" data-no-drag>
-              <IconSearch size={13} />
-              <input ref={search} data-bwignore="true" data-1p-ignore="true" data-lpignore="true" placeholder={t("tasks.search")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} spellcheck={false} />
-            </label>
-            <div class="segmented segmented-text">
-              <button class={{ on: view() === "mine" }} aria-pressed={view() === "mine" ? "true" : "false"} onClick={() => setView("mine")}>{t("tasks.mine")}</button>
-              <button class={{ on: view() === "system" }} aria-pressed={view() === "system" ? "true" : "false"} onClick={() => setView("system")}>{t("tasks.system")}</button>
-            </div>
-          </>
-        }
         foot={
-          <>
-            <Show when={data() && !data()!.allCrontabs && view() === "mine"}>
-              <button class="task-link" onClick={() => requestAdmin().catch(toastError)}>{t("tasks.showAll")}</button>
-            </Show>
-            <button class="btn btn-small" disabled={!data()?.systemd} onClick={() => setSheet({})}>
-              <IconPlus size={12} /> {t("tasks.new")}
-            </button>
-          </>
+          data() && !data()!.allCrontabs ? <button class="task-link" onClick={() => requestAdmin().catch(toastError)}>{t("tasks.showAll")}</button> : undefined
         }
       >
-        <Show when={error()}>
-          <div class="placeholder">{error()}</div>
-        </Show>
-        <For each={groups()} keyed={(g) => g.title}>
-          {(g) => (
-            <>
-              <SideTitle>{g().title}</SideTitle>
-              <For each={g().list} keyed={(x) => x.id}>
-                {(x) => (
-                  <button
-                    class={["svc-row", { selected: selected() === x().id }]}
-                    aria-current={selected() === x().id ? "true" : undefined}
-                    onClick={() => setSelected(x().id)}
-                    onContextMenu={(e) => {
-                      setSelected(x().id);
-                      openMenu(e, actions(x()));
-                    }}
-                  >
-                    <span class={["dot", tone(x())]} />
-                    <span class="svc-text">
-                      <span class="svc-name">{nameOf(x())}</span>
-                      <span class="svc-desc">{rowText(x())}</span>
-                    </span>
-                    <Show when={x().user !== data()?.me}>
-                      <span class="badge">{x().user}</span>
-                    </Show>
-                  </button>
-                )}
-              </For>
-            </>
-          )}
-        </For>
-        <Show when={data() && query() && !visible().length}>
-          <div class="placeholder">{t("tasks.noMatch")}</div>
-        </Show>
+        <SideTitle>{t("tasks.tasks")}</SideTitle>
+        <SideItem icon={<IconTmp size={16} />} label={VIEWS.mine} count={count("mine")} current={view() === "mine"} onClick={() => setView("mine")} />
+        <SideItem icon={<IconStack size={16} />} label={VIEWS.system} count={count("system")} current={view() === "system"} onClick={() => setView("system")} />
+        <SideItem icon={<IconWarning size={16} />} label={VIEWS.failed} count={count("failed")} alert={!!count("failed")} current={view() === "failed"} onClick={() => setView("failed")} />
       </Sidebar>
 
-      <section class="svc-main app-main">
-        <Show
-          when={task()}
-          fallback={
-            <>
-              <Toolbar title="" />
-              <Show when={data()}>
-                <div class="placeholder task-empty">
-                  <Show when={view() === "mine" && !query() && !visible().length} fallback={<p>{t("tasks.selectHint")}</p>}>
-                    <p>{t("tasks.empty")}</p>
-                    <button class="btn btn-primary" disabled={!data()?.systemd} onClick={() => setSheet({})}>{t("tasks.new")}</button>
+      <section class="app-main">
+        <Toolbar title={VIEWS[view()]} subtitle={data() ? t("tasks.count", { count: visible().length }) : t("common.loading")}>
+          <button class="btn btn-primary" disabled={!data()?.systemd} onClick={() => setSheet({})}>
+            <IconPlus size={13} /> {t("tasks.new")}
+          </button>
+          <SearchField ref={(el) => (search = el)} value={query()} onInput={setQuery} placeholder={t("tasks.search")} />
+        </Toolbar>
+        <div class={["ctr-split", { "has-pane": !!task() }]}>
+          <div class="ctr-list" onKeyDown={rowKeys}>
+            <Show when={error()}>
+              <div class="placeholder">{error()}</div>
+            </Show>
+            <Show when={data() && !visible().length}>
+              <div class="placeholder">{query() ? t("tasks.noMatch") : view() === "failed" ? t("tasks.noFailed") : t("tasks.empty")}</div>
+            </Show>
+            <For each={groups()} keyed={(g) => g.title}>
+              {(g) => (
+                <section class="ctr-group">
+                  <Show when={groups().length > 1}>
+                    <h4 class="ctr-group-head plain">{g().title}</h4>
+                  </Show>
+                  <div class="upd-rows">
+                    <For each={g().list} keyed={(x) => x.id}>
+                      {(x) => (
+                        <div
+                          data-row
+                          tabindex="0"
+                          role="group"
+                          aria-label={`${nameOf(x())}, ${rowText(x())}`}
+                          class={["ctr-row", { selected: selected() === x().id }]}
+                          onClick={() => setSelected(selected() === x().id ? null : x().id)}
+                          onContextMenu={(e) => openMenu(e, actions(x()))}
+                        >
+                          <span class={["ctr-dot", tone(x())]} />
+                          <span class="ctr-name">
+                            <strong>{nameOf(x())}</strong>
+                            <span class="svc-desc">{scheduleText(x()) || "—"}</span>
+                          </span>
+                          <Show when={x().user !== data()?.me}>
+                            <span class="badge">{x().user}</span>
+                          </Show>
+                          <span class="ctr-status muted">{rowText(x())}</span>
+                          <span class="ctr-acts" onClick={(e) => e.stopPropagation()}>
+                            <Show when={x().kind !== "cron"}>
+                              <Show
+                                when={x().running}
+                                fallback={
+                                  <button class="icon-btn" title={t("tasks.runNow")} disabled={busy()} onClick={() => run(x())}>
+                                    <IconPlay size={13} />
+                                  </button>
+                                }
+                              >
+                                <button class="icon-btn" title={t("tasks.stop")} disabled={busy()} onClick={() => stop(x())}>
+                                  <IconStop size={13} />
+                                </button>
+                              </Show>
+                            </Show>
+                            <button class="icon-btn" title={t("users.more")} onClick={(e) => openMenu(e, actions(x()))}>
+                              ⋯
+                            </button>
+                          </span>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </section>
+              )}
+            </For>
+          </div>
+          <Show when={task()}>
+            {(x) => (
+              <SidePane widthKey="tasks.paneWidth" class="svc-pane" label={nameOf(x())}>
+                <header class="ctr-pane-head">
+                  <span class={["ctr-dot", tone(x())]} />
+                  <div class="ctr-pane-title">
+                    <h3>{nameOf(x())}</h3>
+                    <p class="muted">{[x().running ? t("tasks.running") : failed(x()) ? t("services.failed") : x().result ? resultText(x()) : "", scheduleText(x())].filter(Boolean).join(" · ")}</p>
+                  </div>
+                  <button class="icon-btn" title={t("common.close")} onClick={() => setSelected(null)}>
+                    ✕
+                  </button>
+                </header>
+                <div class="ctr-pane-acts">
+                  <Show when={x().kind !== "cron"}>
+                    <Show
+                      when={x().running}
+                      fallback={<button class="btn btn-small" disabled={busy()} onClick={() => run(x())}>{t("tasks.runNow")}</button>}
+                    >
+                      <button class="btn btn-small" disabled={busy()} onClick={() => stop(x())}>{t("tasks.stop")}</button>
+                    </Show>
+                  </Show>
+                  <Show when={editable(x())}>
+                    <button class="btn btn-small" disabled={busy()} onClick={() => setSheet({ task: x() })}>{t("tasks.edit")}</button>
+                    <button class="btn btn-small ctr-remove" disabled={busy()} onClick={() => remove(x())}>{t("tasks.delete")}</button>
+                  </Show>
+                  <Show when={x().canToggle}>
+                    <label class="boot-toggle svc-boot">
+                      <span>{t("tasks.on")}</span>
+                      <Switch on={x().enabled} disabled={busy()} label={t("tasks.on")} onChange={() => toggle(x())} />
+                    </label>
                   </Show>
                 </div>
-              </Show>
-            </>
-          }
-        >
-          {(x) => (
-            <>
-              <Toolbar title={nameOf(x())} subtitle={scheduleText(x())}>
-                <Show when={x().running || x().result}>
-                  <span class={["pill", tone(x())]}>
-                    <span class={["dot", tone(x())]} />
-                    {x().running ? t("tasks.running") : failed(x()) ? t("services.failed") : resultText(x())}
-                  </span>
+                <Show when={failed(x())}>
+                  <div class="banner banner-err">
+                    <IconWarning size={15} />
+                    <span>{t("tasks.failedText", { reason: resultText(x()) })}</span>
+                  </div>
                 </Show>
-                <Show when={x().kind !== "cron"}>
-                  <Show
-                    when={x().running}
-                    fallback={
-                      <button class="btn btn-primary" disabled={busy()} onClick={() => run(x())}>
-                        <IconPlay size={13} /> {t("tasks.runNow")}
-                      </button>
-                    }
-                  >
-                    <button class="btn" disabled={busy()} onClick={() => stop(x())}>
-                      <IconStop size={12} /> {t("tasks.stop")}
-                    </button>
-                  </Show>
+                <Show when={x().script && data()?.systemd}>
+                  <div class="banner">
+                    <span>{t("tasks.convertText")}</span>
+                    <button class="btn btn-small" disabled={busy()} onClick={() => setSheet({ task: x(), convert: true })}>{t("tasks.convert")}</button>
+                  </div>
                 </Show>
-              </Toolbar>
-
-              <div class="svc-actions">
-                <Show when={editable(x())}>
-                  <button class="btn btn-small" disabled={busy()} onClick={() => setSheet({ task: x() })}>{t("tasks.edit")}</button>
-                  <button class="btn btn-small" disabled={busy()} onClick={() => remove(x())}>{t("tasks.delete")}</button>
-                </Show>
-                <span class="toolbar-spacer" />
-                <Show when={x().canToggle}>
-                  <label class="boot-toggle">
-                    <span>{t("tasks.on")}</span>
-                    <Switch on={x().enabled} disabled={busy()} label={t("tasks.on")} onChange={() => toggle(x())} />
-                  </label>
-                </Show>
-              </div>
-
-              <Show when={failed(x())}>
-                <div class="banner banner-err">
-                  <IconWarning size={15} />
-                  <span>{t("tasks.failedText", { reason: resultText(x()) })}</span>
-                </div>
-              </Show>
-              <Show when={x().script && data()?.systemd}>
-                <div class="banner">
-                  <span>{t("tasks.convertText")}</span>
-                  <button class="btn btn-small" disabled={busy()} onClick={() => setSheet({ task: x(), convert: true })}>{t("tasks.convert")}</button>
-                </div>
-              </Show>
-
-              <div class="svc-overview">
-                <dl class="kv">
-                  <dt>{t("tasks.schedule")}</dt>
-                  <dd class="task-lines">{x().schedule ? describe(x().schedule!) : x().timers?.split("\n").map(describeTimer).join("\n") || "—"}
-                    <Show when={otherZone(zone())}>{(z) => <span class="muted"> · {t("tasks.serverTime", { zone: z() })}</span>}</Show>
-                  </dd>
-                  <Show when={x().enabled && x().next}>
-                    <dt>{t("tasks.next")}</dt>
-                    <dd>{runAt(x().next!, zone())}</dd>
-                  </Show>
-                  <Show when={x().last}>
-                    <dt>{t("tasks.last")}</dt>
-                    <dd>
-                      {runAt(x().last!, zone())}
-                      <Show when={x().finished}>
-                        <span class="muted"> · {took(x().finished! - x().last!)}</span>
-                      </Show>
-                    </dd>
-                  </Show>
-                  <dt>{t("services.runsAs")}</dt>
-                  <dd>{x().user}</dd>
-                  <Show when={x().crontab || x().file}>
-                    <dt>{t("tasks.where")}</dt>
-                    <dd>{x().crontab ? t("tasks.crontabOf", { user: x().crontab! }) : x().file}</dd>
-                  </Show>
-                  <dt>{t("tasks.command")}</dt>
-                  <dd class="task-lines mono">{x().command || "—"}</dd>
-                </dl>
                 <Show when={x().unit}>
+                  <div class="ctr-pane-tabs">
+                    <div class="segmented segmented-text">
+                      <button class={{ on: tab() === "logs" }} aria-pressed={tab() === "logs" ? "true" : "false"} onClick={() => setTab("logs")}>{t("apps.logs.name")}</button>
+                      <button class={{ on: tab() === "details" }} aria-pressed={tab() === "details" ? "true" : "false"} onClick={() => setTab("details")}>{t("ctr.details")}</button>
+                    </div>
+                  </div>
+                </Show>
+                <Show
+                  when={tab() === "logs" && x().unit}
+                  fallback={
+                    <div class="ctr-details">
+                      <section>
+                        <div class="ctr-kv">
+                          <span class="muted">{t("tasks.schedule")}</span>
+                          <span class="task-lines">
+                            {x().schedule ? describe(x().schedule!) : x().timers?.split("\n").map(describeTimer).join("\n") || "—"}
+                            <Show when={otherZone(zone())}>{(z) => <span class="muted"> · {t("tasks.serverTime", { zone: z() })}</span>}</Show>
+                          </span>
+                        </div>
+                        <Show when={x().enabled && x().next}>
+                          <div class="ctr-kv">
+                            <span class="muted">{t("tasks.next")}</span>
+                            <span>{runAt(x().next!, zone())}</span>
+                          </div>
+                        </Show>
+                        <Show when={x().last}>
+                          <div class="ctr-kv">
+                            <span class="muted">{t("tasks.last")}</span>
+                            <span>
+                              {runAt(x().last!, zone())}
+                              <Show when={x().finished}>
+                                <span class="muted"> · {took(x().finished! - x().last!)}</span>
+                              </Show>
+                            </span>
+                          </div>
+                        </Show>
+                        <div class="ctr-kv">
+                          <span class="muted">{t("services.runsAs")}</span>
+                          <span>{x().user}</span>
+                        </div>
+                        <Show when={x().crontab || x().file}>
+                          <div class="ctr-kv">
+                            <span class="muted">{t("tasks.where")}</span>
+                            <span>{x().crontab ? t("tasks.crontabOf", { user: x().crontab! }) : x().file}</span>
+                          </div>
+                        </Show>
+                        <div class="ctr-kv">
+                          <span class="muted">{t("tasks.command")}</span>
+                          <code class="task-lines">{x().command || "—"}</code>
+                        </div>
+                      </section>
+                    </div>
+                  }
+                >
                   <div class="svc-log">
-                    <div class="svc-log-title">{t("services.log")}</div>
                     <For each={[x().unit!]} keyed={(n) => n}>
                       {(n) => <JournalView unit={n()} compact lines={150} />}
                     </For>
                   </div>
                 </Show>
-              </div>
-            </>
-          )}
-        </Show>
+              </SidePane>
+            )}
+          </Show>
+        </div>
       </section>
 
       <Show when={sheet()}>

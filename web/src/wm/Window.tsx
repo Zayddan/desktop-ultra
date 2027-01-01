@@ -74,7 +74,7 @@ export function WindowControls(props: { win: WinState }) {
 }
 
 /** apps that start on their list on a phone: nothing to see before picking */
-const LIST_FIRST = new Set(["services", "tasks", "settings"]);
+const LIST_FIRST = new Set(["settings"]);
 
 export default function Window(props: { win: WinState }) {
   const app = () => apps[props.win.app];
@@ -236,7 +236,7 @@ export default function Window(props: { win: WinState }) {
       </Show>
       <div
         class="window-body"
-        onClick={(e) => (e.target as HTMLElement).closest(".sidebar") && (e.target as HTMLElement).closest(".side-item, .svc-row, .sidebar-foot .btn") && setSide(false)}
+        onClick={(e) => (e.target as HTMLElement).closest(".sidebar") && (e.target as HTMLElement).closest(".side-item, .sidebar-foot .btn") && setSide(false)}
       >
         <Switch>
           <Match when={props.win.app === "files"}>

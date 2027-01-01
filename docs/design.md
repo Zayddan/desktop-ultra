@@ -22,8 +22,8 @@ Every window has one of four chromes, set in `apps/registry.tsx`:
 
 | Chrome | For | What it looks like |
 |---|---|---|
-| `sidebar` | apps with sections or a list to pick from: Files, Settings, Services, Logs, Users & Groups, Network, Apps, Containers | a barely see-through sidebar on the full height, with the app's icon and name on top; the content has a toolbar naming the current view |
-| `toolbar` | apps with a single view: Activity, Disks, Software Update, Packages | the app's toolbar is the title bar: its icon, its name, then its tools |
+| `sidebar` | apps with sections or a list to pick from: Files, Settings, Services, Logs, Users & Groups, Network, Apps, Packages, Containers | a barely see-through sidebar on the full height, with the app's icon and name on top; the content has a toolbar naming the current view |
+| `toolbar` | apps with a single view: Activity, Disks, Software Update | the app's toolbar is the title bar: its icon, its name, then its tools |
 | `standard` | windows about a document (Text Editor, Preview, Code), apps you install, About | a title bar naming the document |
 | `dark` | Terminal | a dark title bar |
 
@@ -44,6 +44,10 @@ buttons float at its right end. Use the parts in `ui/frame.tsx`:
   </section>
 </div>
 ```
+
+The details of the selected row go in a `SidePane` (`ui/sidepane.tsx`) at the
+right of the list, as in Containers, Services, Scheduled Tasks, Users & Groups
+and Activity. Sidebars and side panes can be resized: that comes with the parts.
 
 A `toolbar` window starts with `<Toolbar app="myapp">…</Toolbar>`.
 

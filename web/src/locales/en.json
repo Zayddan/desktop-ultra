@@ -126,6 +126,7 @@
     "linkFailed": "{error}. Run desktop-ultra login again."
   },
   "common": {
+    "resize": "Resize",
     "remove": "Remove",
     "cancel": "Cancel",
     "ok": "OK",
@@ -1264,8 +1265,14 @@
     "byYou": "Installed by You",
     "all": "All Installed",
     "byYouTitle": "Installed on purpose, not as a dependency of another package",
-    "find": "Find packages by name",
-    "findShort": "Find packages",
+    "onServer": "On This Server",
+    "repositories": "Repositories",
+    "findShort": "Find Packages",
+    "filter": "Search installed",
+    "byName": "Package name",
+    "byNameOrText": "Name or description",
+    "findHint": "Type the name of a package to install, for example “htop”.",
+    "findInstead": "Find “{query}” to Install",
     "noManager": "This server uses neither apt nor dnf: packages can't be managed here yet.",
     "noInstalledMatch": "No installed package matches.",
     "none": "No package.",
@@ -1473,8 +1480,15 @@
     "peak": "peak {value} at {time}",
     "average": "average",
     "historyOf": "{name} history",
-    "endProcess": "End Process",
-    "keptSince": "Kept since {time}"
+    "keptSince": "Kept since {time}",
+    "launchedBy": "Launched By",
+    "launched": "Launched",
+    "container": "Container",
+    "program": "Program",
+    "ended": "ended",
+    "showParent": "Show Parent Process",
+    "openInServices": "Open in Services",
+    "openInContainers": "Open in Containers"
   },
   "logs": {
     "sshUnreadable": "SSH sign-ins can't be read: {error}",
@@ -1670,7 +1684,7 @@
     "showAll": "Show all programs"
   },
   "services": {
-    "newShort": "New Service…",
+    "log": "Log",
     "stopText": "Anything depending on this service may stop working.",
     "maskText": "A masked service cannot be started at all, not even by other services.",
     "start": "Start",
@@ -1681,7 +1695,6 @@
     "activeList": "Active Services",
     "failedList": "Failed Services",
     "allList": "All Services",
-    "overview": "Overview",
     "unitFile": "Unit File",
     "service": "Service",
     "reload": "Reload",
@@ -1703,17 +1716,15 @@
     "failed": "Failed",
     "all": "All",
     "noMatch": "No matching services",
-    "selectHint": "Select a service to see its status and logs.",
+    "noFailed": "No failed service.",
     "running": "Running",
     "stoppedState": "Stopped",
     "starting": "Starting…",
     "stopping": "Stopping…",
     "restarting": "Restarting…",
     "startAtBoot": "Start at boot",
-    "adminNote": "Starting, stopping and boot settings ask for administrative access.",
     "status": "Status",
     "atBootRow": "At boot",
-    "log": "Log",
     "agoS": "{n} s ago",
     "agoM": "{n} min ago",
     "agoHm": "{h} h {m} min ago",
@@ -1817,7 +1828,18 @@
     "activeState": "Active"
   },
   "users": {
-    "disabledPill": "Disabled",
+    "systemUsers": "System Users",
+    "systemGroups": "System Groups",
+    "userCount": {
+      "one": "{count} user",
+      "other": "{count} users"
+    },
+    "groupCount": {
+      "one": "{count} group",
+      "other": "{count} groups"
+    },
+    "noUser": "No user found.",
+    "noGroup": "No group found.",
     "addGroup": "Add to group",
     "unadminTitle": "Remove administrator rights from {name}?",
     "unadminText": "{name} will no longer be able to use sudo or administrative access.",
@@ -1860,7 +1882,6 @@
     "newGroupEllipsis": "New Group…",
     "users": "Users",
     "groups": "Groups",
-    "showSystem": "Show System Accounts",
     "removeAdmin": "Remove Administrator Rights…",
     "makeAdminEllipsis": "Make Administrator…",
     "disableEllipsis": "Disable…",
@@ -1873,9 +1894,7 @@
     "newUser": "New User",
     "newGroup": "New Group",
     "noMembers": "No members",
-    "selectUser": "Select a user.",
     "more": "More",
-    "adminNote": "Changes ask for administrative access.",
     "administrator": "Administrator",
     "uid": "User ID",
     "primaryGroup": "Primary group",
@@ -1884,7 +1903,6 @@
     "password": "Password",
     "unlockToSee": "Unlock administrative access to see it",
     "addToGroup": "Add to group…",
-    "selectGroup": "Select a group.",
     "isPrimary": "It is the primary group of a user",
     "adminsText": "Members of this group are administrators: they can run any command as root with sudo.",
     "members": "Members",
@@ -1911,7 +1929,6 @@
     "deleteText": "The account is removed. Its running processes must be stopped first.",
     "alsoHome": "Also delete the home folder",
     "deleteHome": "Delete the home folder",
-    "systemAccounts": "System accounts",
     "adminBadge": "admin",
     "disabledBadge": "disabled",
     "systemAccount": "system account",
@@ -2378,6 +2395,12 @@
     "yearly": "Every year on {month} {day} at {at}"
   },
   "tasks": {
+    "failed": "Failed",
+    "noFailed": "No task failed on its last run.",
+    "count": {
+      "one": "{count} task",
+      "other": "{count} tasks"
+    },
     "task": "Task",
     "tasks": "Tasks",
     "timers": "Timers",
@@ -2386,7 +2409,6 @@
     "system": "System",
     "search": "Search tasks",
     "noMatch": "No matching tasks",
-    "selectHint": "Select a task to see how it went.",
     "empty": "No scheduled tasks yet.",
     "showAll": "Show Every Account…",
     "new": "New Task…",

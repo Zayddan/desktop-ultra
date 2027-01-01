@@ -223,6 +223,8 @@ const (
 // worker started next inherits all of it. When the worker ends, the PAM
 // session is closed.
 func SessionMain() {
+	// started through /proc/self/exe, which ps and Activity would show as "exe"
+	os.WriteFile("/proc/self/comm", []byte("desktop-ultra"), 0)
 	log.SetPrefix("[session] ")
 	log.SetFlags(0)
 	ready := os.NewFile(4, "ready")

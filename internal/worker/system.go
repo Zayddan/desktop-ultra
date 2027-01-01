@@ -127,6 +127,27 @@ func (h *handler) processes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, snap)
 }
 
+// process: GET /api/sys/processes/{pid} -> what it is, what started it and
+// what it started.
+func (h *handler) process(w http.ResponseWriter, r *http.Request) {
+	pid, err := strconv.Atoi(r.PathValue("pid"))
+	if err != nil {
+		writeErr(w, badRequest("invalid pid"))
+		return
+	}
+	snap, err := h.sampler.Sample()
+	if err != nil {
+		sysErr(w, httpError{status: http.StatusNotImplemented, msg: err.Error()})
+		return
+	}
+	d, ok := sysmgr.DetailsOf(snap.Processes, pid)
+	if !ok {
+		writeErr(w, httpError{status: http.StatusNotFound, msg: "no such process"})
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
+}
+
 func filterProcs(ps []sysmgr.Process, mine bool) []sysmgr.Process {
 	if !mine {
 		return ps

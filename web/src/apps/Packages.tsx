@@ -2,27 +2,34 @@
 // packages in the repositories, installing and removing them. Before any
 // change, the package manager says what it would do (dependencies installed
 // or removed along), and that's shown for confirmation.
-import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 import { api, formatSize, type Package, type PackagePlan } from "../api";
 import { withAdmin } from "../admin";
 import { jobRunning, onJobDone, startPackageJob } from "../packages";
 import JobCard from "../ui/jobcard";
 import { errText, Sheet } from "../ui/form";
-import { IconSearch, IconWarning } from "../ui/icons";
+import { IconBox, IconSearch, IconUser, IconWarning } from "../ui/icons";
 import { toastError } from "../ui/overlays";
-import { Toolbar } from "../ui/frame";
-import type { WinState } from "../wm/store";
+import { Sidebar, SideItem, SideTitle, Toolbar } from "../ui/frame";
+import { SearchField } from "../ui/searchfield";
+import { provideState, type WinState } from "../wm/store";
 import { editMenu, useMenus } from "../wm/menus";
 import { t } from "../i18n";
 
 const SHOWN = 300; // rows drawn at once: refine the search for the rest
+
+type View = "manual" | "all" | "find";
 
 type Pending = { action: "install" | "remove"; pkg: Package; plan: PackagePlan };
 
 export default function Packages(props: { win: WinState }) {
   const [installed, setInstalled] = createSignal<Package[]>([]);
   const [manager, setManager] = createSignal<string | null>(null);
-  const [filter, setFilter] = createSignal<"manual" | "all">("manual");
+  const asked = untrack(() => props.win.props);
+  const [view, setView] = createSignal<View>(asked.query ? "find" : asked.view === "all" || asked.view === "find" ? asked.view : "manual");
+  /** narrows the installed packages */
+  const [filter, setFilter] = createSignal("");
+  /** looks in the repositories */
   const [query, setQuery] = createSignal("");
   const [results, setResults] = createSignal<Package[] | null>(null);
   const [searching, setSearching] = createSignal(false);
@@ -34,7 +41,7 @@ export default function Packages(props: { win: WinState }) {
   async function loadInstalled() {
     try {
       const d = await api.installedPackages();
-      setInstalled(d.packages);
+      setInstalled(d.packages ?? []);
       setManager(d.manager);
       setError("");
     } catch (e) {
@@ -64,7 +71,7 @@ export default function Packages(props: { win: WinState }) {
     try {
       const d = await api.searchPackages(q.trim());
       if (seq !== searchSeq) return;
-      setResults(d.packages);
+      setResults(d.packages ?? []);
       setSearchError("");
     } catch (e) {
       if (seq === searchSeq) {
@@ -76,12 +83,35 @@ export default function Packages(props: { win: WinState }) {
     }
   }
 
+  const byYou = createMemo(() => installed().filter((p) => p.manual));
   const shownInstalled = createMemo(() => {
-    const list = filter() === "manual" ? installed().filter((p) => p.manual) : installed();
-    const q = query().trim().toLowerCase();
+    const list = view() === "manual" ? byYou() : installed();
+    const q = filter().trim().toLowerCase();
     return q ? list.filter((p) => p.name.toLowerCase().includes(q) || p.summary.toLowerCase().includes(q)) : list;
   });
-  const listed = () => (results() ?? shownInstalled());
+  const listed = () => (view() === "find" ? (results() ?? []) : shownInstalled());
+
+  let searchEl: HTMLInputElement | undefined;
+  function open(v: View) {
+    setView(v);
+    if (v === "find") requestAnimationFrame(() => searchEl?.focus());
+  }
+  function find(q: string) {
+    onQuery(q);
+    open("find");
+  }
+
+  createEffect(
+    () => props.win.id,
+    (id) => provideState(id, () => ({ view: view(), query: view() === "find" ? query() : "" }))
+  );
+  // asked to look for something (Containers: "docker"), maybe while already open
+  createEffect(
+    () => ({ q: props.win.props.query as string | undefined, asked: props.win.asked }),
+    ({ q }) => {
+      if (q) find(q);
+    }
+  );
 
   async function ask(action: "install" | "remove", pkg: Package) {
     setPlanning(pkg.name);
@@ -104,9 +134,6 @@ export default function Packages(props: { win: WinState }) {
 
   onSettled(() => {
     loadInstalled();
-    // opened to look for something (Containers: "docker")
-    const q = untrack(() => props.win.props.query);
-    if (typeof q === "string" && q) onQuery(q);
     return onJobDone((j) => {
       if (j.kind === "refresh") return;
       loadInstalled();
@@ -114,14 +141,14 @@ export default function Packages(props: { win: WinState }) {
     });
   });
 
-  let searchEl: HTMLInputElement | undefined;
   useMenus(() => props.win, () => [
     editMenu(() => searchEl?.focus()),
     {
       label: t("menus.view"),
       items: () => [
-        { label: t("packages.byYou"), checked: results() === null && filter() === "manual", action: () => (onQuery(""), setFilter("manual")) },
-        { label: t("packages.all"), checked: results() === null && filter() === "all", action: () => (onQuery(""), setFilter("all")) },
+        { label: t("packages.byYou"), checked: view() === "manual", action: () => open("manual") },
+        { label: t("packages.all"), checked: view() === "all", action: () => open("all") },
+        { label: t("packages.findShort"), checked: view() === "find", action: () => open("find") },
         "separator",
         { label: t("files.refresh"), action: loadInstalled },
       ],
@@ -130,111 +157,112 @@ export default function Packages(props: { win: WinState }) {
 
   return (
     <div class="pkgs">
-      <Toolbar
-        app="packages"
-        subtitle={
-          searching()
-            ? t("files.searching")
-            : results()
-              ? t(results()!.length >= 200 ? "packages.foundMany" : "packages.found", { count: results()!.length })
-              : t("packages.count", { count: shownInstalled().length })
-        }
-      >
-        <Show when={results() === null}>
-          <div class="segmented segmented-text">
-            <button class={{ on: filter() === "manual" }} aria-pressed={filter() === "manual" ? "true" : "false"} onClick={() => setFilter("manual")} title={t("packages.byYouTitle")}>
-              {t("packages.byYou")}
-            </button>
-            <button class={{ on: filter() === "all" }} aria-pressed={filter() === "all" ? "true" : "false"} onClick={() => setFilter("all")}>
-              {t("packages.all")}
-            </button>
+      <Sidebar app="packages">
+        <SideTitle>{t("packages.onServer")}</SideTitle>
+        <SideItem icon={<IconUser size={16} />} label={t("packages.byYou")} title={t("packages.byYouTitle")} count={byYou().length || undefined} current={view() === "manual"} onClick={() => open("manual")} />
+        <SideItem icon={<IconBox size={16} />} label={t("packages.all")} count={installed().length || undefined} current={view() === "all"} onClick={() => open("all")} />
+        <SideTitle>{t("packages.repositories")}</SideTitle>
+        <SideItem icon={<IconSearch size={16} />} label={t("packages.findShort")} current={view() === "find"} onClick={() => open("find")} />
+      </Sidebar>
+      <section class="app-main">
+        <Show
+          when={view() === "find"}
+          fallback={
+            <Toolbar title={view() === "manual" ? t("packages.byYou") : t("packages.all")} subtitle={manager() === null ? t("common.loading") : t("packages.count", { count: shownInstalled().length })}>
+              <SearchField ref={(el) => (searchEl = el)} value={filter()} onInput={setFilter} placeholder={t("packages.filter")} />
+            </Toolbar>
+          }
+        >
+          <Toolbar
+            title={t("packages.findShort")}
+            subtitle={searching() ? t("files.searching") : results() ? t(results()!.length >= 200 ? "packages.foundMany" : "packages.found", { count: results()!.length }) : undefined}
+          >
+            <SearchField ref={(el) => (searchEl = el)} value={query()} onInput={onQuery} placeholder={manager() === "dnf" ? t("packages.byName") : t("packages.byNameOrText")} />
+          </Toolbar>
+        </Show>
+
+        <div class="pkgs-job">
+          <JobCard />
+        </div>
+
+        <Show when={(view() === "find" && searchError()) || (error() && manager() !== "")}>
+          <div class="banner banner-err">
+            <IconWarning size={16} />
+            <span>{(view() === "find" && searchError()) || error()}</span>
           </div>
         </Show>
-        <label class="search-field" data-no-drag>
-          <IconSearch size={13} />
-          <input
-            ref={searchEl}
-            data-bwignore="true"
-            data-1p-ignore="true"
-            data-lpignore="true"
-            placeholder={manager() === "dnf" ? t("packages.find") : t("packages.findShort")}
-            value={query()}
-            onInput={(e) => onQuery(e.currentTarget.value)}
-            onKeyDown={(e) => e.key === "Escape" && onQuery("")}
-            spellcheck={false}
-          />
-        </label>
-      </Toolbar>
 
-      <div class="pkgs-job">
-        <JobCard />
-      </div>
-
-      <Show when={searchError() || (error() && manager() !== "")}>
-        <div class="banner banner-err">
-          <IconWarning size={16} />
-          <span>{searchError() || error()}</span>
-        </div>
-      </Show>
-
-      <div class="pkgs-list">
-        <Show
-          when={manager() !== ""}
-          fallback={<div class="placeholder">{t("packages.noManager")}</div>}
-        >
-          <Show when={manager() !== null} fallback={<div class="placeholder">{t("common.loading")}</div>}>
-            <Show
-              when={listed().length}
-              fallback={
-                <div class="placeholder">
-                  {searching() ? t("files.searching") : results() ? t("packages.noMatch", { query: query().trim() }) : query() ? t("packages.noInstalledMatch") : t("packages.none")}
-                </div>
-              }
-            >
-              <div class="upd-rows">
-                <For each={listed().slice(0, SHOWN)} keyed={(p) => `${p.name}.${p.arch ?? ""}`}>
-                  {(p) => (
-                    <div class="upd-row pkg-row">
-                      <span class="upd-pkg">
-                        <span class="upd-name">
-                          {p().name}
-                          <Show when={results() && p().installed}>
-                            <span class="badge pkg-installed">{t("packages.installed")}</span>
+        <div class="pkgs-list">
+          <Show
+            when={manager() !== ""}
+            fallback={<div class="placeholder">{t("packages.noManager")}</div>}
+          >
+            <Show when={manager() !== null} fallback={<div class="placeholder">{t("common.loading")}</div>}>
+              <Show
+                when={listed().length}
+                fallback={
+                  <Show
+                    when={view() === "find"}
+                    fallback={
+                      <div class="placeholder pkgs-empty">
+                        <span>{filter() ? t("packages.noInstalledMatch") : t("packages.none")}</span>
+                        <Show when={filter().trim().length >= 2}>
+                          <button class="btn" onClick={() => find(filter())}>
+                            {t("packages.findInstead", { query: filter().trim() })}
+                          </button>
+                        </Show>
+                      </div>
+                    }
+                  >
+                    <div class="placeholder">{searching() ? t("files.searching") : results() ? t("packages.noMatch", { query: query().trim() }) : t("packages.findHint")}</div>
+                  </Show>
+                }
+              >
+                <div class="upd-rows">
+                  <For each={listed().slice(0, SHOWN)} keyed={(p) => `${p.name}.${p.arch ?? ""}`}>
+                    {(p) => (
+                      <div class="upd-row pkg-row">
+                        <span class="upd-pkg">
+                          <span class="upd-name">
+                            {p().name}
+                            <Show when={view() === "find" && p().installed}>
+                              <span class="badge pkg-installed">{t("packages.installed")}</span>
+                            </Show>
+                          </span>
+                          <span class="upd-sum muted">{p().summary}</span>
+                        </span>
+                        <span class="pkg-meta muted">
+                          <span class="pkg-ver" title={p().arch ? `${p().version} (${p().arch})` : p().version}>
+                            {p().version}
+                          </span>
+                          <Show when={p().size}>
+                            <span>{formatSize(p().size!)}</span>
                           </Show>
                         </span>
-                        <span class="upd-sum muted">{p().summary}</span>
-                      </span>
-                      <span class="pkg-meta muted">
-                        <span class="pkg-ver" title={p().arch ? `${p().version} (${p().arch})` : p().version}>
-                          {p().version}
-                        </span>
-                        <Show when={p().size}>
-                          <span>{formatSize(p().size!)}</span>
-                        </Show>
-                      </span>
-                      <Show
-                        when={p().installed}
-                        fallback={
-                          <button class="btn btn-small btn-primary pkg-act" disabled={jobRunning() || !!planning()} onClick={() => ask("install", p())}>
-                            {planning() === p().name ? t("admin.checking") : t("packages.install")}
+                        <Show
+                          when={p().installed}
+                          fallback={
+                            <button class="btn btn-small pkg-act" disabled={jobRunning() || !!planning()} onClick={() => ask("install", p())}>
+                              {planning() === p().name ? t("admin.checking") : t("packages.install")}
+                            </button>
+                          }
+                        >
+                          <button class="btn btn-small pkg-act" disabled={jobRunning() || !!planning()} onClick={() => ask("remove", p())}>
+                            {planning() === p().name ? t("admin.checking") : t("common.remove")}
                           </button>
-                        }
-                      >
-                        <button class="btn btn-small pkg-act" disabled={jobRunning() || !!planning()} onClick={() => ask("remove", p())}>
-                          {planning() === p().name ? t("admin.checking") : t("common.remove")}
-                        </button>
-                      </Show>
-                    </div>
-                  )}
-                </For>
-              </div>
-              <Show when={listed().length > SHOWN}>
-                <p class="muted pkgs-more">{t("packages.moreResults", { n: listed().length - SHOWN })}</p>
+                        </Show>
+                      </div>
+                    )}
+                  </For>
+                </div>
+                <Show when={listed().length > SHOWN}>
+                  <p class="muted pkgs-more">{t("packages.moreResults", { n: listed().length - SHOWN })}</p>
+                </Show>
               </Show>
             </Show>
           </Show>
-        </Show>
-      </div>
+        </div>
+      </section>
 
       <Show when={pending()}>
         {(p) => (
