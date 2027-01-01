@@ -185,14 +185,20 @@ func readProc(pid int, btime int64, page uint64) (Process, uint64, bool) {
 			}
 		}
 	}
-	if b, err := os.ReadFile(base + "/cmdline"); err == nil && len(b) > 0 {
-		cmd := strings.TrimSpace(strings.ReplaceAll(string(bytes.TrimRight(b, "\x00")), "\x00", " "))
-		if len(cmd) > 400 {
-			cmd = cmd[:400] + "…"
-		}
-		p.Command = cmd
-	}
+	p.Command = commandLine(pid, 400)
 	return p, utime + stime, true
+}
+
+func commandLine(pid, limit int) string {
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	if err != nil {
+		return ""
+	}
+	cmd := strings.TrimSpace(strings.ReplaceAll(string(bytes.TrimRight(b, "\x00")), "\x00", " "))
+	if len(cmd) > limit {
+		cmd = cmd[:limit] + "…"
+	}
+	return cmd
 }
 
 func bootTime() int64 {

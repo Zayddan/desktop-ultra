@@ -1,5 +1,5 @@
-import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import { api, formatMemory, formatSize, type HistoryRange, type HistorySpan, type Process, type ProcSnapshot, type Temps } from "../api";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { api, ApiError, formatDate, formatMemory, formatSize, type HistoryRange, type HistorySpan, type Process, type ProcessDetails, type ProcSnapshot, type Temps } from "../api";
 import { withAdmin } from "../admin";
 import { session, uiPrefs } from "../state";
 import AreaChart, { type Point } from "../ui/chart";
@@ -7,6 +7,8 @@ import TimeChart, { niceMax, type Series } from "../ui/timechart";
 import { IconSearch, IconStop } from "../ui/icons";
 import { menuOfSelected } from "../ui/focus";
 import { confirmAction, openMenu, openMenuAt, toast, toastError } from "../ui/overlays";
+import { SidePane } from "../ui/sidepane";
+import { launch } from "./registry";
 import type { WinState } from "../wm/store";
 import { Toolbar } from "../ui/frame";
 import { editMenu, useMenus } from "../wm/menus";
@@ -43,6 +45,8 @@ export default function Activity(props: { win: WinState }) {
   const [query, setQuery] = createSignal("");
   const [sort, setSort] = createSignal<{ key: SortKey; desc: boolean }>({ key: "cpu", desc: true });
   const [selected, setSelected] = createSignal<number | null>(null);
+  const [details, setDetails] = createSignal<ProcessDetails | null>(null);
+  const [ended, setEnded] = createSignal(false);
   const [error, setError] = createSignal("");
   let inflight = false;
   const [span, setSpan] = createSignal<Span>("live");
@@ -105,6 +109,25 @@ export default function Activity(props: { win: WinState }) {
     }
   }
 
+  async function loadDetails(pid: number) {
+    try {
+      const d = await api.process(pid);
+      if (selected() !== pid) return;
+      const before = details()?.process;
+      // another process can get the number of one that ended
+      if (before?.pid === pid && Math.abs(before.start - d.process.start) > 5) setEnded(true);
+      else setDetails(d);
+    } catch (e) {
+      if (selected() === pid && e instanceof ApiError && e.status === 404) setEnded(true);
+    }
+  }
+
+  createEffect(selected, (pid) => {
+    setEnded(false);
+    setDetails(null);
+    if (pid !== null) loadDetails(pid);
+  });
+
   onSettled(() => {
     sample(all());
     loadTemps();
@@ -112,7 +135,10 @@ export default function Activity(props: { win: WinState }) {
       if (!props.win.minimized && span() === "live") loadTemps();
     }, 5000);
     const t = setInterval(() => {
-      if (!props.win.minimized) sample(all());
+      if (props.win.minimized) return;
+      sample(all());
+      const pid = selected();
+      if (pid !== null && !ended()) loadDetails(pid);
     }, PERIOD);
     // the server adds a point every minute
     const h = setInterval(() => {
@@ -163,21 +189,37 @@ export default function Activity(props: { win: WinState }) {
       const ok = await withAdmin(() => api.signal(p.pid, signal).then(() => true));
       if (ok) {
         toast(`${verb}: ${p.name} (${p.pid})`);
-        setTimeout(() => sample(all()), 400);
+        setTimeout(() => {
+          sample(all());
+          if (selected() === p.pid) loadDetails(p.pid);
+        }, 400);
       }
     } catch (e) {
       toastError(e);
     }
   }
 
+  /** selects a process that the list may not show now */
+  function show(pid: number) {
+    setSelected(pid);
+    if (rows().some((p) => p.pid === pid)) {
+      document.getElementById(procId({ pid }))?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    setQuery("");
+    if (!snap()?.processes.some((p) => p.pid === pid)) showMine(false);
+  }
+
   function rowMenu(e: MouseEvent, p: Process) {
-    setSelected(p.pid);
+    show(p.pid);
     openMenu(e, [
       { header: `${p.name} — PID ${p.pid}` },
       { label: t("activity.quit"), action: () => send(p, "TERM") },
       { label: t("activity.forceQuit"), danger: true, action: () => send(p, "KILL") },
       "separator",
       p.state === "T" ? { label: t("activity.resume"), action: () => send(p, "CONT") } : { label: t("activity.suspend"), action: () => send(p, "STOP") },
+      "separator",
+      { label: t("activity.showParent"), disabled: !p.ppid, action: () => show(p.ppid) },
     ]);
   }
 
@@ -216,6 +258,8 @@ export default function Activity(props: { win: WinState }) {
           p?.state === "T"
             ? { label: t("activity.resumeProcess"), action: () => send(p, "CONT") }
             : { label: t("activity.suspendProcess"), disabled: !p, action: () => p && send(p, "STOP") },
+          "separator",
+          { label: t("activity.showParent"), disabled: !p?.ppid, action: () => p && show(p.ppid) },
         ],
       },
     ];
@@ -330,7 +374,7 @@ export default function Activity(props: { win: WinState }) {
         </section>
       </div>
 
-
+      <div class={["ctr-split", "act-split", { "has-pane": !!details() }]}>
       <div
         class="act-table"
         tabindex="0"
@@ -368,7 +412,6 @@ export default function Activity(props: { win: WinState }) {
               onClick={() => setSelected(p().pid)}
               onDblClick={() => send(p(), "TERM")}
               onContextMenu={(e) => rowMenu(e, p())}
-              title={p().command || p().name}
             >
               <span class="act-name" role="gridcell">
                 {p().name}
@@ -385,11 +428,155 @@ export default function Activity(props: { win: WinState }) {
           )}
         </For>
       </div>
+      <Show when={details()}>
+        {(d) => (
+          <ProcessPane details={d()} ended={ended()} onSend={(s) => send(d().process, s)} onShow={show} onMenu={rowMenu} onClose={() => setSelected(null)} />
+        )}
+      </Show>
+      </div>
       <div class="statusbar">
         <span>{t("activity.processes", { count: rows().length })}</span>
         <span>{t("activity.every2s")}</span>
       </div>
     </div>
+  );
+}
+
+function ProcessPane(props: {
+  details: ProcessDetails;
+  ended: boolean;
+  onSend: (signal: string) => void;
+  onShow: (pid: number) => void;
+  onMenu: (e: MouseEvent, p: Process) => void;
+  onClose: () => void;
+}) {
+  const p = () => props.details.process;
+  const locked = () => props.ended || p().pid === 1;
+  const [containerName, setContainerName] = createSignal("");
+  createEffect(
+    () => props.details.container,
+    (id) => {
+      setContainerName("");
+      if (!id) return;
+      let left = false;
+      api.containers().then(
+        (r) => left || setContainerName(r.containers.find((c) => c.id === id)?.name ?? ""),
+        () => {} // Docker may need administrative access: the short id does
+      );
+      return () => (left = true);
+    }
+  );
+  const row = (label: string, value: string) => (
+    <div class="ctr-kv">
+      <span class="muted">{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+  const relative = (r: Process, depth: number) => (
+    <div class="act-rel" style={{ "padding-left": `${Math.min(depth, 8) * 14}px` }}>
+      <button class="link-btn" title={r.command || r.name} onClick={() => props.onShow(r.pid)} onContextMenu={(e) => props.onMenu(e, r)}>
+        {r.name}
+      </button>
+      <span class="muted num">{r.pid}</span>
+      <span class="muted">{r.user}</span>
+    </div>
+  );
+
+  return (
+    <SidePane widthKey="activity.paneWidth" class="act-pane" label={p().name}>
+      <header class="ctr-pane-head">
+        <div class="ctr-pane-title">
+          <h3>{p().name}</h3>
+          <p class="muted">
+            PID {p().pid} · {props.ended ? t("activity.ended") : p().user}
+          </p>
+        </div>
+        <button class="icon-btn" title={t("common.close")} onClick={props.onClose}>
+          ✕
+        </button>
+      </header>
+      <div class="ctr-pane-acts">
+        <button class="btn btn-small" disabled={locked()} onClick={() => props.onSend("TERM")}>
+          {t("activity.quit")}
+        </button>
+        <button class="btn btn-small ctr-remove" disabled={locked()} onClick={() => props.onSend("KILL")}>
+          {t("activity.forceQuit")}
+        </button>
+        <button class="btn btn-small" disabled={locked()} onClick={() => props.onSend(p().state === "T" ? "CONT" : "STOP")}>
+          {p().state === "T" ? t("activity.resume") : t("activity.suspend")}
+        </button>
+      </div>
+      <div class="ctr-details">
+        <Show when={props.details.unit || props.details.container || props.details.parents.length}>
+          <section>
+            <h4>{t("activity.launchedBy")}</h4>
+            <Show when={props.details.unit}>
+              {(unit) => (
+                <div class="ctr-kv">
+                  <span class="muted">{t("services.service")}</span>
+                  <Show when={!props.details.userUnit} fallback={<span>{unit()}</span>}>
+                    <span>
+                      <button class="link-btn" title={t("activity.openInServices")} onClick={() => launch("services", { unit: unit() })}>
+                        {unit()}
+                      </button>
+                    </span>
+                  </Show>
+                </div>
+              )}
+            </Show>
+            <Show when={props.details.container}>
+              {(id) => (
+                <div class="ctr-kv">
+                  <span class="muted">{t("activity.container")}</span>
+                  <span>
+                    <button class="link-btn" title={t("activity.openInContainers")} onClick={() => launch("containers", { container: id(), project: undefined })}>
+                      {containerName() || id().slice(0, 12)}
+                    </button>
+                  </span>
+                </div>
+              )}
+            </Show>
+            <For each={props.details.parents} keyed={(r) => r.pid}>
+              {(r, i) => relative(r(), i())}
+            </For>
+          </section>
+        </Show>
+        <Show when={props.details.children.length}>
+          <section>
+            <h4>{t("activity.launched")}</h4>
+            <For each={props.details.children} keyed={(r) => r.pid}>
+              {(r) => relative(r(), 0)}
+            </For>
+          </section>
+        </Show>
+        <section>
+          <h4>{t("ctr.details")}</h4>
+          <Show when={p().command}>
+            <div class="ctr-kv">
+              <span class="muted">{t("ctr.command")}</span>
+              <code>{p().command}</code>
+            </div>
+          </Show>
+          <Show when={props.details.exe}>{(exe) => row(t("activity.program"), exe())}</Show>
+          <Show when={props.details.cwd}>
+            {(cwd) => (
+              <div class="ctr-kv">
+                <span class="muted">{t("ctr.workdir")}</span>
+                <span>
+                  <button class="link-btn" title={t("disks.openInFiles")} onClick={() => launch("files", { path: cwd() })}>
+                    {cwd()}
+                  </button>
+                </span>
+              </div>
+            )}
+          </Show>
+          {row(t("ctr.startedRow"), formatDate(p().start * 1000))}
+          {row("CPU", `${p().cpu.toFixed(1)}%`)}
+          {row(t("widgets.memory"), formatMemory(p().rss))}
+          {row(t("activity.threads"), String(p().threads))}
+        </section>
+      </div>
+    </SidePane>
   );
 }
 

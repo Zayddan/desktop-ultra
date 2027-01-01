@@ -1480,7 +1480,15 @@
     "average": "en moyenne",
     "historyOf": "Historique : {name}",
     "endProcess": "Arrêter le processus",
-    "keptSince": "Conservé depuis {time}"
+    "keptSince": "Conservé depuis {time}",
+    "launchedBy": "Lancé par",
+    "launched": "A lancé",
+    "container": "Conteneur",
+    "program": "Programme",
+    "ended": "terminé",
+    "showParent": "Afficher le processus parent",
+    "openInServices": "Ouvrir dans Services",
+    "openInContainers": "Ouvrir dans Conteneurs"
   },
   "logs": {
     "sshUnreadable": "Les connexions SSH ne peuvent pas être lues : {error}",

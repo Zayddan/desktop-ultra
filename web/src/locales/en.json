@@ -1474,7 +1474,15 @@
     "average": "average",
     "historyOf": "{name} history",
     "endProcess": "End Process",
-    "keptSince": "Kept since {time}"
+    "keptSince": "Kept since {time}",
+    "launchedBy": "Launched By",
+    "launched": "Launched",
+    "container": "Container",
+    "program": "Program",
+    "ended": "ended",
+    "showParent": "Show Parent Process",
+    "openInServices": "Open in Services",
+    "openInContainers": "Open in Containers"
   },
   "logs": {
     "sshUnreadable": "SSH sign-ins can't be read: {error}",

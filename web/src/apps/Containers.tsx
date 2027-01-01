@@ -31,6 +31,7 @@ import { homeDir } from "../state";
 import { Field, Sheet, TextInput, errText } from "../ui/form";
 import { ContainersAppIcon, IconBox, IconCheck, IconChevronDown, IconCylinder, IconLayers, IconLock, IconPlay, IconPlus, IconPorts, IconStack, IconStop, IconWarning } from "../ui/icons";
 import { SearchField } from "../ui/searchfield";
+import { SidePane } from "../ui/sidepane";
 import { rowKeys } from "../ui/focus";
 import { askText, confirmAction, openMenu, openMenuAt, toast, toastError, type MenuItem } from "../ui/overlays";
 import { pickFile, pickFolder } from "../ui/filepicker";
@@ -117,11 +118,17 @@ export default function Containers(props: { win: WinState }) {
     () => props.win.id,
     (id) => provideState(id, () => ((v => ({ project: v.kind === "project" ? v.name : undefined, section: v.kind === "project" ? undefined : v.kind }))(view())))
   );
-  // opened on a project while already open (the widget)
+  /** the container another app asked to show, until the list selects it */
+  const [asked, setAsked] = createSignal(untrack(() => props.win.props.container as string | undefined));
+  // opened on a project (the widget) or a container (Activity) while already open
   createEffect(
-    () => ({ project: props.win.props.project as string | undefined, asked: props.win.asked }),
-    ({ project, asked }) => {
-      if (asked && project) setView({ kind: "project", name: project });
+    () => ({ project: props.win.props.project as string | undefined, container: props.win.props.container as string | undefined, asked: props.win.asked }),
+    ({ project, container, asked }) => {
+      if (!asked) return;
+      if (container) {
+        setAsked(container);
+        setView({ kind: "containers" });
+      } else if (project) setView({ kind: "project", name: project });
     }
   );
   const [list, setList] = createSignal<Container[] | null>(null);
@@ -591,6 +598,8 @@ export default function Containers(props: { win: WinState }) {
                     <ContainersView
                       ctx={ctx}
                       list={list()}
+                      asked={asked()}
+                      onAsked={() => setAsked(undefined)}
                       version={i().version}
                       updatingAll={updatingAll()}
                       onUpdateAll={updateAll}
@@ -736,6 +745,8 @@ function Gate(props: { state: string; info: DockerInfo | null; error: string; st
 function ContainersView(props: {
   ctx: Ctx;
   list: Container[] | null;
+  asked?: string;
+  onAsked: () => void;
   version?: string;
   updatingAll: { done: number; total: number; current: string } | null;
   onUpdateAll: () => void;
@@ -823,6 +834,11 @@ function ContainersView(props: {
       <ContainerList
         ctx={props.ctx}
         containers={shown()}
+        asked={props.asked}
+        onAsked={() => {
+          setQuery("");
+          props.onAsked();
+        }}
         grouped
         empty={(props.list ?? []).length ? t("ctr.noMatch") : t("ctr.none")}
         loading={!props.list}
@@ -832,9 +848,17 @@ function ContainersView(props: {
 }
 
 /** the rows, grouped by project or not, and the selected one's pane */
-function ContainerList(props: { ctx: Ctx; containers: Container[]; grouped?: boolean; empty: string; loading?: boolean }) {
+function ContainerList(props: { ctx: Ctx; containers: Container[]; asked?: string; onAsked?: () => void; grouped?: boolean; empty: string; loading?: boolean }) {
   const [selected, setSelected] = createSignal<string | null>(null);
   const [collapsed, setCollapsed] = createSignal<Set<string>>(new Set());
+  createEffect(
+    () => props.asked,
+    (id) => {
+      if (!id) return;
+      setSelected(id);
+      props.onAsked?.();
+    }
+  );
 
   /** Compose projects first (by name), then the other containers */
   const groups = createMemo(() => {
@@ -1056,25 +1080,8 @@ function ContainerPane(props: {
       return () => (left = true);
     }
   );
-  const [width, setWidth] = createSignal(Number(localStorage.getItem("ctr.paneWidth")) || 0);
-  const resize = (e: PointerEvent) => {
-    const pane = (e.currentTarget as HTMLElement).parentElement!;
-    const split = pane.parentElement!.getBoundingClientRect();
-    const handle = e.currentTarget as HTMLElement;
-    handle.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => setWidth(Math.round(Math.min(Math.max(split.right - ev.clientX, 320), split.width - 340)));
-    const up = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", up);
-      localStorage.setItem("ctr.paneWidth", String(width()));
-    };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", up);
-    e.preventDefault();
-  };
   return (
-    <aside class="ctr-pane" style={width() ? { width: `${width()}px` } : undefined}>
-      <div class="ctr-pane-resize" onPointerDown={resize} onDblClick={() => (setWidth(0), localStorage.removeItem("ctr.paneWidth"))} />
+    <SidePane widthKey="ctr.paneWidth" label={props.container.name}>
       <header class="ctr-pane-head">
         <span class={["ctr-dot", dot(props.container)]} />
         <div class="ctr-pane-title">
@@ -1148,7 +1155,7 @@ function ContainerPane(props: {
           </Show>
         )}
       </Show>
-    </aside>
+    </SidePane>
   );
 }
 

@@ -796,7 +796,7 @@ export const BUILTIN_WIDGETS: BuiltinWidget[] = [
     source: "containers",
     open: (inst) => {
       const c = pickContainer(knownContainers, pickedName(inst));
-      launch("containers", c?.project ? { project: c.project } : {});
+      launch("containers", c?.project ? { project: c.project, container: undefined } : {});
     },
     render: OneContainer,
     menu: (inst, setConfig) => [

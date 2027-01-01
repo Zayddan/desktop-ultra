@@ -422,6 +422,21 @@ export interface Process {
   start: number;
 }
 
+export interface ProcessDetails {
+  process: Process;
+  /** from the oldest ancestor down to its parent */
+  parents: Process[];
+  children: Process[];
+  /** its systemd service; userUnit: one of the user's own, not the system's */
+  unit?: string;
+  userUnit?: boolean;
+  /** the id of the Docker container it runs in */
+  container?: string;
+  /** only for one's own processes */
+  exe?: string;
+  cwd?: string;
+}
+
 export interface ProcSnapshot {
   time: number;
   cpu: number;
@@ -1068,6 +1083,7 @@ export const api = {
   },
   temps: () => json<Temps>("GET", "/api/sys/temps"),
   processes: (all: boolean) => json<ProcSnapshot>("GET", `/api/sys/processes${all ? "?all=1" : ""}`),
+  process: (pid: number) => json<ProcessDetails>("GET", `/api/sys/processes/${pid}`),
   signal: (pid: number, signal: string) => json("POST", `/api/sys/processes/${pid}/signal`, { signal }),
 
   accounts: () => json<Accounts>("GET", "/api/sys/accounts"),
