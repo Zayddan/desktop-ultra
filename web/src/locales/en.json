@@ -2389,6 +2389,12 @@
     "yearly": "Every year on {month} {day} at {at}"
   },
   "tasks": {
+    "failed": "Failed",
+    "noFailed": "No task failed on its last run.",
+    "count": {
+      "one": "{count} task",
+      "other": "{count} tasks"
+    },
     "task": "Task",
     "tasks": "Tasks",
     "timers": "Timers",
@@ -2397,7 +2403,6 @@
     "system": "System",
     "search": "Search tasks",
     "noMatch": "No matching tasks",
-    "selectHint": "Select a task to see how it went.",
     "empty": "No scheduled tasks yet.",
     "showAll": "Show Every Account…",
     "new": "New Task…",

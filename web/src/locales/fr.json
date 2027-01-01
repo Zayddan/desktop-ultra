@@ -2395,6 +2395,12 @@
     "yearly": "Chaque année le {day} {month} à {at}"
   },
   "tasks": {
+    "failed": "En échec",
+    "noFailed": "Aucune tâche n'a échoué à son dernier passage.",
+    "count": {
+      "one": "{count} tâche",
+      "other": "{count} tâches"
+    },
     "task": "Tâche",
     "tasks": "Tâches",
     "timers": "Timers",
@@ -2403,7 +2409,6 @@
     "system": "Système",
     "search": "Chercher des tâches",
     "noMatch": "Aucune tâche correspondante",
-    "selectHint": "Sélectionnez une tâche pour voir comment elle s'est passée.",
     "empty": "Aucune tâche planifiée pour l'instant.",
     "showAll": "Voir tous les comptes…",
     "new": "Nouvelle tâche…",

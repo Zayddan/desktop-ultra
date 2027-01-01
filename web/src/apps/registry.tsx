@@ -101,7 +101,7 @@ export const apps: Record<AppId, AppDef> = {
     description: t("apps.tasks.description"),
     uses: ["admin"],
     icon: TasksAppIcon,
-    size: { w: 1000, h: 640 },
+    size: { w: 1120, h: 680 },
     title: () => "Scheduled Tasks",
     chrome: "sidebar",
     single: true,

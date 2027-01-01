@@ -955,9 +955,6 @@ body:has(.reload-prompt) .toasts { bottom: 230px; }
 .sheet .unit-problems { margin: 0; align-items: flex-start; }
 .unit-problems > div { flex: 1; min-width: 0; }
 .unit-problems p { margin: 3px 0 0; font: 11.5px/1.45 var(--mono); overflow-wrap: anywhere; user-select: text; }
-dd.task-lines.mono { font-family: var(--mono); }
-.task-empty { flex-direction: column; gap: 12px; }
-.task-empty p { margin: 0; }
 .task-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .task-command { height: auto; padding: 7px 9px; resize: vertical; line-height: 1.45; }
 .task-wrong { color: var(--st-err); }
