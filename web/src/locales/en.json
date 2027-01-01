@@ -126,6 +126,7 @@
     "linkFailed": "{error}. Run desktop-ultra login again."
   },
   "common": {
+    "resize": "Resize",
     "remove": "Remove",
     "cancel": "Cancel",
     "ok": "OK",

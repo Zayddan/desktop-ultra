@@ -126,6 +126,7 @@
     "linkFailed": "{error}. Relancez desktop-ultra login."
   },
   "common": {
+    "resize": "Redimensionner",
     "remove": "Supprimer",
     "cancel": "Annuler",
     "ok": "OK",

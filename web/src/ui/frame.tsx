@@ -5,10 +5,11 @@
 // - Toolbar: the 52px bar on top of the content: the app's icon and name in
 //   "toolbar" windows, the current view's title in "sidebar" windows; the
 //   window controls float at its right end.
-import { Show } from "solid-js";
+import { Show, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { apps } from "../apps/registry";
 import type { AppId } from "../wm/store";
+import { keptWidth, Resizer } from "./resizer";
 
 export function Sidebar(props: {
   app: AppId;
@@ -19,8 +20,9 @@ export function Sidebar(props: {
   foot?: JSX.Element;
   children?: JSX.Element;
 }) {
+  const width = keptWidth(untrack(() => `sidebar.${props.app}`));
   return (
-    <aside class={["sidebar", props.class]} data-drag-region>
+    <aside class={["sidebar", props.class]} style={width.style()} data-drag-region>
       <div class="sidebar-head">
         {apps[props.app].icon({ size: 22 })}
         <span>{apps[props.app].name}</span>
@@ -34,6 +36,7 @@ export function Sidebar(props: {
       <Show when={props.foot}>
         <div class="sidebar-foot">{props.foot}</div>
       </Show>
+      <Resizer edge="right" width={width} min={160} max={420} rest={320} />
     </aside>
   );
 }

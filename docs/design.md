@@ -45,6 +45,9 @@ buttons float at its right end. Use the parts in `ui/frame.tsx`:
 </div>
 ```
 
+The details of the selected row go in a `SidePane` (`ui/sidepane.tsx`) at the
+right of the list, as in Containers and Activity. Sidebars and side panes can be resized: that comes with the parts.
+
 A `toolbar` window starts with `<Toolbar app="myapp">…</Toolbar>`.
 
 ## Phones
